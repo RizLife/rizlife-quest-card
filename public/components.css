@@ -1,0 +1,37 @@
+/* Explicit background / foreground pairs for every shared action variant. */
+:root {
+  --action-navy:#17284f; --action-navy-hover:#284371; --on-navy:#fff;
+  --action-gold:#e4b33d; --on-gold:#17284f; --action-border:#8491a6;
+  --action-danger:#a52232; --on-danger:#fff; --focus-ring:#375ea0;
+}
+.button { min-height:44px; gap:8px; font-size:.875rem; font-weight:700; line-height:1.5; box-shadow:none; }
+.pagination .button,.dialog .button { min-height:44px; }
+.button.primary,.teacher-shell .button.primary,.teacher-primary { background:var(--action-navy); color:var(--on-navy); border:1px solid var(--action-navy); box-shadow:none; }
+.button.primary:hover,.teacher-shell .button.primary:hover,.teacher-primary:hover { background:var(--action-navy-hover); color:var(--on-navy); border-color:var(--action-navy-hover); transform:none; }
+.button.primary:active,.teacher-shell .button.primary:active { background:#101e3d; color:#fff; }
+.button.gold,.journey-primary { background:var(--action-gold); color:var(--on-gold); border:1px solid var(--action-gold); }
+.button.gold:hover,.journey-primary:hover { background:#d5a32e; color:var(--on-gold); transform:none; }
+.button.secondary { background:#fff; color:var(--action-navy); border:1px solid var(--action-border); }
+.button.secondary:hover { background:#edf1f7; color:var(--action-navy); }
+.button.danger { background:var(--action-danger); color:var(--on-danger); border:1px solid var(--action-danger); }
+.button.danger:hover { background:#851b28; color:#fff; }
+.button.danger-text,.danger-link { color:var(--action-danger); background:transparent; }
+.button.danger-text:hover { color:#851b28; background:#fff0f1; }
+.button svg { color:inherit; flex-shrink:0; }
+.button:disabled,.button[aria-disabled="true"] { opacity:1; background:#e4e8ee; border-color:#a4aebd; color:#536078; box-shadow:none; cursor:default; transform:none; }
+.button:disabled:hover { background:#e4e8ee; border-color:#a4aebd; color:#536078; }
+.teacher-shell .button.primary:disabled,.teacher-shell .button.primary:disabled:hover { background:#e4e8ee; border-color:#a4aebd; color:#536078; }
+.button-spinner { flex:none; border-color:currentColor; border-right-color:transparent; }
+.action-label-space { display:inline-flex; align-items:center; gap:inherit; visibility:hidden; }
+.action-pending-label { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; gap:8px; white-space:nowrap; }
+.action-pending-label .button-spinner { margin:0; }
+:is(button,a,input,textarea,select,summary):focus-visible { outline:3px solid var(--focus-ring); outline-offset:3px; }
+.sidebar :is(button,a):focus-visible { outline-color:#e4b33d; }
+:is(.icon-btn,.text-button,.table-link,.more-button,.filter-button,.review-filter,.review-reset) { min-height:44px; }
+.icon-btn { min-width:44px; }
+.teacher-notification-button,.sidebar-collapse-button,.profile-avatar-button { min-width:44px; min-height:44px; }
+.text-button,.table-link { color:#21386b; }
+select { min-height:44px; max-width:100%; padding:9px 34px 9px 12px; border:1px solid var(--action-border); border-radius:7px; color:#172033; background-color:#fff; font:inherit; font-size:.875rem; appearance:none; background-image:linear-gradient(45deg,transparent 50%,#536078 50%),linear-gradient(135deg,#536078 50%,transparent 50%); background-position:calc(100% - 17px) 50%,calc(100% - 12px) 50%; background-size:5px 5px; background-repeat:no-repeat; }
+.dialog .button.primary { color:#fff; }
+.dialog-actions { flex-wrap:wrap; }
+@media(prefers-reduced-motion:reduce) { .button { transition:none; } }

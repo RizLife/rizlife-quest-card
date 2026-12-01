@@ -1,0 +1,105 @@
+/* Institutional faculty workspace: dense data, readable actions, one shared scope. */
+.phase2-page { min-width:0; }
+.phase2-page :is(button,input,select) { min-height:44px; }
+.phase2-page .teacher-page-header { align-items:flex-start; flex-wrap:wrap; }
+.phase2-page .teacher-header-tools { gap:12px; flex-wrap:wrap; max-width:100%; }
+.phase2-page .teacher-page-header h1 { font-size:clamp(1.6rem,2.6vw,2.1rem); }
+.phase2-page .teacher-page-header p { max-width:650px; color:#536078; font-size:1rem; }
+.faculty-scope-controls { display:flex; align-items:flex-end; flex-wrap:wrap; gap:12px; margin:0 0 22px; min-width:0; }
+.teacher-header-tools .faculty-scope-controls { margin:0; }
+.faculty-control { display:flex; flex-direction:column; gap:6px; min-width:0; font-size:.875rem; font-weight:500; color:#263954; }
+.faculty-control > span,.faculty-control > label { font-weight:600; font-size:.875rem; }
+.faculty-control input,.faculty-control select { min-height:44px; width:100%; min-width:0; max-width:300px; border:1px solid #8491a6; border-radius:7px; background-color:#fff; padding:9px 12px; color:#172033; font:inherit; }
+.faculty-control select { padding-right:34px; }
+.faculty-combobox { position:relative; min-width:190px; }
+.faculty-combobox ul { position:absolute; z-index:15; top:100%; left:0; width:min(340px,calc(100vw - 40px)); max-height:280px; overflow:auto; background:#fff; border:1px solid #8491a6; border-radius:7px; padding:5px; margin:4px 0 0; list-style:none; box-shadow:0 6px 18px #17284f18; }
+.faculty-combobox li button { width:100%; min-height:44px; border:0; background:#fff; color:#17284f; padding:10px; text-align:left; border-radius:4px; font-size:.875rem; }
+.faculty-combobox li[aria-selected="true"] button { background:#e7edf7; font-weight:700; }
+.faculty-combobox li.highlighted button,.faculty-combobox li button:hover { background:#dfe8f6; }
+.faculty-combobox [hidden] { display:none; }
+.faculty-combobox ul[data-empty="true"]::after { content:"No matching sections"; display:block; padding:12px; color:#536078; }
+.faculty-kpis { margin-bottom:20px; }
+.faculty-completion { display:grid; grid-template-columns:minmax(0,1fr) minmax(140px,.4fr); gap:24px; align-items:center; margin-bottom:20px; }
+.faculty-completion h2 { margin:0 0 5px; font-size:1rem; }
+.faculty-completion p { margin:0 0 6px; color:#536078; font-size:.875rem; }
+.faculty-completion small { color:#536078; font-size:.875rem; }
+.faculty-completion strong { display:block; margin-bottom:8px; font-size:2rem; color:#17284f; }
+.faculty-section-summary,.faculty-class-directory { margin-bottom:20px; }
+.faculty-table { width:100%; min-width:650px; table-layout:auto; }
+.faculty-table th { padding:12px; font-size:.875rem; color:#43526b; background:#f2f5fa; text-transform:none; letter-spacing:0; }
+.faculty-table td { padding:12px; color:#172033; font-size:.875rem; line-height:1.6; vertical-align:top; }
+.faculty-table small { display:block; max-width:280px; font-size:.8125rem; line-height:1.6; color:#536078; overflow-wrap:anywhere; }
+.faculty-table .button { white-space:nowrap; }
+.faculty-table .table-link { text-align:left; font-size:.875rem; }
+.phase2-page .responsive-table { border:1px solid #dce2eb; border-radius:7px; overflow:auto; overscroll-behavior-inline:contain; margin:14px 0; }
+.faculty-priority-list { display:grid; }
+.faculty-priority-list > button { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px; align-items:center; min-height:88px; border:0; border-bottom:1px solid #dce2eb; background:#fff; color:#172033; text-align:left; padding:14px 0; font-size:.875rem; }
+.faculty-priority-list > button:hover { background:#f5f7fb; }
+.faculty-priority-list b,.faculty-priority-list small,.faculty-priority-list button>span>span { display:block; }
+.faculty-priority-list small,.faculty-priority-list time { color:#536078; font-size:.8125rem; }
+.faculty-priority-list button>span:last-child { color:#21386b; font-weight:700; grid-column:2; }
+.faculty-filter-toolbar,.faculty-task-toolbar { display:flex; align-items:flex-end; flex-wrap:wrap; gap:12px; margin:20px 0; }
+.faculty-filter-toolbar .faculty-search { flex:1 1 260px; }
+.faculty-search input { max-width:none; }
+.faculty-query-note { font-size:.8125rem; color:#536078; margin:0 0 16px; }
+.faculty-page-loading { min-height:250px; overflow:hidden; }
+.faculty-page-loading .content-skeleton { height:180px; }
+.faculty-page-loading .skeleton-grid { display:none; }
+.faculty-query-error { padding:24px; background:#fff2f3; color:#8b2634; border-radius:8px; }
+.phase2-page .review-summary-item { padding:14px; border:1px solid #dce2eb; background:#fff; color:#172033; border-radius:7px; min-width:0; }
+.phase2-page .review-summary-item span { font-size:.875rem; color:#536078; }
+.phase2-page .review-summary-item strong { color:#17284f; }
+.phase2-page .review-filter { font-size:.875rem; padding:9px 14px; min-height:44px; }
+.phase2-page .review-filter.active { background:#17284f; color:#fff; }
+.faculty-review-metadata { display:grid; grid-template-columns:1fr 1fr; gap:12px 24px; margin:16px 0; padding:16px; border:1px solid #dce2eb; border-radius:7px; background:#f5f7fb; }
+.faculty-review-metadata dt { font-size:.8125rem; color:#536078; }
+.faculty-review-metadata dd { margin:3px 0 0; font-size:.875rem; font-weight:600; color:#17284f; overflow-wrap:anywhere; }
+.faculty-settings { position:relative; color:#17284f; font-size:.875rem; }
+.faculty-settings summary { min-height:44px; border:1px solid #8491a6; border-radius:7px; padding:10px 14px; cursor:pointer; background:#fff; }
+.faculty-settings > div { position:absolute; right:0; top:100%; min-width:210px; z-index:12; display:grid; background:#fff; border:1px solid #8491a6; border-radius:7px; padding:8px; box-shadow:0 6px 18px #17284f18; }
+.faculty-settings .text-button { text-align:left; padding:10px; }
+.phase2-page .list-toolbar h2 { font-size:1.2rem; }
+.phase2-page .list-toolbar p { font-size:.875rem; color:#536078; }
+.faculty-permission-note { padding:14px 16px; background:#edf1f8; color:#21386b; border-radius:7px; font-size:.875rem; margin-bottom:20px; }
+.phase2-page .quest-card-grid { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.phase2-page .quest-slot { display:flex; flex-direction:column; align-items:flex-start; justify-content:flex-start; text-align:left; gap:10px; min-height:160px; height:auto; padding:16px; }
+.phase2-page .faculty-quest-title { font-size:.875rem; line-height:1.5; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; color:inherit; }
+.phase2-page .quest-slot small { margin-top:auto; line-height:1.6; font-size:.8125rem; }
+.phase2-page .quest-filtered { opacity:.55; }
+.phase2-page .quest-slot:disabled { cursor:default; }
+.phase2-page .pagination { flex-wrap:wrap; font-size:.875rem; }
+.phase2-page .empty-state { min-height:0; padding:28px 16px; }
+.teacher-shell .assistant-launcher { width:48px; height:48px; padding:0; right:20px; bottom:20px; }
+.teacher-shell .assistant-launcher-copy { display:none; }
+.teacher-shell .content { padding-right:88px; }
+.teacher-shell .assistant-launcher-avatar { width:44px; height:44px; }
+@media(max-width:1100px) { .faculty-scope-controls { width:100%; }.faculty-control { flex:1 1 150px; }.faculty-control input,.faculty-control select { max-width:none; }.phase2-page .quest-card-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+@media(max-width:900px) {
+  .teacher-shell .content { padding-right:20px; padding-bottom:100px; }
+  .teacher-shell .assistant-launcher { top:12px; right:68px; bottom:auto; width:44px; height:44px; z-index:24; }
+  .teacher-shell .workspace-header .mobile-logo { position:absolute; left:76px; right:124px; max-width:none; }
+  .teacher-shell .assistant-panel { top:72px; bottom:auto; height:min(600px,calc(100dvh - 90px)); }
+  .phase2-page .header-actions { flex-direction:row; flex-wrap:wrap; }
+}
+@media(max-width:600px) {
+  .phase2-page .teacher-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .phase2-page .teacher-metric { padding:12px; gap:8px; min-width:0; }
+  .phase2-page .teacher-metric-icon { display:none; }
+  .phase2-page .teacher-metric span { font-size:.875rem; }
+  .phase2-page .teacher-metric small { font-size:.8125rem; }
+  .faculty-completion { grid-template-columns:1fr; gap:12px; }
+  .faculty-completion strong { font-size:1.6rem; }
+  .faculty-scope-controls,.faculty-filter-toolbar { display:grid; grid-template-columns:1fr; }
+  .faculty-control { width:100%; min-width:0; }
+  .phase2-page .review-summary { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .phase2-page .review-filters { flex-wrap:wrap; }
+  .phase2-page .review-desk { padding:14px; }
+  .phase2-page .quest-card-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+  .phase2-page .quest-slot { padding:12px; min-height:180px; }
+  .faculty-review-metadata { grid-template-columns:1fr; }
+  .faculty-priority-list > button { grid-template-columns:minmax(0,1fr); }
+  .faculty-priority-list button>span:last-child { grid-column:1; }
+  .faculty-settings > div { left:0; right:auto; }
+  .phase2-page .scholar-panel-head { flex-wrap:wrap; }
+  .teacher-shell .content { padding-inline:14px; }
+}

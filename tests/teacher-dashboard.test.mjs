@@ -103,7 +103,7 @@ test('changing sections replaces the teacher dashboard scope', async () => {
     shell:() => {},
     api:async path => { requested=path; return { section:{id:2}, queue:[], students:[] }; },
     route:() => { rendered++; },
-    errorScreen:() => {}
+    errorScreen:message => assert.fail(message)
   });
   vm.runInContext(extract('async function changeSection(', 'function teacherOverviewStats('), context);
   await vm.runInContext('changeSection(2)', context);
@@ -127,6 +127,7 @@ test('a review decision cannot be sent twice while saving', async () => {
       if (path.startsWith('/teacher/submissions/')) { writes++; await pendingRequest; return {ok:true}; }
       return {queue:[],reviews:[]};
     },
+    invalidateFacultyPages:()=>{},beginButtonAction:button=>{button.disabled=true;return ()=>{button.disabled=false}},
     closeModal:() => {}, showToast:() => {}, route:() => {}
   });
   vm.runInContext(source, context);
@@ -136,4 +137,5 @@ test('a review decision cannot be sent twice while saving', async () => {
   assert.equal(writes, 1);
   resolveRequest();
   await Promise.all([first,second]);
+  assert.equal(state.pendingReviewDecision,null);
 });

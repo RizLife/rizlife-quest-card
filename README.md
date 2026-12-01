@@ -122,6 +122,14 @@ Open `http://127.0.0.1:8765`.
 
 ### Collaborative faculty review
 
+Phase 2 additionally requires `supabase/faculty-workspace-migration.sql` **after**
+the collaborative-review migration and before deploying the updated server and
+browser files. Test it in staging first. It adds server-paged workspace queries,
+private metadata views, and administrator-verified faculty title fields; it does
+not expand faculty permissions or alter existing student approval requirements.
+See the Phase 2 report in `docs/implementation-review.md` for the permission matrix,
+data definitions, verification results, and deployment instructions.
+
 Before deploying this version, run `supabase/collaborative-review-migration.sql`
 after the existing migrations. New installations run `schema.sql` followed by
 this migration and the storage migrations. The migration is transactional and
@@ -136,6 +144,24 @@ shared with the signed-in faculty member. Shared access allows student search,
 evidence review, approval, and return for revision. It never grants quest editing,
 roster management, invitation code access, or class deletion. Cross-faculty
 decisions appear under **Notifications → Library verification updates**.
+
+In the Phase 2 class directory, **Review access**, invitation codes, editing and
+deletion are grouped under **Class settings** for the selected owned class.
+Other authorized faculty can inspect its Quest Card and review student work,
+while administrative controls remain owner-only. Access and academic term controls
+are shared across Overview, Reviews, Classes, and Tasks. Terms come from recorded
+class data; unspecified and historical terms are preserved.
+
+An institutional administrator may use the existing account-provisioning command
+with the optional teacher-only `--verified-title "Dr."` flag after verifying the
+designation. It stores the title and its verification timestamp. The profile API
+does not accept title changes, and no title is inferred from the teacher role.
+
+Optional browser checks are `npm run test:auth-browser` and
+`npm run test:faculty-browser`; both use the installed Playwright module and browser
+configured with `RIZLIFE_PLAYWRIGHT_MODULE` and `RIZLIFE_BROWSER_EXECUTABLE`.
+Start `node scripts/preview-workspace.mjs` before the faculty check. That loopback
+fixture is synthetic, does not load `.env`, and must never be deployed as the app.
 
 Reviews lock the student/quest pair and the selected attempt. The decision,
 reviewer identity, timestamp, remarks, audit snapshot, and owner notification

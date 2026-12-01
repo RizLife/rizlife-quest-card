@@ -10,7 +10,7 @@ const {chromium}=await import(modulePath?pathToFileURL(resolve(modulePath)).href
 const output=resolve(process.env.RIZLIFE_AUTH_QA_DIR||'.openai/auth-qa');
 await mkdir(output,{recursive:true});
 const client=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
-const css=await Promise.all(['styles','student','teacher','enterprise','workspace','auth'].map(name=>readFile(new URL(`../public/${name}.css`,import.meta.url),'utf8')));
+const css=await Promise.all(['styles','student','teacher','enterprise','workspace','components','faculty-pages','auth'].map(name=>readFile(new URL(`../public/${name}.css`,import.meta.url),'utf8')));
 const auth=client.slice(client.indexOf('const registrationSteps ='),client.indexOf('function trustedInvitationUrl('));
 const signin=client.slice(client.indexOf('async function signIn('),client.indexOf('async function signOut('));
 const shared=client.slice(client.indexOf('const icons ='),client.indexOf('const formatDate'));
@@ -28,6 +28,11 @@ try {
   await page.addStyleTag({content:css.join('\n')});
   await page.addScriptTag({content:`const app=document.querySelector('#app'); const state={user:null}; ${shared}\n${auth}\n${signin}`});
   const check=async(name,fn)=>{await fn();results.push(name);};
+  const assertEyeCentered=async id=>{
+    const input=await page.locator(`#${id}`).boundingBox(),button=await page.locator(`button[aria-controls="${id}"]`).boundingBox();
+    assert.ok(Math.abs(input.y+input.height/2-button.y-button.height/2)<1,`${id}: visibility control moved`);
+    assert.ok(button.x>=input.x+input.width-56 && button.x+button.width<=input.x+input.width+1);
+  };
   const fillIdentity=async()=>{
     await page.locator('#register-first-name').fill('María-José');
     await page.locator('#register-last-name').fill("Dela Cruz O'Neil");
@@ -111,6 +116,8 @@ try {
     await page.evaluate(()=>{window.authCalls=0;window.api=()=>{window.authCalls++;return new Promise(()=>{});};});
     await page.getByRole('button',{name:'Submit registration',exact:true}).click();
     await page.evaluate(()=>registerStudent({preventDefault(){}}));
+    await assertEyeCentered('register-password');
+    await assertEyeCentered('register-confirm');
     assert.equal(await page.evaluate(()=>window.authCalls),1);
     assert.equal(await page.locator('#register-submit').isDisabled(),true);
     assert.match(await page.locator('#register-submit').textContent(),/Submitting registration/);
@@ -133,6 +140,7 @@ try {
     await page.evaluate(()=>{window.authCalls=0;window.api=(path,options)=>{window.authCalls++;window.hasAuthDeadline=Boolean(options.signal);return new Promise(()=>{});};});
     await page.getByRole('button',{name:'Sign in',exact:true}).click();
     await page.evaluate(()=>signIn({preventDefault(){}}));
+    await assertEyeCentered('login-password');
     assert.equal(await page.evaluate(()=>window.authCalls),1);
     assert.equal(await page.evaluate(()=>window.hasAuthDeadline),true);
     assert.equal(await page.locator('#auth-request-status').textContent(),'Signing in...');

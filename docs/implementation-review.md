@@ -62,3 +62,234 @@ unauthenticated versus network-failure behavior, parallel student loading,
 premature routing, restricted storage, concurrent session refresh, network
 timeouts, slow deferred-script downloads, and long mutation requests. The browser
 preview host remained unavailable during this change, so visual QA is unverified.
+
+## Phase 2 engineering report — 2 December 2026
+
+This section supersedes the earlier visual-verification limitation for Phase 2.
+The implementation remains native browser JavaScript, the existing Node API, and
+Supabase/PostgreSQL. Authentication, institutional branding, the 24 quest slots,
+student approval, and class ownership are preserved.
+
+### Critical CSS root causes and repairs
+
+The visibility control used `top:50%` with `transform:translateY(-50%)`.
+`.auth-layout button:disabled` then set `transform:none`, moving the eye down by
+half its height during submission. The shared password control now uses a grid:
+input and visibility button share one row, and the button centers its SVG without
+depending on a transform. Login, registration, and invitation password setup use
+the same control. Browser tests measure both axes while submissions are pending.
+
+The enterprise primary button initially paired a gold background with navy text.
+`workspace.css` subsequently replaced only the faculty background with navy,
+leaving the navy foreground inherited. `components.css` now declares complete
+background/foreground/border pairs for navy, gold, secondary, destructive, disabled,
+hover and pressed variants. Icons inherit the foreground. Shared loading actions
+reserve the original label's dimensions and overlay an accessible loading label,
+so changing text and adding a spinner do not resize the action.
+
+### Authentication and visual refinement
+
+The three-step flow remains intact. Its numbered markers and connecting lines are
+centered and evenly distributed; the compact mobile progress representation is
+retained. Class enrollment copy is shorter, and redundant email helper text is
+removed. Account-security spacing is tighter while review/edit actions and the
+teacher approval explanation remain visible. The original Rizal artwork is larger,
+keeps its proportions, and anchors at the bottom of the desktop branding panel.
+It remains hidden on narrow screens. No password or registration data is persisted
+to browser storage.
+
+### Faculty architecture and permissions
+
+`public/faculty-pages.js` owns the paged faculty screens, shared access/term/section
+controls, searchable section combobox, request cancellation, debounced searches,
+and bounded page cache. Existing rendering entry points dispatch to these screens
+when the API returns `serverPaged`; legacy response rendering remains compatible.
+`src/server/workspace.mjs` validates request parameters and calls the service-only
+`faculty_workspace` database function. The authenticated profile determines the
+actor; client-supplied actor IDs, role flags, and ownership flags are never trusted.
+
+The existing explicit `section_reviewers` grants remain the authorization boundary.
+An active faculty profile alone does not confer access to all classes. An owner
+grants another verified, provisioned RizLife faculty member review access under
+Class settings. This supports library review without making every teacher a class
+administrator or assuming an institution-wide/course-wide grant that does not
+exist in the schema.
+
+| Operation | Class owner | Explicitly authorized reviewer |
+| --- | --- | --- |
+| Read the class, student progress and quest instructions | Yes | Yes |
+| Search, inspect evidence, approve, return and give feedback | Yes | Yes |
+| Read review history and actual reviewer attribution | Yes | Yes |
+| Create/edit/publish/archive quests | Yes | No |
+| Manage codes, roster, enrollment requests or class settings | Yes | No |
+| Delete the class through the existing confirmed workflow | Yes | No |
+| Grant or revoke another teacher's review access | Yes | No |
+
+No existing RLS policy, anonymous permission, or administrative grant is broadened.
+The new views and RPC are unavailable to `anon` and `authenticated` database roles.
+Only the server service role can invoke the RPC, which checks the active faculty
+profile and authorized class IDs again. Student email is omitted for shared-class
+directory results. An unrelated class ID is rejected, and a student cannot invoke
+the faculty workspace function. No unrelated course access is inferred.
+
+### Review accountability and notifications
+
+The existing `review_submission` transaction still locks the student/quest pair and
+submission, checks enrollment and permission, validates the current attempt, and
+writes its decision and owner notification atomically. Its conflict response now
+explains that another faculty member has reviewed the work and asks for a refresh.
+The UI cannot silently overwrite that decision.
+
+The new audit trigger snapshots the verified reviewer display name, assigned owner
+display name, and attempt number in the same transaction. Existing historical
+strings are not rewritten. Review details identify assigned faculty, actual
+reviewer, decision, timestamp, attempt, feedback, and cross-section review status.
+History loads 20 attempts at a time. Lists contain metadata only; evidence is signed
+and opened through the existing authorized detail endpoint. Student-facing feedback
+prefers the recorded reviewer snapshot over a later profile rename.
+
+Existing owner notifications remain one per cross-section event; no email, push
+delivery, or new real-time service is promised. The existing five-second revision
+cursor and thirty-second workspace refresh remain in use. Refreshes reject stale
+scope responses and invalidate cached page results after actual changes. The cursor
+tracks the full authorized set consistently even when the screen is scoped to one
+section. Ask Rizal receives authorized aggregates for the selected scope and term,
+and receives no cross-section evidence or private student directory data.
+
+### Verified faculty display names
+
+Existing full names remain the canonical identity; extra name-part columns are not
+needed to preserve legitimate international names. The additive `professional_title`
+and `title_verified_at` fields permit a verified institutional designation. SQL and
+server utilities normalize spacing and avoid repeating an existing prefix. If no
+verified title exists, they use the full name without inventing a designation.
+Only administrative provisioning supports `--verified-title`; the authenticated
+profile update API continues to update the permitted name field only. Teacher
+self-registration and self-assigned credential fields are not introduced. Current
+owner names, login/sidebar names, reviewer lists, student class teacher names,
+history and notifications use the formatter or historical snapshot as appropriate.
+
+### Overview, review desk, classes and quests
+
+The overview now uses a functional Faculty overview heading, meaningful scoped
+metrics, a bounded sortable section summary, the oldest five pending submissions,
+and recorded recent activity. The review desk has one interactive status control
+set, synchronized static summary counts, server-side search by student/ID/section/
+quest/faculty, assigned-faculty and Manila date filters, stable sorting, and pages
+of 20 results. Filters and position survive opening/closing a review.
+
+The class navigation table shows eight classes per page; the student directory
+uses server-side search, status/sort controls and 25 enrollment records per page.
+The selected class identifies its owner, recorded term and access level. Frequent
+owner actions remain prominent; codes, review grants and destructive settings are
+grouped in Class settings. The existing deletion confirmation accurately warns of
+its consequences; no new cascading deletion or automatic term cleanup is added.
+
+The Quest Card retains all 24 slots. Assigned slots expose titles and publication
+state rather than hiding essential information behind hover. Pending counts come
+from current attempts. Shared faculty receive a deliberate read-only card/list
+with instructions and evidence requirements, without editing controls. Both views
+use the same task data and publication/search filters. Grids use four, three or two
+columns according to available width.
+
+Metrics are defined as follows:
+
+- Enrolled students: unique active student IDs across the selected scope.
+- Published assignment denominator: each eligible active enrollment times its
+  section's published quests. A student in two sections has both sets of assignments.
+- Quest completion: approved latest attempts for those published assignments divided
+  by the denominator. A missing denominator displays a dash and an explanation.
+- Completed students: students with at least one assignment and every scoped
+  published assignment approved.
+- Pending/approved/returned submissions: latest attempts in authorized classes;
+  review records for archived quests remain available. Approved-submission counts
+  are therefore distinct from published-assignment completion.
+
+### Performance, responsive behavior and accessibility
+
+Dashboard startup no longer downloads all authorized students and attempts or
+enumerates Supabase Auth accounts. The new metadata views and SQL aggregates return
+a summary, five queue records, eight recent records, and bounded notifications.
+Review/directory queries filter, sort, count and paginate in PostgreSQL. A
+quest/student/latest-attempt index complements the existing student/quest index.
+Profile joins avoid per-result name queries. Client searches debounce for 250ms;
+superseded reads are aborted and late responses are discarded. Page caches hold
+only the active result page for each workspace and are cleared on scope changes,
+mutations, relevant refreshes and logout. Task retrieval uses the latest-attempt
+view and counts only active student enrollments.
+
+Tables scroll inside explicitly focusable containers on narrow screens. Header
+actions and filters wrap, controls have 44px targets, and the searchable section
+combobox supports filtering, arrows, Enter, Escape, focus dismissal, selected-state
+announcements and empty matches. Focus indicators, status text, semantic tables,
+error/retry states and reduced-motion behavior are retained or improved. The
+assistant occupies a reserved desktop rail and a separate mobile header position
+without covering the institutional branding. Dates display in Asia/Manila to match
+date-range filtering. These checks support WCAG AA practices; they are not a claim
+of full screen-reader or WCAG 2.2 certification.
+
+### Migration and deployment requirements
+
+1. Back up and test against a staging Supabase project with the existing migrations,
+   including `collaborative-review-migration.sql`, already installed.
+2. Run `supabase/faculty-workspace-migration.sql`. It is transactional and safely
+   rerunnable. It adds profile/audit columns, private metadata views, formatter and
+   scoped read functions, an audit enrichment trigger, and one query index. It does
+   not delete or relabel historical academic data or guess academic terms.
+3. Deploy the updated Node server and public assets together after the migration.
+   If PostgREST's schema cache needs a refresh, an administrator can issue
+   `NOTIFY pgrst, 'reload schema';`. Missing RPC installation produces a clear 503
+   rather than falling back to unrestricted or fabricated data.
+4. Grant review access through the owning teacher's Class settings and provision
+   any verified titles through the administrator workflow.
+5. Smoke-test real faculty/student accounts, pending approval, shared evidence,
+   concurrent decisions, Supabase cookies and private Storage in staging.
+
+No new application dependency, environment variable, production schema operation,
+deployment, or GitHub push was performed. Runtime still requires Node 22+ and the
+existing Supabase URL, publishable key and server secret. Browser QA optionally uses
+an already installed Playwright module and Chromium executable. The loopback preview
+does not load `.env` and contains synthetic records only; it must not be deployed.
+
+### Files and verification
+
+New files: `public/components.css`, `public/faculty-pages.css`,
+`public/faculty-pages.js`, `src/server/workspace.mjs`, `src/server/faculty-name.mjs`,
+`supabase/faculty-workspace-migration.sql`, `scripts/check-faculty-browser.mjs`, and
+`tests/faculty-workspace.test.mjs`.
+
+Updated files: `public/app.js`, `public/auth.css`, `public/faculty-workspace.js`,
+`public/index.html`, `public/live-sync.js`, `scripts/check-auth-browser.mjs`,
+`scripts/create-user.mjs`, `scripts/preview-workspace.mjs`, `src/server/app.mjs`,
+`src/server/auth.mjs`, `src/server/faculty.mjs`, `package.json`, `README.md`, this
+report, and the affected collaboration, migration, startup, mutation and dashboard
+test harnesses.
+
+The updated test harness paths are `tests/collaborative-workspace.test.mjs`,
+`tests/database-collaboration.test.mjs`, `tests/initialization.test.mjs`,
+`tests/mutation-updates.test.mjs`, and `tests/teacher-dashboard.test.mjs`.
+
+Executed validation includes `npm run check`, `npm test`,
+`node scripts/check-auth-browser.mjs`, `node scripts/check-faculty-browser.mjs`, and
+`git diff --check`. The full regression suite passed 98 tests, including disposable
+PostgreSQL coverage with 10 faculty, 20 sections, 600 students, 480 quests and 14,400
+attempts. The new migration is tested twice; tests cover explicit grants, denied
+student/unrelated access, bounded results, search/pagination, multi-term scoping,
+duplicate-enrollment counting, concurrency, rollback, title permissions and immutable
+historical reviewer attribution. Authentication browser checks passed 22 grouped
+checks, including eye alignment during pending requests. Faculty QA covers all four
+pages in 20 grouped browser checks. It exercises
+320, 375, 390, 768, 1024, 1280, 1366, 1440 and 1920px, plus scope and keyboard
+interactions, network retry, reviewer attribution, loading dimensions and contrast.
+Screenshots/results are local ignored artifacts under `.openai/auth-qa/` and
+`.openai/faculty-qa/`. Earlier browser test failures revealed small touch targets and
+loading-width movement, which were repaired and rechecked; selector/fixture issues
+were corrected without weakening the assertions.
+
+There is no separate lint, TypeScript or bundling/build command in this buildless
+repository. Live Supabase authentication, Storage delivery, real approval accounts,
+OpenRouter responses, deployed PostgREST query plans and production performance
+remain unverified because credentials/services were not provided. Browser layout
+checks use installed fallback fonts when external font requests are unavailable.
+Recommended next steps are the staging migration/smoke tests above and manual
+screen-reader and institutional acceptance testing before production deployment.

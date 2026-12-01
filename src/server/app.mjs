@@ -5,6 +5,8 @@ import ExcelJS from 'exceljs';
 import { admin, config, createAuthClient } from './config.mjs';
 import { allRows, latestAttempts, rowsByIds } from './data.mjs';
 import { facultyAccess } from './faculty.mjs';
+import { facultyWorkspace } from './workspace.mjs';
+import { facultyDisplayName } from './faculty-name.mjs';
 import { createAuthorizer } from './auth.mjs';
 import { HttpError, getCookies, parseJsonBody as parseBody, sendJson as send } from './http.mjs';
 import { emailAddress, httpUrl, requiredText as assertText } from './validation.mjs';
@@ -134,8 +136,8 @@ function limitAssistant(userId) {
 
 const assistantStatus = (status) => ({ verified:'C', submitted:'R', rejected:'X' })[status] || 'M';
 
-async function teacherAssistantContext(teacher, sectionId, question) {
-  const dashboard = await dashboardData(teacher.id, sectionId || 'all');
+async function teacherAssistantContext(teacher, sectionId, question, scope={}) {
+  const dashboard = await facultyWorkspace(admin,teacher.id,new URLSearchParams({sectionId:String(sectionId||'all'),access:String(scope.access||'all'),term:String(scope.term||'all')}));
   return { role:'T', teacher:teacher.name, scope:dashboard.section?.name || 'No classes',
     classes:(dashboard.sections || []).map(section=>({name:section.name, students:section.studentCount,
       publishedQuests:section.taskCount, completion:section.verifiedProgress, pending:section.pendingReviews,
@@ -150,7 +152,7 @@ async function studentAssistantContext(student) {
   const sectionIds = enrollments.map(row => row.section_id);
   if (!sectionIds.length) return { role:'S', student:student.name, classes:[] };
   const [{ data:sections, error:sectionError }, { data:quests, error:questError }] = await Promise.all([
-    admin.from('sections').select('id,name').in('id',sectionIds).eq('active',true).order('name'),
+    admin.from('sections').select('id,name,role,professional_title,title_verified_at').in('id',sectionIds).eq('active',true).order('name'),
     admin.from('quests').select('id,section_id,title,description,requirement').in('section_id',sectionIds).eq('active',true).order('id'),
   ]);
   if (sectionError || questError) throw sectionError || questError;
@@ -241,9 +243,11 @@ async function latestSubmissions(studentId=null) {
     return true;
   });
   const reviewerIds = [...new Set(latest.map(row=>row.reviewed_by).filter(Boolean))];
-  const reviewers = reviewerIds.length ? await rowsByIds(ids=>admin.from('profiles').select('id,name').in('id',ids).order('id'),reviewerIds) : [];
-  const names = new Map(reviewers.map(row=>[row.id,row.name]));
-  return addEvidenceUrls(latest.map(row=>({...row,reviewer_name:names.get(row.reviewed_by)||null})));
+  const reviewers = reviewerIds.length ? await rowsByIds(ids=>admin.from('profiles').select('id,name,role,professional_title,title_verified_at').in('id',ids).order('id'),reviewerIds) : [];
+  const names = new Map(reviewers.map(row=>[row.id,facultyDisplayName(row)]));
+  const events=latest.length?await rowsByIds(ids=>admin.from('review_events').select('submission_id,reviewer_name').in('submission_id',ids).order('submission_id'),latest.map(row=>row.id)):[];
+  const snapshots=new Map(events.map(event=>[Number(event.submission_id),event.reviewer_name]));
+  return addEvidenceUrls(latest.map(row=>({...row,reviewer_name:snapshots.get(Number(row.id))||names.get(row.reviewed_by)||null})));
 }
 
 async function studentCard(studentId, allowedSectionIds=null) {
@@ -274,7 +278,7 @@ function assertQuestSlot(value) {
 async function requireOwnedSection(teacherId, sectionId) {
   const id = Number(sectionId);
   if (!id) throw new HttpError(400, 'Select a class first.');
-  const { data, error } = await admin.from('sections').select('id,name').eq('id',id).eq('teacher_id',teacherId).eq('active',true).maybeSingle();
+  const { data, error } = await admin.from('sections').select('id,name,role,professional_title,title_verified_at').eq('id',id).eq('teacher_id',teacherId).eq('active',true).maybeSingle();
   if (error) throw error;
   if (!data) throw new HttpError(404, 'Class not found.');
   return data;
@@ -331,7 +335,7 @@ async function validJoinCode(value) {
   const { data, error } = await admin.from('section_join_codes').select('section_id').eq('code_hash',codeHash).is('revoked_at',null).maybeSingle();
   if (error) throw error;
   if (!data) throw new HttpError(404,'This join code is invalid or has been revoked.');
-  const { data:section, error:sectionError } = await admin.from('sections').select('id,name').eq('id',data.section_id).eq('active',true).maybeSingle();
+  const { data:section, error:sectionError } = await admin.from('sections').select('id,name,role,professional_title,title_verified_at').eq('id',data.section_id).eq('active',true).maybeSingle();
   if (sectionError) throw sectionError;
   if (!section) throw new HttpError(404,'This class is no longer available.');
   return { ...data, section };
@@ -339,7 +343,7 @@ async function validJoinCode(value) {
 
 async function inviteStudentAccount(email, name, sectionIds, studentNumber=null) {
   const uniqueSectionIds = [...new Set(sectionIds.map(Number).filter(Boolean))];
-  const {data:sections,error:sectionError}=await admin.from('sections').select('id,name').in('id',uniqueSectionIds).eq('active',true).order('name');
+  const {data:sections,error:sectionError}=await admin.from('sections').select('id,name,role,professional_title,title_verified_at').in('id',uniqueSectionIds).eq('active',true).order('name');
   if (sectionError) throw sectionError;
   if (sections.length!==uniqueSectionIds.length) throw new HttpError(400,'One or more selected sections are not available.');
   const sectionNames=sections.map(section=>section.name);
@@ -407,118 +411,6 @@ async function parseRosterFile(file){
   return rows;
 }
 
-async function dashboardData(teacherId, sectionId) {
-  const accessible = await access.sections(teacherId);
-  const revision = await reviewRevision({id:teacherId,role:'teacher'},accessible.map(section=>section.id));
-  const sections = !sectionId || sectionId === 'all' ? accessible : [await access.requireSection(teacherId, sectionId)];
-  sectionId = sectionId || 'all';
-  if (!sections.length) return {students:[],queue:[],recent:[],taskCount:0,section:null,sections:[]};
-  const sectionIds = sections.map(section=>section.id);
-  const enrollments = await allRows(() => admin.from('section_students').select('section_id,student_id,enrolled_at').in('section_id',sectionIds).order('section_id').order('student_id'));
-  const studentIds = [...new Set(enrollments.map(row=>row.student_id))];
-  const profileQuery = studentIds.length ? rowsByIds(ids => admin.from('profiles').select('id,name,active,student_number').in('id',ids).eq('active',true).order('id'),studentIds).then(data=>({data,error:null})) : Promise.resolve({data:[],error:null});
-  const [{ data:profiles, error:profileError }, questResult, authResult, teacherAuthResult] = await Promise.all([
-    profileQuery,
-    allRows(() => admin.from('quests').select('id,title,section_id,quest_slot,active').in('section_id',sectionIds).order('id')).then(data=>({data,error:null})),
-    studentIds.length ? allAuthUsers() : Promise.resolve({data:{users:[]},error:null}),
-    admin.auth.admin.getUserById(teacherId)
-  ]);
-  const {data:quests,error:questError}=questResult;
-  if (profileError || questError) throw profileError || questError;
-  const questIds = quests.map(q=>q.id);
-  const submissionResult = questIds.length && studentIds.length
-    ? {data:await allRows(() => admin.from('submissions').select('id,student_id,quest_id,status,submitted_at,reviewed_at,reviewed_by').in('quest_id',questIds).order('id',{ascending:false})),error:null}
-    : {data:[],error:null};
-  const {data:allSubmissions,error:submissionError}=submissionResult;
-  const ownedIds = sections.filter(section=>section.owned).map(section=>section.id);
-  const pendingQuery=admin.from('pending_student_requests').select('id,section_id,student_id,name,email,student_number,created_at').eq('status','pending').order('created_at');
-  const pendingResult=ownedIds.length ? await pendingQuery.in('section_id',ownedIds) : {data:[],error:null};
-  if (profileError || questError || submissionError || authResult.error || pendingResult.error || teacherAuthResult.error) throw profileError || questError || submissionError || authResult.error || pendingResult.error || teacherAuthResult.error;
-
-  const enrolledPairs = new Set(enrollments.map(row=>`${row.student_id}:${row.section_id}`));
-  const taskSections = new Map(quests.map(row=>[Number(row.id),row.section_id]));
-  const scopedSubmissions = allSubmissions.filter(row=>enrolledPairs.has(`${row.student_id}:${taskSections.get(Number(row.quest_id))}`));
-  const sectionSubmissions = await addEvidenceUrls(latestAttempts(scopedSubmissions));
-  const reviewerIds = [...new Set(scopedSubmissions.map(row=>row.reviewed_by).filter(Boolean))];
-  const reviewerProfiles = reviewerIds.length ? await allRows(() => admin.from('profiles').select('id,name').in('id',reviewerIds).order('id')) : [];
-  const reviewerNames = new Map(reviewerProfiles.map(row=>[row.id,row.name]));
-  const latest = [];
-  const seen = new Set();
-  for (const row of sectionSubmissions) {
-    const key = `${row.student_id}:${row.quest_id}`;
-    if (!seen.has(key)) { seen.add(key); latest.push(row); }
-  }
-  const profileMap = new Map(profiles.map(profile => [profile.id, profile]));
-  const questMap = new Map(quests.map(quest => [Number(quest.id), quest]));
-  const authMap = new Map(authResult.data.users.map(user=>[user.id,user]));
-  const sectionMap = new Map(sections.map(section=>[Number(section.id),section]));
-  const students = enrollments.map(enrollment => {
-    const profile=profileMap.get(enrollment.student_id);
-    if (!profile) return null;
-    const sectionQuestIds=new Set(quests.filter(q=>q.active&&Number(q.section_id)===Number(enrollment.section_id)).map(q=>Number(q.id)));
-    const rows = latest.filter(row => row.student_id === profile.id && sectionQuestIds.has(Number(row.quest_id)));
-    const authUser = authMap.get(profile.id);
-    return {
-      id:profile.id,
-      name:profile.name,
-      email:authUser?.email || '',
-      student_number:profile.student_number || '',
-      owned:sectionMap.get(Number(enrollment.section_id))?.owned || false,
-      invitationPending:Boolean(authUser && !authUser.email_confirmed_at),
-      verified:rows.filter(row=>row.status==='verified').length,
-      submitted:rows.filter(row=>row.status==='submitted').length,
-      rejected:rows.filter(row=>row.status==='rejected').length,
-      section_id:enrollment.section_id,
-      section_name:sectionMap.get(Number(enrollment.section_id))?.name || '',
-      taskCount:sectionQuestIds.size,
-      recent_at:rows[0]?.submitted_at || null
-    };
-  }).filter(Boolean);
-  const decorate = row => ({
-    ...row,
-    student_name:profileMap.get(row.student_id)?.name || 'Unknown student',
-    reviewer_name:reviewerNames.get(row.reviewed_by) || '',
-    quest_slot:questMap.get(Number(row.quest_id))?.quest_slot,
-    teacher_id:sectionMap.get(Number(questMap.get(Number(row.quest_id))?.section_id))?.teacher_id,
-    teacher_name:sectionMap.get(Number(questMap.get(Number(row.quest_id))?.section_id))?.teacher_name || '',
-    title:questMap.get(Number(row.quest_id))?.title || 'Archived task',
-    section_id:questMap.get(Number(row.quest_id))?.section_id,
-    section_name:sectionMap.get(Number(questMap.get(Number(row.quest_id))?.section_id))?.name || ''
-  });
-  const reviews = latest.map(decorate);
-  const notifications = scopedSubmissions.filter(row=>ownedIds.includes(taskSections.get(Number(row.quest_id)))).slice(0,50).map(decorate);
-  const activity = [
-    ...scopedSubmissions.flatMap(row => [
-      { ...decorate(row), kind:'submitted', occurred_at:row.submitted_at },
-      ...(row.reviewed_at ? [{ ...decorate(row), kind:row.status, occurred_at:row.reviewed_at }] : [])
-    ]),
-    ...enrollments.filter(row=>profileMap.has(row.student_id)).map(row=>({
-      id:`enrolled-${row.section_id}-${row.student_id}`, kind:'enrolled',
-      student_name:profileMap.get(row.student_id).name,
-      section_name:sectionMap.get(Number(row.section_id))?.name || '',
-      occurred_at:row.enrolled_at
-    }))
-  ].sort((a,b)=>new Date(b.occurred_at)-new Date(a.occurred_at)).slice(0,8);
-  const notificationReadIds = teacherAuthResult.data.user?.app_metadata?.rizlife_notification_reads || [];
-  const {data:reviewNotifications,error:notificationError} = await admin.from('faculty_notifications').select('id,read_at,created_at,event:review_events(*)').eq('recipient_id',teacherId).order('id',{ascending:false}).limit(50);
-  if (notificationError) throw notificationError;
-  return {
-    reviewRevision:revision,
-    reviewNotifications,
-    students,
-    pendingRequests:pendingResult.data,
-    queue:reviews.filter(row=>row.status==='submitted').sort((a,b)=>new Date(a.submitted_at)-new Date(b.submitted_at)),
-    reviews,
-    notifications,
-    notificationReadIds:Array.isArray(notificationReadIds)?notificationReadIds:[],
-    activity,
-    recent:sectionSubmissions.filter(row=>row.status!=='submitted'&&row.reviewed_at).sort((a,b)=>new Date(b.reviewed_at)-new Date(a.reviewed_at)).slice(0,8).map(decorate),
-    taskCount:quests.filter(q=>q.active).length,
-    section:sectionId==='all'?{id:'all',name:'All Sections'}:sections[0],
-    sections:sections.map(section=>{const sectionStudents=students.filter(s=>Number(s.section_id)===Number(section.id));const taskCount=quests.filter(q=>q.active&&Number(q.section_id)===Number(section.id)).length;const verified=sectionStudents.reduce((sum,s)=>sum+s.verified,0);const possible=sectionStudents.length*taskCount;return {...section,studentCount:sectionStudents.length,taskCount,verifiedProgress:possible?Math.round(verified/possible*100):null,pendingReviews:latest.filter(row=>row.status==='submitted'&&Number(questMap.get(Number(row.quest_id))?.section_id)===Number(section.id)).length}})
-  };
-}
-
 async function handleApi(req, res, url) {
   const path = url.pathname;
   enforceSameOrigin(req);
@@ -559,7 +451,7 @@ async function handleApi(req, res, url) {
       email:String(body.email || '').trim(), password:String(body.password || '')
     });
     if (error || !data.session) throw new HttpError(401, 'Invalid email or password.');
-    const { data:profile } = await admin.from('profiles').select('id,name,role,active,avatar_path').eq('id',data.user.id).single();
+    const { data:profile } = await admin.from('profiles').select('*').eq('id',data.user.id).single();
     if (!profile?.active) {
       const { data:request } = await admin.from('pending_student_requests').select('status').eq('student_id',data.user.id).maybeSingle();
       if (request?.status==='pending') throw new HttpError(403,'Your account is waiting for teacher approval.');
@@ -567,7 +459,7 @@ async function handleApi(req, res, url) {
       throw new HttpError(403, 'This account is not active.');
     }
     return send(res, 200, {
-      user:{ id:profile.id, name:profile.name, email:data.user.email, role:profile.role, avatarUrl:await signedAvatarUrl(profile.avatar_path) }
+      user:{ id:profile.id, name:facultyDisplayName(profile), email:data.user.email, role:profile.role, avatarUrl:await signedAvatarUrl(profile.avatar_path) }
     }, { 'set-cookie': sessionCookies(data.session) });
   }
 
@@ -579,7 +471,7 @@ async function handleApi(req, res, url) {
     const client = createAuthClient();
     const { data, error } = await client.auth.setSession({ access_token:accessToken, refresh_token:refreshToken });
     if (error || !data.session || !data.user) throw new HttpError(401,'This invitation is invalid or has expired. Ask your teacher to send a new invitation.');
-    const { data:profile } = await admin.from('profiles').select('id,name,role,active,avatar_path').eq('id',data.user.id).eq('role','student').maybeSingle();
+    const { data:profile } = await admin.from('profiles').select('*').eq('id',data.user.id).eq('role','student').maybeSingle();
     if (!profile?.active) throw new HttpError(403,'This student invitation is not active.');
     const {data:enrollments,error:enrollmentError}=await admin.from('section_students').select('section_id,sections!inner(name,active)').eq('student_id',data.user.id).eq('sections.active',true);
     if (enrollmentError) throw enrollmentError;
@@ -625,7 +517,7 @@ async function handleApi(req, res, url) {
 
   if (req.method === 'GET' && path === '/api/profile') {
     const user = await requireUser(req);
-    return send(res, 200, { profile:{ name:user.name, email:user.email, role:user.role, studentNumber:user.role === 'student' ? user.student_number || '' : null, avatarUrl:await signedAvatarUrl(user.avatar_path) } });
+    return send(res, 200, { profile:{ name:user.profileName||user.name, displayName:user.name, email:user.email, role:user.role, studentNumber:user.role === 'student' ? user.student_number || '' : null, avatarUrl:await signedAvatarUrl(user.avatar_path) } });
   }
 
   if (req.method === 'PATCH' && path === '/api/profile') {
@@ -635,7 +527,7 @@ async function handleApi(req, res, url) {
     const name = assertText(body.name, 'Display name', 100);
     const { error } = await admin.from('profiles').update({ name }).eq('id', user.id).eq('role', 'teacher');
     if (error) throw error;
-    return send(res, 200, { profile:{ name, email:user.email, role:user.role, studentNumber:null, avatarUrl:await signedAvatarUrl(user.avatar_path) } });
+    return send(res, 200, { profile:{ name, displayName:facultyDisplayName({...user,name}), email:user.email, role:user.role, studentNumber:null, avatarUrl:await signedAvatarUrl(user.avatar_path) } });
   }
 
   if (req.method === 'POST' && path === '/api/profile/avatar') {
@@ -707,7 +599,7 @@ async function handleApi(req, res, url) {
     const teacherIds = [...new Set(sections.map(section => section.teacher_id))];
     const [{ data:students, error:studentError }, { data:teachers, error:teacherError }] = await Promise.all([
       studentIds.length ? admin.from('profiles').select('id,name,avatar_path').in('id',studentIds).eq('role','student').eq('active',true).order('name') : Promise.resolve({data:[],error:null}),
-      teacherIds.length ? admin.from('profiles').select('id,name').in('id',teacherIds).eq('role','teacher').eq('active',true) : Promise.resolve({data:[],error:null}),
+      teacherIds.length ? admin.from('profiles').select('id,name,role,professional_title,title_verified_at').in('id',teacherIds).eq('role','teacher').eq('active',true) : Promise.resolve({data:[],error:null}),
     ]);
     if (studentError || teacherError) throw studentError || teacherError;
 
@@ -720,7 +612,7 @@ async function handleApi(req, res, url) {
     for (const row of submissionRows) if (!latestByQuest.has(Number(row.quest_id))) latestByQuest.set(Number(row.quest_id), row);
 
     const studentMap = new Map(students.map(student => [student.id, student]));
-    const teacherMap = new Map(teachers.map(teacher => [teacher.id, teacher.name]));
+    const teacherMap = new Map(teachers.map(teacher => [teacher.id, facultyDisplayName(teacher)]));
     const avatarUrls = await signedAvatarMap(students.map(student => student.avatar_path));
     const classes = sections.map(section => {
       const classQuestIds = quests.filter(quest => Number(quest.section_id)===Number(section.id)).map(quest => Number(quest.id));
@@ -800,15 +692,7 @@ async function handleApi(req, res, url) {
 
   if (req.method === 'GET' && path === '/api/teacher/sections') {
     const teacher = await requireUser(req, 'teacher');
-    const sections = await access.sections(teacher.id);
-    const sectionIds=sections.map(section=>section.id);
-    if (!sectionIds.length) return send(res,200,{sections:[]});
-    const [{data:enrollments,error:enrollmentError},{data:quests,error:questError}] = await Promise.all([
-      allRows(() => admin.from('section_students').select('section_id,student_id').in('section_id',sectionIds).order('section_id').order('student_id')).then(data=>({data,error:null})),
-      admin.from('quests').select('section_id').in('section_id',sectionIds).eq('active',true)
-    ]);
-    if (enrollmentError || questError) throw enrollmentError || questError;
-    return send(res,200,{sections:sections.map(section=>({...section,studentCount:enrollments.filter(row=>Number(row.section_id)===Number(section.id)).length,taskCount:quests.filter(row=>Number(row.section_id)===Number(section.id)).length}))});
+    return send(res,200,await facultyWorkspace(admin,teacher.id,new URLSearchParams(),'sections'));
   }
 
   const reviewersMatch = path.match(/^\/api\/teacher\/sections\/(\d+)\/reviewers$/);
@@ -817,10 +701,10 @@ async function handleApi(req, res, url) {
     const section = await requireOwnedSection(teacher.id, reviewersMatch[1]);
     if (req.method === 'GET') {
       const [faculty, grants] = await Promise.all([
-        allRows(() => admin.from('profiles').select('id,name').eq('role','teacher').eq('active',true).neq('id',teacher.id).order('id')),
+        allRows(() => admin.from('profiles').select('id,name,role,professional_title,title_verified_at').eq('role','teacher').eq('active',true).neq('id',teacher.id).order('id')),
         allRows(() => admin.from('section_reviewers').select('teacher_id,created_at').eq('section_id',section.id).order('teacher_id')),
       ]);
-      return send(res,200,{faculty,grants});
+      return send(res,200,{faculty:faculty.map(profile=>({id:profile.id,name:facultyDisplayName(profile)})),grants});
     }
     if (['POST','DELETE'].includes(req.method)) {
       const body = await parseBody(req);
@@ -1060,7 +944,11 @@ async function handleApi(req, res, url) {
 
   if (req.method === 'GET' && path === '/api/teacher/dashboard') {
     const teacher = await requireUser(req, 'teacher');
-    return send(res, 200, await dashboardData(teacher.id,url.searchParams.get('sectionId')));
+    return send(res, 200, await facultyWorkspace(admin,teacher.id,url.searchParams));
+  }
+  if (req.method === 'GET' && ['/api/teacher/reviews','/api/teacher/directory'].includes(path)) {
+    const teacher = await requireUser(req,'teacher');
+    return send(res,200,await facultyWorkspace(admin,teacher.id,url.searchParams,path.endsWith('/reviews')?'reviews':'students'));
   }
 
   if (req.method === 'POST' && path === '/api/assistant') {
@@ -1074,7 +962,7 @@ async function handleApi(req, res, url) {
       const content = String(message?.content || '').trim().slice(0, 300);
       return role && content ? [{ role, content }] : [];
     }) : [];
-    const context = user.role === 'teacher' ? await teacherAssistantContext(user, sectionId, question) : await studentAssistantContext(user);
+    const context = user.role === 'teacher' ? await teacherAssistantContext(user, sectionId, question,{access:body.access,term:body.term}) : await studentAssistantContext(user);
     const answer = await askOpenRouter({ question, history, user, context });
     return send(res, 200, { answer, model:openRouterModel });
   }
@@ -1116,7 +1004,7 @@ async function handleApi(req, res, url) {
     const section = await access.requireSection(teacher.id,url.searchParams.get('sectionId'));
     const { data:membership } = await admin.from('section_students').select('student_id').eq('section_id',section.id).eq('student_id',studentMatch[1]).maybeSingle();
     if (!membership) throw new HttpError(404,'Student is not enrolled in this class.');
-    const { data:student } = await admin.from('profiles').select('id,name').eq('id',studentMatch[1]).eq('role','student').maybeSingle();
+    const { data:student } = await admin.from('profiles').select('id,name,role,professional_title,title_verified_at').eq('id',studentMatch[1]).eq('role','student').maybeSingle();
     if (!student) throw new HttpError(404, 'Student not found.');
     return send(res, 200, { student:{...student,email:''}, quests:await studentCard(student.id,[section.id]) });
   }
@@ -1130,16 +1018,27 @@ async function handleApi(req, res, url) {
     const {data:quest,error:questError} = await admin.from('quests').select('id,title,section_id').eq('id',submission.quest_id).maybeSingle();
     if (questError) throw questError;
     if (!quest) throw new HttpError(404,'Quest not found.');
-    await access.requireSection(teacher.id,quest.section_id);
+    const reviewSection=await access.requireSection(teacher.id,quest.section_id);
     const {data:member,error:memberError} = await admin.from('section_students').select('student_id').eq('section_id',quest.section_id).eq('student_id',submission.student_id).maybeSingle();
     if (memberError) throw memberError;
     if (!member) throw new HttpError(404,'Student is no longer enrolled.');
-    const attempts = await allRows(() => admin.from('submissions').select('id,status,feedback,reviewed_at,reviewed_by').eq('student_id',submission.student_id).eq('quest_id',submission.quest_id).lt('id',submission.id).order('id',{ascending:false}));
+    const historyPage=Number(url.searchParams.get('historyPage')||1);
+    if(!Number.isSafeInteger(historyPage)||historyPage<1||historyPage>100000)throw new HttpError(400,'Choose a valid review history page.');
+    const {data:attempts,count:historyTotal,error:historyError}=await admin.from('submissions').select('id,status,feedback,reviewed_at,reviewed_by',{count:'exact'}).eq('student_id',submission.student_id).eq('quest_id',submission.quest_id).lt('id',submission.id).order('id',{ascending:false}).range((historyPage-1)*20,historyPage*20-1);
+    if(historyError)throw historyError;
     const reviewerIds=[...new Set([submission.reviewed_by,...attempts.map(row=>row.reviewed_by)].filter(Boolean))];
-    const reviewers=await rowsByIds(ids=>admin.from('profiles').select('id,name').in('id',ids).order('id'),reviewerIds);
-    const names=new Map(reviewers.map(row=>[row.id,row.name]));
+    const reviewers=await rowsByIds(ids=>admin.from('profiles').select('id,name,role,professional_title,title_verified_at').in('id',ids).order('id'),reviewerIds);
+    const names=new Map(reviewers.map(row=>[row.id,facultyDisplayName(row)]));
+    const {data:events,error:eventError}=await admin.from('review_events').select('submission_id,reviewer_name,owner_name,attempt_number').in('submission_id',[submission.id,...attempts.map(row=>row.id)]);
+    if(eventError)throw eventError;
+    const eventMap=new Map(events.map(event=>[Number(event.submission_id),event]));
+    const event=eventMap.get(Number(submission.id));
     const [signed]=await addEvidenceUrls([submission]);
-    return send(res,200,{submission:{...signed,reviewer_name:names.get(submission.reviewed_by)||null,review_history:attempts.map(row=>({...row,reviewer_name:names.get(row.reviewed_by)||'Faculty'}))}});
+    return send(res,200,{submission:{...signed,teacher_id:reviewSection.teacher_id,teacher_name:event?.owner_name||reviewSection.teacher_name,
+      reviewer_name:event?.reviewer_name||names.get(submission.reviewed_by)||null,attempt_number:event?.attempt_number||historyTotal+1,
+      cross_section:Boolean(submission.reviewed_by&&submission.reviewed_by!==reviewSection.teacher_id),historyPage,historyTotal,
+      review_history:attempts.map((row,index)=>({...row,attempt_number:eventMap.get(Number(row.id))?.attempt_number||historyTotal-(historyPage-1)*20-index,
+        reviewer_name:eventMap.get(Number(row.id))?.reviewer_name||names.get(row.reviewed_by)||'Faculty'}))}});
   }
   if (req.method === 'PATCH' && reviewMatch) {
     const teacher = await requireUser(req, 'teacher');
@@ -1152,7 +1051,7 @@ async function handleApi(req, res, url) {
       p_actor:teacher.id, p_submission:Number(reviewMatch[1]), p_section:section.id,
       p_decision:status, p_remarks:feedback
     });
-    if (error?.code === '40001' || error?.code === '23505') throw new HttpError(409, 'This submission has already been reviewed. Refresh the review desk.');
+    if (error?.code === '40001' || error?.code === '23505') throw new HttpError(409, 'This submission has already been reviewed by another faculty member. Refresh to view the latest decision.');
     if (error?.code === '42501') throw new HttpError(403, 'Review access is no longer available.');
     if (error?.code === 'P0002') throw new HttpError(404, 'Submission not found.');
     if (error) throw error;
@@ -1165,18 +1064,18 @@ async function handleApi(req, res, url) {
     const { data, error } = await admin.from('quests').select('*').eq('section_id',section.id).order('quest_slot');
     if (error) throw error;
     const questIds=data.map(quest=>quest.id);
-    const {data:enrollments,error:studentError}=await admin.from('section_students').select('student_id').eq('section_id',section.id);
+    const {data:enrollments,error:studentError}=await admin.from('section_students').select('student_id,profiles!inner(active,role)').eq('section_id',section.id).eq('profiles.active',true).eq('profiles.role','student');
     if(studentError)throw studentError;
     const studentIds=enrollments.map(row=>row.student_id);
     const submissionResult=questIds.length&&studentIds.length
-      ? {data:await allRows(() => admin.from('submissions').select('id,quest_id,student_id,status').in('quest_id',questIds).in('student_id',studentIds).order('id',{ascending:false})),error:null}
+      ? {data:await allRows(() => admin.from('faculty_latest_attempts').select('id,quest_id,student_id,status').in('quest_id',questIds).in('student_id',studentIds).order('id',{ascending:false})),error:null}
       : {data:[],error:null};
     if(submissionResult.error)throw submissionResult.error;
     const latest=new Map();
     for(const row of submissionResult.data){const key=`${row.student_id}:${row.quest_id}`;if(!latest.has(key))latest.set(key,row)}
-    const completedByQuest=new Map();
-    for(const row of latest.values())if(row.status==='verified')completedByQuest.set(Number(row.quest_id),(completedByQuest.get(Number(row.quest_id))||0)+1);
-    return send(res, 200, { quests:data.map(quest=>({...quest,completed_count:completedByQuest.get(Number(quest.id))||0,student_count:studentIds.length})) });
+    const completedByQuest=new Map(),pendingByQuest=new Map(),submittedByQuest=new Map();
+    for(const row of latest.values()){const id=Number(row.quest_id);submittedByQuest.set(id,(submittedByQuest.get(id)||0)+1);if(row.status==='submitted')pendingByQuest.set(id,(pendingByQuest.get(id)||0)+1);if(row.status==='verified')completedByQuest.set(id,(completedByQuest.get(id)||0)+1);}
+    return send(res, 200, { quests:data.map(quest=>({...quest,pending_count:pendingByQuest.get(Number(quest.id))||0,submission_count:submittedByQuest.get(Number(quest.id))||0,completed_count:completedByQuest.get(Number(quest.id))||0,student_count:studentIds.length})) });
   }
 
   if (req.method === 'POST' && path === '/api/teacher/quests') {

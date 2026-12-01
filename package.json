@@ -9,8 +9,10 @@
   "scripts": {
     "start": "node serve.mjs",
     "test": "node --test tests/*.test.mjs",
-    "check": "node --check serve.mjs && node --check api/index.mjs && node --check src/server/app.mjs && node --check public/app.js && node --check public/profile-crop.js && node --check public/live-sync.js && node --check public/class-members.js && node --check public/teacher-notifications.js && node --check public/faculty-workspace.js && node --check src/server/data.mjs && node --check src/server/faculty.mjs && node --check public/review-sync.js",
-    "create-user": "node scripts/create-user.mjs"
+    "check": "node --check serve.mjs && node --check api/index.mjs && node --check src/server/app.mjs && node --check public/app.js && node --check public/profile-crop.js && node --check public/live-sync.js && node --check public/class-members.js && node --check public/teacher-notifications.js && node --check public/faculty-workspace.js && node --check src/server/data.mjs && node --check src/server/faculty.mjs && node --check public/review-sync.js && node --check public/faculty-pages.js && node --check src/server/workspace.mjs && node --check src/server/faculty-name.mjs && node --check scripts/create-user.mjs",
+    "create-user": "node scripts/create-user.mjs",
+    "test:auth-browser": "node scripts/check-auth-browser.mjs",
+    "test:faculty-browser": "node scripts/check-faculty-browser.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.86.0",

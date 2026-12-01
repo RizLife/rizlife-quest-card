@@ -105,7 +105,7 @@ test('roster imports require a selected term when class names are ambiguous',()=
 
 test('signing out clears data from both portals before another account signs in',async()=>{
   const state={user:{id:'a'},student:{quests:[]},studentClasses:{classes:[]},teacher:{students:[{name:'Private record'}]},sections:[{id:1}],tasks:{quests:[]},pendingReviewDecision:{id:1},assistantMessages:[{text:'Private question'}]};
-  const context=vm.createContext({state,history:{replaceState:()=>{}},location:{pathname:'/'},loginPage:()=>{}});
+  const context=vm.createContext({state,invalidateFacultyPages:()=>{state.facultyPages={}},history:{replaceState:()=>{}},location:{pathname:'/'},loginPage:()=>{}});
   vm.runInContext(app.slice(app.indexOf('async function signOut('),app.indexOf('function confirmLogout(')),context);
   await vm.runInContext('signOut(false)',context);
   for(const key of ['user','student','studentClasses','teacher','tasks','pendingReviewDecision'])assert.equal(state[key],null);

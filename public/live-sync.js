@@ -44,6 +44,7 @@ async function refreshLiveData() {
   liveInFlight = true;
   const epoch = liveMutationEpoch;
   const userId = state.user.id;
+  const facultyScopeKey=JSON.stringify([state.sectionId,state.facultyScope,state.academicTerm]);
   try {
     let nextUser, nextStudent, nextClasses, nextSections, nextTeacher, nextTasks;
     if (state.user.role === 'student') {
@@ -59,11 +60,17 @@ async function refreshLiveData() {
       if (sectionId !== 'all' && !nextSections.some(section => Number(section.id) === Number(sectionId))) {
         sectionId = nextSections.length > 1 ? 'all' : nextSections[0]?.id || null;
       }
-      nextTeacher = sectionId ? await api(`/teacher/dashboard?sectionId=${sectionId}`) : { students:[], queue:[], recent:[], taskCount:0, section:null, sections:[] };
+      const oldTerm=state.academicTerm||'all';
+      const nextTerm=oldTerm==='all'||nextSections.some(section=>(section.academic_term||'')===(oldTerm==='__unassigned'?'':oldTerm))?oldTerm:'all';
+      const selected=nextSections.find(section=>String(section.id)===String(sectionId));
+      if(selected&&((state.facultyScope==='owned'&&!selected.owned)||(state.facultyScope==='shared'&&selected.owned)||(nextTerm!=='all'&&(selected.academic_term||'')!==(nextTerm==='__unassigned'?'':nextTerm))))sectionId='all';
+      const scopeQuery=state.teacher?.serverPaged?`&access=${encodeURIComponent(state.facultyScope||'all')}&term=${encodeURIComponent(nextTerm)}`:'';
+      nextTeacher = sectionId||state.teacher?.serverPaged ? await api(`/teacher/dashboard?sectionId=${sectionId||'all'}${scopeQuery}`) : { students:[], queue:[], recent:[], taskCount:0, section:null, sections:[] };
       if (state.page === 'tasks' && sectionId && sectionId !== 'all') nextTasks = await api(`/teacher/quests?sectionId=${sectionId}`);
-      nextSections = { sections:nextSections, sectionId };
+      nextSections = { sections:nextSections, sectionId, academicTerm:nextTerm };
     }
     if (epoch !== liveMutationEpoch || !state.user || state.user.id !== userId) return;
+    if(nextUser.role==='teacher'&&facultyScopeKey!==JSON.stringify([state.sectionId,state.facultyScope,state.academicTerm]))return;
     const oldData = state.user.role === 'student'
       ? [state.user, state.student, state.studentClasses]
       : [state.user, state.sections, state.sectionId, state.teacher, state.page === 'tasks' ? state.tasks : null];
@@ -71,6 +78,7 @@ async function refreshLiveData() {
       ? [nextUser, nextStudent, nextClasses]
       : [nextUser, nextSections.sections, nextSections.sectionId, nextTeacher, state.page === 'tasks' ? nextTasks : null];
     const changed = liveFingerprint(oldData) !== liveFingerprint(newData);
+    if(changed&&nextTeacher?.serverPaged&&typeof invalidateFacultyPages==='function')invalidateFacultyPages();
     state.user = nextUser;
     if (nextUser.role === 'student') {
       state.student = nextStudent;
@@ -78,6 +86,7 @@ async function refreshLiveData() {
     } else {
       state.sections = nextSections.sections;
       state.sectionId = nextSections.sectionId;
+      if(nextTeacher.serverPaged)state.academicTerm=nextSections.academicTerm;
       state.teacher = nextTeacher;
       if (nextTasks) state.tasks = nextTasks;
       else state.tasks = null;

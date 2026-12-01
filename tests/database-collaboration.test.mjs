@@ -17,6 +17,10 @@ test('PostgreSQL migration, academic scale, role policies and transactional revi
     const migration=readFileSync(new URL('../supabase/collaborative-review-migration.sql',import.meta.url),'utf8');
     await db.exec(migration);
     await db.exec(migration); // Safe rerun after a deploy interruption.
+    await db.exec("alter table auth.users add column email text, add column email_confirmed_at timestamptz, add column raw_app_meta_data jsonb default '{}'::jsonb;");
+    const workspaceMigration=readFileSync(new URL('../supabase/faculty-workspace-migration.sql',import.meta.url),'utf8');
+    await db.exec(workspaceMigration);
+    await db.exec(workspaceMigration);
     await db.exec(`
       insert into auth.users select md5('teacher-'||i)::uuid from generate_series(1,10) i;
       insert into auth.users select md5('student-'||i)::uuid from generate_series(1,600) i;
@@ -31,6 +35,7 @@ test('PostgreSQL migration, academic scale, role policies and transactional revi
       update submissions set status=case when id%3=0 then 'verified' when id%3=1 then 'rejected' else 'submitted' end;
       insert into section_reviewers(section_id,teacher_id,granted_by) values(1,md5('teacher-2')::uuid,md5('teacher-1')::uuid);
     `);
+    await db.exec('analyze');
     const scalar=async sql=>(await db.query(sql)).rows[0];
     const asUser=async(type,user,callback)=>{
       await db.exec(`set role ${type}; select set_config('request.jwt.claim.sub','${user}',false);`);
@@ -61,6 +66,44 @@ test('PostgreSQL migration, academic scale, role policies and transactional revi
         assert.equal((await scalar('select count(*)::int n from submissions')).n,24);
         await assert.rejects(review(owner,pending[0].id),/permission denied/);
       });
+    });
+    await t.test('server-paged workspace scopes 600 students and 14,400 attempts without sending evidence',async()=>{
+      const coordinator=await teacher(10);
+      await db.query('insert into section_reviewers(section_id,teacher_id,granted_by) select id,$1,teacher_id from sections where teacher_id<>$1',[coordinator]);
+      const workspace=async(actor,mode='summary',section=null,scope='all',search='',page=1)=>(await db.query("select faculty_workspace($1,$2,$3,null,$4,$5,'all',null,null,null,'oldest',$6) result",[actor,section,scope,mode,search,page])).rows[0].result;
+      const summary=await workspace(coordinator);
+      assert.equal(summary.summary.total,600);
+      assert.equal(summary.summary.possible,14400);
+      assert.equal(summary.summary.pending,4800);
+      assert.equal(summary.sections.length,20);
+      assert.equal(summary.queue.length,5);
+      assert.ok(summary.reviews.length<=13);
+      assert.ok(JSON.stringify(summary).length<50000);
+      assert.doesNotMatch(JSON.stringify(summary),/evidence|A course reflection/);
+      const first=await workspace(coordinator,'reviews'),second=await workspace(coordinator,'reviews',null,'all','',2);
+      assert.equal(first.total,14400);assert.equal(first.items.length,20);assert.equal(second.items.length,20);
+      assert.ok(second.items.every(row=>!first.items.some(other=>other.id===row.id)));
+      assert.equal((await workspace(coordinator,'reviews',null,'all','S-599')).total,24);
+      assert.equal((await workspace(owner)).summary.total,60);
+      assert.equal((await workspace(coordinator,'summary',null,'owned')).summary.total,60);
+      assert.equal((await workspace(coordinator,'summary',null,'shared')).summary.total,540);
+      await assert.rejects(workspace(stranger,'summary',1),/access denied/);
+      await assert.rejects(workspace(learner),/faculty required/);
+      await asUser('authenticated',reviewer,async()=>{
+        await assert.rejects(workspace(reviewer),/permission denied/);
+        await assert.rejects(db.query('select * from faculty_review_index limit 1'),/permission denied/);
+      });
+      const directory=(await db.query("select faculty_workspace($1,null,'all',null,'students','','all',null,null,null,'name',1) result",[coordinator])).rows[0].result;
+      assert.equal(directory.total,600);assert.equal(directory.items.length,25);
+      assert.equal(directory.items.find(row=>!row.owned)?.email,'');
+      await db.query("update sections set academic_term='AY2026-2027 Term 1' where id=1");
+      const term=(await db.query("select faculty_workspace($1,null,'all','AY2026-2027 Term 1') result",[coordinator])).rows[0].result;
+      assert.equal(term.summary.total,30);assert.equal(term.summary.possible,720);
+      await db.query("update sections set academic_term='' where id=1");
+      await db.query('insert into section_students(section_id,student_id) values(2,$1)',[learner]);
+      const duplicateEnrollment=await workspace(coordinator);
+      assert.equal(duplicateEnrollment.summary.total,600);assert.equal(duplicateEnrollment.summary.possible,14424);
+      await db.query('delete from section_students where section_id=2 and student_id=$1',[learner]);
     });
     await t.test('unauthorized actors cannot review through the server RPC',async()=>{
       await asUser('service_role',stranger,async()=>{
@@ -122,6 +165,15 @@ test('PostgreSQL migration, academic scale, role policies and transactional revi
     await t.test('section names may recur in another academic term but not within the same term',async()=>{
       await db.query("insert into sections(teacher_id,name,academic_term) values($1,'Section 1','AY2027 Term 1')",[owner]);
       await assert.rejects(db.query("insert into sections(teacher_id,name,academic_term) values($1,'Section 1','AY2027 Term 1')",[owner]),/duplicate key/);
+    });
+    await t.test('verified titles require administrative writes and historical reviewer snapshots remain intact',async()=>{
+      const before=(await db.query('select * from review_events where reviewer_id=$1 order by id limit 1',[reviewer])).rows[0];
+      assert.ok(before.owner_name);assert.equal(before.attempt_number,1);
+      await asUser('authenticated',reviewer,async()=>assert.rejects(db.query("update profiles set professional_title='Dr.',title_verified_at=now() where id=$1",[reviewer]),/permission denied/));
+      await db.query("update profiles set name='María-José Reyes',professional_title='Dr.',title_verified_at=now() where id=$1",[reviewer]);
+      assert.equal((await db.query('select faculty_display_name($1) name',[reviewer])).rows[0].name,'Dr. María-José Reyes');
+      assert.equal((await db.query('select reviewer_name from review_events where id=$1',[before.id])).rows[0].reviewer_name,before.reviewer_name);
+      assert.notEqual(before.reviewer_name,'Dr. María-José Reyes');
     });
   } finally {await db.close()}
 });

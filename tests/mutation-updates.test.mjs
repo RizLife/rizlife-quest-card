@@ -14,7 +14,7 @@ test('a saved teacher task appears in the current task list before a dashboard r
   const context = vm.createContext({
     state, document:{ querySelector:selector => ({ value:fields[selector] }) },
     api:async path => path === '/teacher/quests' ? { quest } : { students:[] },
-    closeModal:() => {}, showToast:() => {}, console,
+    beginButtonAction:button=>{button.disabled=true;return ()=>{button.disabled=false}},closeModal:() => {}, showToast:() => {}, console,
     route:() => { rendered = [...state.tasks.quests]; }
   });
   vm.runInContext(extract('function applySavedTask', 'function teacherReviews'), context);
