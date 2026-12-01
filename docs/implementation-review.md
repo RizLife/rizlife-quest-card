@@ -293,3 +293,40 @@ remain unverified because credentials/services were not provided. Browser layout
 checks use installed fallback fonts when external font requests are unavailable.
 Recommended next steps are the staging migration/smoke tests above and manual
 screen-reader and institutional acceptance testing before production deployment.
+
+## Deployment compatibility correction — 2 December 2026
+
+The application was deployed before `faculty_workspace` was installed in Supabase.
+The missing-function response was converted into a 503, blocking faculty startup.
+This was a release compatibility error. Code inspection also found profile-only
+column names incorrectly selected from `sections`; these would fail even after
+the migration. Those section projections now use actual section columns, and
+optional faculty title/audit fields no longer require explicit new-column selects.
+
+The API now uses a compatibility reader only for a specifically missing workspace
+RPC (`PGRST202` / `42883`). It authenticates the faculty profile, resolves owned and
+explicitly granted sections, reads real enrollment/quest/attempt metadata, computes
+the same summaries, and filters/paginates results before returning them. A missing
+delegation table grants no shared access. Permission failures, invalid sessions,
+network errors and other database errors never trigger a permissive fallback.
+Review writes still use the existing protected transactional review workflow.
+Missing optional metadata or the new latest-attempt view has a scoped read fallback;
+no authentication response, class, student, approval or review result is fabricated.
+
+This supersedes the earlier claim that the new read RPC must be installed for the
+workspace to load. Its migration remains recommended for database-side aggregation,
+performance and verified title provisioning. The compatibility reader temporarily
+aggregates authorized metadata in Node, so the optimized migration should still be
+installed through the documented staging process. It takes over automatically;
+missing-function results are not cached. No production migration was run here.
+
+New PostgreSQL regression tests execute the compatibility reader against the real
+pre-Phase-2 schema, with no title/audit additions, latest-attempt view or workspace
+RPC. They cover summary startup, section selection, search, pagination, email
+redaction, role/grant restrictions, absent delegation tables, valid SQL projections,
+and automatic transition to the optimized RPC after migration installation.
+
+Hotfix verification: `npm run check`, `npm test` (106 passed, 0 failed), and
+`git diff --check` passed. The older-schema coverage uses disposable PostgreSQL
+and executes real SQL projections; it does not depend on synthetic API success
+responses. The production signed-in session remains unavailable to this runtime.

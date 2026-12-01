@@ -6,6 +6,7 @@ import { admin, config, createAuthClient } from './config.mjs';
 import { allRows, latestAttempts, rowsByIds } from './data.mjs';
 import { facultyAccess } from './faculty.mjs';
 import { facultyWorkspace } from './workspace.mjs';
+import {optionalMetadata,optionalMetadataByIds,latestQuestMetadata} from './workspace-compat.mjs';
 import { facultyDisplayName } from './faculty-name.mjs';
 import { createAuthorizer } from './auth.mjs';
 import { HttpError, getCookies, parseJsonBody as parseBody, sendJson as send } from './http.mjs';
@@ -65,8 +66,7 @@ async function reviewRevision(user, sectionIds=null) {
     if(!ids.length)return 0;
     query=query.in('section_id',ids);
   }
-  const {data,error}=await query;
-  if(error)throw error;
+  const data=await optionalMetadata(query);
   return data[0]?.id || 0;
 }
 
@@ -152,7 +152,7 @@ async function studentAssistantContext(student) {
   const sectionIds = enrollments.map(row => row.section_id);
   if (!sectionIds.length) return { role:'S', student:student.name, classes:[] };
   const [{ data:sections, error:sectionError }, { data:quests, error:questError }] = await Promise.all([
-    admin.from('sections').select('id,name,role,professional_title,title_verified_at').in('id',sectionIds).eq('active',true).order('name'),
+    admin.from('sections').select('id,name').in('id',sectionIds).eq('active',true).order('name'),
     admin.from('quests').select('id,section_id,title,description,requirement').in('section_id',sectionIds).eq('active',true).order('id'),
   ]);
   if (sectionError || questError) throw sectionError || questError;
@@ -243,9 +243,9 @@ async function latestSubmissions(studentId=null) {
     return true;
   });
   const reviewerIds = [...new Set(latest.map(row=>row.reviewed_by).filter(Boolean))];
-  const reviewers = reviewerIds.length ? await rowsByIds(ids=>admin.from('profiles').select('id,name,role,professional_title,title_verified_at').in('id',ids).order('id'),reviewerIds) : [];
+  const reviewers = reviewerIds.length ? await rowsByIds(ids=>admin.from('profiles').select('*').in('id',ids).order('id'),reviewerIds) : [];
   const names = new Map(reviewers.map(row=>[row.id,facultyDisplayName(row)]));
-  const events=latest.length?await rowsByIds(ids=>admin.from('review_events').select('submission_id,reviewer_name').in('submission_id',ids).order('submission_id'),latest.map(row=>row.id)):[];
+  const events=latest.length?await optionalMetadataByIds(ids=>admin.from('review_events').select('submission_id,reviewer_name').in('submission_id',ids).order('submission_id'),latest.map(row=>row.id)):[];
   const snapshots=new Map(events.map(event=>[Number(event.submission_id),event.reviewer_name]));
   return addEvidenceUrls(latest.map(row=>({...row,reviewer_name:snapshots.get(Number(row.id))||names.get(row.reviewed_by)||null})));
 }
@@ -278,7 +278,7 @@ function assertQuestSlot(value) {
 async function requireOwnedSection(teacherId, sectionId) {
   const id = Number(sectionId);
   if (!id) throw new HttpError(400, 'Select a class first.');
-  const { data, error } = await admin.from('sections').select('id,name,role,professional_title,title_verified_at').eq('id',id).eq('teacher_id',teacherId).eq('active',true).maybeSingle();
+  const { data, error } = await admin.from('sections').select('id,name').eq('id',id).eq('teacher_id',teacherId).eq('active',true).maybeSingle();
   if (error) throw error;
   if (!data) throw new HttpError(404, 'Class not found.');
   return data;
@@ -335,7 +335,7 @@ async function validJoinCode(value) {
   const { data, error } = await admin.from('section_join_codes').select('section_id').eq('code_hash',codeHash).is('revoked_at',null).maybeSingle();
   if (error) throw error;
   if (!data) throw new HttpError(404,'This join code is invalid or has been revoked.');
-  const { data:section, error:sectionError } = await admin.from('sections').select('id,name,role,professional_title,title_verified_at').eq('id',data.section_id).eq('active',true).maybeSingle();
+  const { data:section, error:sectionError } = await admin.from('sections').select('id,name').eq('id',data.section_id).eq('active',true).maybeSingle();
   if (sectionError) throw sectionError;
   if (!section) throw new HttpError(404,'This class is no longer available.');
   return { ...data, section };
@@ -343,7 +343,7 @@ async function validJoinCode(value) {
 
 async function inviteStudentAccount(email, name, sectionIds, studentNumber=null) {
   const uniqueSectionIds = [...new Set(sectionIds.map(Number).filter(Boolean))];
-  const {data:sections,error:sectionError}=await admin.from('sections').select('id,name,role,professional_title,title_verified_at').in('id',uniqueSectionIds).eq('active',true).order('name');
+  const {data:sections,error:sectionError}=await admin.from('sections').select('id,name').in('id',uniqueSectionIds).eq('active',true).order('name');
   if (sectionError) throw sectionError;
   if (sections.length!==uniqueSectionIds.length) throw new HttpError(400,'One or more selected sections are not available.');
   const sectionNames=sections.map(section=>section.name);
@@ -599,7 +599,7 @@ async function handleApi(req, res, url) {
     const teacherIds = [...new Set(sections.map(section => section.teacher_id))];
     const [{ data:students, error:studentError }, { data:teachers, error:teacherError }] = await Promise.all([
       studentIds.length ? admin.from('profiles').select('id,name,avatar_path').in('id',studentIds).eq('role','student').eq('active',true).order('name') : Promise.resolve({data:[],error:null}),
-      teacherIds.length ? admin.from('profiles').select('id,name,role,professional_title,title_verified_at').in('id',teacherIds).eq('role','teacher').eq('active',true) : Promise.resolve({data:[],error:null}),
+      teacherIds.length ? admin.from('profiles').select('*').in('id',teacherIds).eq('role','teacher').eq('active',true) : Promise.resolve({data:[],error:null}),
     ]);
     if (studentError || teacherError) throw studentError || teacherError;
 
@@ -701,7 +701,7 @@ async function handleApi(req, res, url) {
     const section = await requireOwnedSection(teacher.id, reviewersMatch[1]);
     if (req.method === 'GET') {
       const [faculty, grants] = await Promise.all([
-        allRows(() => admin.from('profiles').select('id,name,role,professional_title,title_verified_at').eq('role','teacher').eq('active',true).neq('id',teacher.id).order('id')),
+        allRows(() => admin.from('profiles').select('*').eq('role','teacher').eq('active',true).neq('id',teacher.id).order('id')),
         allRows(() => admin.from('section_reviewers').select('teacher_id,created_at').eq('section_id',section.id).order('teacher_id')),
       ]);
       return send(res,200,{faculty:faculty.map(profile=>({id:profile.id,name:facultyDisplayName(profile)})),grants});
@@ -1004,7 +1004,7 @@ async function handleApi(req, res, url) {
     const section = await access.requireSection(teacher.id,url.searchParams.get('sectionId'));
     const { data:membership } = await admin.from('section_students').select('student_id').eq('section_id',section.id).eq('student_id',studentMatch[1]).maybeSingle();
     if (!membership) throw new HttpError(404,'Student is not enrolled in this class.');
-    const { data:student } = await admin.from('profiles').select('id,name,role,professional_title,title_verified_at').eq('id',studentMatch[1]).eq('role','student').maybeSingle();
+    const { data:student } = await admin.from('profiles').select('*').eq('id',studentMatch[1]).eq('role','student').maybeSingle();
     if (!student) throw new HttpError(404, 'Student not found.');
     return send(res, 200, { student:{...student,email:''}, quests:await studentCard(student.id,[section.id]) });
   }
@@ -1027,10 +1027,9 @@ async function handleApi(req, res, url) {
     const {data:attempts,count:historyTotal,error:historyError}=await admin.from('submissions').select('id,status,feedback,reviewed_at,reviewed_by',{count:'exact'}).eq('student_id',submission.student_id).eq('quest_id',submission.quest_id).lt('id',submission.id).order('id',{ascending:false}).range((historyPage-1)*20,historyPage*20-1);
     if(historyError)throw historyError;
     const reviewerIds=[...new Set([submission.reviewed_by,...attempts.map(row=>row.reviewed_by)].filter(Boolean))];
-    const reviewers=await rowsByIds(ids=>admin.from('profiles').select('id,name,role,professional_title,title_verified_at').in('id',ids).order('id'),reviewerIds);
+    const reviewers=await rowsByIds(ids=>admin.from('profiles').select('*').in('id',ids).order('id'),reviewerIds);
     const names=new Map(reviewers.map(row=>[row.id,facultyDisplayName(row)]));
-    const {data:events,error:eventError}=await admin.from('review_events').select('submission_id,reviewer_name,owner_name,attempt_number').in('submission_id',[submission.id,...attempts.map(row=>row.id)]);
-    if(eventError)throw eventError;
+    const events=await optionalMetadata(admin.from('review_events').select('*').in('submission_id',[submission.id,...attempts.map(row=>row.id)]));
     const eventMap=new Map(events.map(event=>[Number(event.submission_id),event]));
     const event=eventMap.get(Number(submission.id));
     const [signed]=await addEvidenceUrls([submission]);
@@ -1068,7 +1067,7 @@ async function handleApi(req, res, url) {
     if(studentError)throw studentError;
     const studentIds=enrollments.map(row=>row.student_id);
     const submissionResult=questIds.length&&studentIds.length
-      ? {data:await allRows(() => admin.from('faculty_latest_attempts').select('id,quest_id,student_id,status').in('quest_id',questIds).in('student_id',studentIds).order('id',{ascending:false})),error:null}
+      ? {data:await latestQuestMetadata(admin,questIds,studentIds),error:null}
       : {data:[],error:null};
     if(submissionResult.error)throw submissionResult.error;
     const latest=new Map();

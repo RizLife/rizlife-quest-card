@@ -6,7 +6,11 @@ export function facultyAccess(admin) {
   async function sections(teacherId) {
     const [owned, grants] = await Promise.all([
       allRows(() => admin.from('sections').select('*').eq('teacher_id', teacherId).eq('active', true).order('id')),
-      allRows(() => admin.from('section_reviewers').select('section_id').eq('teacher_id', teacherId).order('section_id')),
+      allRows(() => admin.from('section_reviewers').select('section_id').eq('teacher_id', teacherId).order('section_id')).catch(error=>{
+        // An older schema has no delegated access. Never broaden sharing on failure.
+        if(['42P01','PGRST205'].includes(error?.code))return [];
+        throw error;
+      }),
     ]);
     const shared = grants.length ? await allRows(() => admin.from('sections').select('*').in('id', grants.map(row => row.section_id)).eq('active', true).order('id')) : [];
     const unique = [...new Map([...owned, ...shared].map(section => [section.id, section])).values()];

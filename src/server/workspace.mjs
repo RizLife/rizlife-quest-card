@@ -1,4 +1,5 @@
 import {HttpError} from './http.mjs';
+import {compatibleFacultyWorkspace} from './workspace-compat.mjs';
 
 export function workspaceParameters(teacherId,params,mode='summary') {
   const section=params.get('sectionId'), owner=params.get('owner');
@@ -14,10 +15,11 @@ export function workspaceParameters(teacherId,params,mode='summary') {
     p_from:params.get('from')||null,p_through:params.get('through')||null,p_sort:params.get('sort')||(mode==='students'?'name':'oldest')};
 }
 export async function facultyWorkspace(admin,teacherId,params,mode='summary') {
-  const {data,error}=await admin.rpc('faculty_workspace',workspaceParameters(teacherId,params,mode));
+  const parameters=workspaceParameters(teacherId,params,mode);
+  const {data,error}=await admin.rpc('faculty_workspace',parameters);
   if(error?.code==='42501') throw new HttpError(403,'You do not have access to this faculty workspace.');
   if(['22023','22007','22008'].includes(error?.code)) throw new HttpError(400,'Check your workspace filters and date range.');
-  if(error?.code==='PGRST202'||error?.code==='42883') throw new HttpError(503,'The faculty workspace update needs to be installed. Contact your administrator.');
+  if(error?.code==='PGRST202'||error?.code==='42883') return compatibleFacultyWorkspace(admin,parameters);
   if(error) throw error;
   return data;
 }

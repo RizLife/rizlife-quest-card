@@ -122,9 +122,13 @@ Open `http://127.0.0.1:8765`.
 
 ### Collaborative faculty review
 
-Phase 2 additionally requires `supabase/faculty-workspace-migration.sql` **after**
-the collaborative-review migration and before deploying the updated server and
-browser files. Test it in staging first. It adds server-paged workspace queries,
+For optimized Phase 2 queries and verified faculty titles, apply
+`supabase/faculty-workspace-migration.sql` **after** the collaborative-review
+migration. Test it in staging first. If that new RPC is not yet installed, the
+server reads real data from the existing tables with the same explicit access
+checks, filters and response pagination; the workspace remains available. The
+optimized RPC takes over automatically after installation. This migration adds
+server-paged workspace queries,
 private metadata views, and administrator-verified faculty title fields; it does
 not expand faculty permissions or alter existing student approval requirements.
 See the Phase 2 report in `docs/implementation-review.md` for the permission matrix,

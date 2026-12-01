@@ -19,8 +19,8 @@ test('workspace request parameters bind the actor to the session and reject malf
     assert.throws(()=>workspaceParameters('faculty',new URLSearchParams(query)),/valid|Choose/);
   }
 });
-test('workspace errors distinguish permissions, filters, and missing migration',async()=>{
-  for(const [code,status] of [['42501',403],['22023',400],['PGRST202',503]]) {
+test('workspace errors distinguish permissions and invalid filters without exposing internals',async()=>{
+  for(const [code,status] of [['42501',403],['22023',400]]) {
     await assert.rejects(facultyWorkspace({rpc:async()=>({error:{code,message:'Private internals'}})},'faculty',new URLSearchParams()),error=>error.status===status&&!error.message.includes('Private'));
   }
 });
