@@ -29,6 +29,7 @@ function canRenderLive() {
 }
 
 function flushLiveRender() {
+  if (typeof state === 'undefined') return;
   if (!livePendingRender || !state.user || !canRenderLive()) return;
   livePendingRender = false;
   liveLastRender = Date.now();
@@ -38,6 +39,7 @@ function flushLiveRender() {
 }
 
 async function refreshLiveData() {
+  if (typeof state === 'undefined') return;
   if (liveInFlight || !state.user || document.hidden || document.querySelector('#modal, #profile-crop-layer')) return;
   liveInFlight = true;
   const epoch = liveMutationEpoch;
@@ -94,8 +96,9 @@ async function refreshLiveData() {
 }
 
 function onLiveMessage(message) {
-  if (!message || !state.user || message.userId !== state.user.id) return;
-  if (message.kind === 'logout') { signOut(false); return; }
+  if (typeof state === 'undefined') return;
+  if (!message || !state.user) return;
+  if (message.kind === 'logout') { if (message.userId === state.user.id) signOut(false); return; }
   clearTimeout(liveMessageTimer);
   liveMessageTimer = setTimeout(refreshLiveData, 300);
 }

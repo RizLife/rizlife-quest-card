@@ -94,6 +94,56 @@ Open `http://127.0.0.1:8765`.
 
 ## Security model
 
+### Collaborative faculty review
+
+Before deploying this version, run `supabase/collaborative-review-migration.sql`
+after the existing migrations. New installations run `schema.sql` followed by
+this migration and the storage migrations. The migration is transactional and
+can be rerun. It adds explicit class reviewer grants, draft quests, immutable
+decision snapshots, owner notifications, and transactional verification.
+Existing decisions with recorded faculty and review timestamps are backfilled;
+missing historical attribution is not invented.
+
+In **Classes**, select an owned section and open **Review access** to grant or
+revoke another active faculty member. **Other Classes** shows classes explicitly
+shared with the signed-in faculty member. Shared access allows student search,
+evidence review, approval, and return for revision. It never grants quest editing,
+roster management, invitation code access, or class deletion. Cross-faculty
+decisions appear under **Notifications → Library verification updates**.
+
+Reviews lock the student/quest pair and the selected attempt. The decision,
+reviewer identity, timestamp, remarks, audit snapshot, and owner notification
+commit together. Returned work creates a new attempt; pending and approved work
+cannot be submitted again. The HTTP server supplies the authenticated actor to
+the service-only review function; browsers cannot call it with another actor.
+
+Dashboard progress uses published quests and active enrolled students. Review
+lists retain archived-quest submissions. Evidence loads on demand when a review
+opens. Database reads page past PostgREST defaults and large profile ID filters
+are batched. The **All Sections** view counts each student once in the student
+total and each assigned student/quest pair once in completion progress.
+
+Class creation and editing accept an optional academic term. A teacher can reuse
+the same class name in another term. When importing a roster whose Section name
+exists in multiple terms, select the intended term-specific default section.
+Verification changes are checked every five seconds using a small authorized
+revision cursor; other workspace changes retain the 30-second background refresh.
+
+Run `npm test` for application regression, render, workbook compatibility, and
+disposable PostgreSQL tests. Tests seed 10 faculty, 20 sections, 600 students,
+480 quests, and 14,400 attempts entirely in memory using PGlite; they do not read
+`.env` or alter Supabase. This repository serves native JavaScript without a
+bundling/build step or TypeScript configuration; `npm run check` validates the
+production entry points and client scripts. CI runs checks, tests, and a
+production dependency audit.
+
+For an isolated synthetic-data UI preview, run
+`node scripts/preview-workspace.mjs` and open `http://127.0.0.1:8876` for faculty
+or `http://127.0.0.1:8876/?portal=student#quests` for students. This fixture server
+is bound to loopback and never reads production credentials.
+
+See `docs/implementation-review.md` for validation results and remaining limits.
+
 - Supabase Auth verifies email and password accounts.
 - Students can submit evidence and read only their own submission records.
 - Students cannot approve work or change verification fields.

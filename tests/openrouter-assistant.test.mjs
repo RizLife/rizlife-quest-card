@@ -16,7 +16,8 @@ test('role-aware assistant uses a server-only OpenRouter integration', () => {
 
 test('assistant sends bounded history and authorized academic context', () => {
   assert.match(server, /body\.history\.slice\(-4\)/);
-  assert.match(server, /Count exactly/);
+  assert.match(server, /no roster is supplied/);
+  assert.match(server, /Never invent statuses, grades, approvals, or records/);
   assert.match(server, /max_tokens: 180/);
   assert.match(client, /api\('\/assistant'/);
 });

@@ -66,18 +66,19 @@ test('Review Desk summary uses matching status filters', () => {
   assert.match(app, /onclick="setReviewStatus\('\$\{key\}'\)"/);
 });
 
-test('Classes page requires one selected section', () => {
+test('Classes page supports the accessible class directory and owner-only controls', () => {
   const source=extract('function teacherSections(){','function searchStudents(');
-  assert.match(source, /if\(state\.sections\.length&&!selected\)/);
-  assert.match(source, /changeSection\(state\.sections\[0\]\.id\)/);
-  assert.match(source, /sectionSelector\(false\)/);
+  assert.doesNotMatch(source, /changeSection\(state\.sections\[0\]\.id\)/);
+  assert.match(source, /classScopeControls\(\)/);
+  assert.match(source, /selected\?\.owned/);
+  assert.match(source, /sectionSelector\(\)/);
 });
 
-test('Overview page requires one selected section', () => {
+test('Overview preserves All Sections and handles unassigned quests honestly', () => {
   const source=extract('function teacherOverview(){','function teacherTasks(');
-  assert.match(source, /state\.sectionId==='all'/);
-  assert.match(source, /changeSection\(state\.sections\[0\]\.id\)/);
-  assert.match(source, /sectionSelector\(false\)/);
+  assert.doesNotMatch(source, /changeSection\(state\.sections\[0\]\.id\)/);
+  assert.match(source, /No published quests assigned yet/);
+  assert.match(source, /sectionSelector\(\)/);
 });
 
 test('reading a notification changes unread count without changing the review queue', () => {
