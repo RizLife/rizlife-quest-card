@@ -143,7 +143,7 @@ Existing decisions with recorded faculty and review timestamps are backfilled;
 missing historical attribution is not invented.
 
 In **Classes**, select an owned section and open **Review access** to grant or
-revoke another active faculty member. **Other Classes** shows classes explicitly
+revoke another active faculty member. **Shared sections** shows classes explicitly
 shared with the signed-in faculty member. Shared access allows student search,
 evidence review, approval, and return for revision. It never grants quest editing,
 roster management, invitation code access, or class deletion. Cross-faculty
@@ -152,9 +152,48 @@ decisions appear under **Notifications → Library verification updates**.
 In the Phase 2 class directory, **Review access**, invitation codes, editing and
 deletion are grouped under **Class settings** for the selected owned class.
 Other authorized faculty can inspect its Quest Card and review student work,
-while administrative controls remain owner-only. Access and academic term controls
-are shared across Overview, Reviews, Classes, and Tasks. Terms come from recorded
-class data; unspecified and historical terms are preserved.
+while administrative controls remain owner-only. The navy-and-gold **Teaching
+workspace** is shared across Overview, Tasks, Reviews and Classes. **My sections**
+offers academic term and owned-section selection; **Shared sections** adds a
+searchable assigned-faculty picker followed by that faculty's authorized sections.
+Each hierarchy includes aggregate viewing, and changing a parent selection resets
+the dependent section. Terms come from recorded class data; unspecified and
+historical terms are preserved. Faculty names use the existing verified-title
+formatter, and picker counts represent accessible sections and student enrollments.
+
+Reviews also provides **Search all authorized sections**. This searches owned and
+explicitly shared sections across recorded terms without changing the retained
+workspace selection. The review desk states when this broader search is active.
+The server validates assigned-faculty filters against explicit grants before reading
+students, summaries or reviews. This selector redesign requires no new migration,
+RPC signature, environment variable, dependency or database table.
+
+### Student-centered review desk (Phase 3)
+
+Reviews defaults to **By student**, with one row per student across authorized
+enrollments. **By submission** retains the chronological queue. Both modes group,
+search, count and paginate on the server. Rows offer a student Quest Card workspace,
+individual evidence inspection, actual reviewer attribution and navigation between
+pending quests. Every decision still requires separate inspection and confirmation.
+Page sizes are 20, 50 or 100; filters and result pages survive opening details.
+The Teaching workspace can collapse to its selected scope without changing queries.
+The sidebar badge counts pending submissions in the selected teaching scope,
+even when Reviews explicitly searches the broader authorized scope.
+
+For database-side student grouping and configurable submission pages, optionally
+apply `supabase/student-review-workspace-migration.sql` after the Phase 2 migration,
+in staging first. It creates a separate service-only read RPC; old clients and
+schemas remain supported by the scoped server fallback. No permission policies,
+academic records or production data are changed by this migration.
+
+`node scripts/check-staging-collaboration.mjs` exercises the actual local HTTP
+server against a separately designated development/staging Supabase project.
+It refuses to start without the local credentials, dedicated account configuration
+and section IDs described in the Phase 3 verification report. It creates no test
+data. Reads are the default; a review write additionally requires explicitly marked
+QA accounts, a QA section/student and a separately enabled write gate.
+Current live Supabase verification remains **blocked**, not passed: these staging
+credentials and accounts were not available in the implementation environment.
 
 An institutional administrator may use the existing account-provisioning command
 with the optional teacher-only `--verified-title "Dr."` flag after verifying the

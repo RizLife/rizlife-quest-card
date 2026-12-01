@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {PGlite} from '@electric-sql/pglite';
 import {facultyWorkspace} from '../src/server/workspace.mjs';
 import {latestQuestMetadata} from '../src/server/workspace-compat.mjs';
+import {facultyReviews,studentReviewWorkspace} from '../src/server/student-reviews.mjs';
 
 // Execute the compatibility reader's PostgREST queries against real PostgreSQL,
 // including column validation. No external auth service or production data is used.
@@ -80,9 +81,41 @@ test('existing-schema deployment loads real scoped faculty data before the new m
       await assert.rejects(facultyWorkspace(admin,student,new URLSearchParams()),error=>error.status===403);
       for(const code of ['42501','XX000','PGRST301'])await assert.rejects(facultyWorkspace({rpc:async()=>({error:{code}}),from:()=>assert.fail('Must not fall back on this error')},actor,new URLSearchParams()));
     });
+    await t.test('student grouping and metadata work without either workspace migration',async()=>{
+      const page=await facultyReviews(admin,actor,new URLSearchParams('access=shared&pageSize=20&status=pending'),'students');
+      assert.equal(page.total,30);assert.equal(page.counts.pending,240);assert.equal(page.studentCounts.pending,30);
+      assert.equal(page.items.length,20);assert.equal(new Set(page.items.map(s=>s.id)).size,20);
+      assert.ok(page.items.every(s=>s.pending===8&&s.verified===8&&s.returned===8));
+      const studentId=(await db.query("select md5('student-31')::uuid id")).rows[0].id;
+      const details=await studentReviewWorkspace(admin,actor,studentId,new URLSearchParams('access=shared&sectionId=2'));
+      assert.equal(details.sections.length,1);assert.equal(details.quests.length,24);
+      assert.doesNotMatch(JSON.stringify(details),/PRIVATE EVIDENCE|evidence_type|evidence_url/);
+      assert.equal((await facultyReviews(admin,actor,new URLSearchParams('search=student31@student.apc.edu.ph'),'students')).total,1);
+      const privateId=(await db.query("select md5('student-65')::uuid id")).rows[0].id;
+      await assert.rejects(studentReviewWorkspace(admin,actor,privateId,new URLSearchParams()),error=>error.status===404);
+      await assert.rejects(studentReviewWorkspace(admin,studentId,studentId,new URLSearchParams()),error=>error.status===403);
+      await assert.rejects(facultyReviews(admin,actor,new URLSearchParams('pageSize=1000'),'students'),error=>error.status===400);
+    });
     await t.test('quest metadata works without the new view and never returns evidence',async()=>{
       const ids=(await db.query('select id from quests where section_id=1')).rows.map(row=>row.id),students=(await db.query('select student_id from section_students where section_id=1')).rows.map(row=>row.student_id);
       const rows=await latestQuestMetadata(admin,ids,students);assert.equal(rows.length,720);assert.ok(rows.every(row=>!('evidence' in row)));
+    });
+    await t.test('assigned faculty selection scopes every workspace query without new SQL arguments',async()=>{
+      const faculty2=(await db.query("select md5('faculty-2')::uuid id")).rows[0].id;
+      const faculty3=(await db.query("select md5('faculty-3')::uuid id")).rows[0].id;
+      await assert.rejects(workspace('summary',`access=shared&facultyId=${faculty3}`),error=>error.status===403);
+      await assert.rejects(workspace('summary',`access=owned&facultyId=${faculty2}`),error=>error.status===400);
+      await db.query('insert into section_reviewers(section_id,teacher_id,granted_by) values(3,$1,$2)',[actor,faculty3]);
+      try {
+        assert.equal((await workspace('summary','access=shared')).summary.total,35);
+        assert.equal((await workspace('summary',`access=shared&facultyId=${faculty2}`)).summary.total,30);
+        assert.equal((await workspace('summary',`access=shared&facultyId=${faculty3}`)).summary.total,5);
+        assert.equal((await workspace('reviews',`access=shared&facultyId=${faculty2}`)).total,720);
+        assert.equal((await workspace('reviews',`access=shared&facultyId=${faculty3}`)).total,120);
+        assert.equal((await workspace('students',`access=shared&facultyId=${faculty3}`)).total,5);
+        assert.equal((await workspace('sections',`access=shared&facultyId=${faculty3}`)).sections.length,1);
+        await assert.rejects(workspace('summary',`access=shared&facultyId=${faculty2}&sectionId=3`),error=>error.status===400);
+      }finally{await db.query('delete from section_reviewers where section_id=3 and teacher_id=$1',[actor]);}
     });
     await t.test('a missing delegation table permits owned classes only and never grants shared access',async()=>{
       await db.exec('alter table section_reviewers rename to saved_section_reviewers');

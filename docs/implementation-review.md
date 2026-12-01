@@ -330,3 +330,330 @@ Hotfix verification: `npm run check`, `npm test` (106 passed, 0 failed), and
 `git diff --check` passed. The older-schema coverage uses disposable PostgreSQL
 and executes real SQL projections; it does not depend on synthetic API success
 responses. The production signed-in session remains unavailable to this runtime.
+
+## Faculty-based teaching workspace — 2 December 2026
+
+### Interface and selection state
+
+The former access dropdown is replaced by two navy-and-gold workspace choices:
+**My sections** and **Shared sections**. The reusable toolbar lives in
+`public/teaching-workspace.js` and `public/teaching-workspace.css` and is rendered
+below the header on Overview, Tasks, Reviews and Classes. My sections has academic
+term and section controls. Shared sections adds a searchable assigned-faculty
+combobox and filters the dependent section choices. Faculty options show initials,
+the existing verified professional display name, accessible section counts and
+active student enrollment counts. No professional title or faculty record is
+invented. Counting enrollments is explicit because one student can join multiple
+sections; dashboard student totals remain unique within the selected scope.
+
+`facultyScope`, `academicTerm`, `assignedFacultyId` and `sectionId` form one shared
+selection. The pure `teachingSelection` function validates that hierarchy at boot,
+on parent changes and after background refresh. Parent changes reset the section
+to an aggregate selection, reset pagers and task data, cancel page requests, and
+reload the scoped summary before rendering results. Request tokens and full scope
+keys discard superseded responses. The default is My sections; All my sections,
+All shared faculty, All shared sections and All sections for this faculty provide
+aggregate views. Reset returns to My sections across all recorded terms. The footer
+announces the current workspace, selected faculty and section. Existing in-memory
+state persists between faculty pages; a fresh session defaults to My sections.
+
+Section options and faculty counts use the already-authorized section metadata.
+Dashboard summaries, completion, section progress, queue, activity, paged review
+results and student results use the same filters. Classes also limits its class
+directory to the selected section. Tasks still requires a specific section for its
+24-slot Quest Card and owner-only editing.
+
+The Reviews action **Search all authorized sections** explicitly queries all owned
+and delegated sections across recorded terms, without overwriting the retained
+teaching selection. Its separate `reviewGlobal` state, explanation and return
+action make that broader reach visible. Student, ID, quest, section and faculty
+search, status tabs, date filters, pagination and review details remain available.
+Changing the teaching selection returns Reviews to workspace search.
+
+Both searchable controls support arrows, Enter, Escape, typed filtering, dismissal,
+selected-state announcements and no-match feedback. Controls have 44px or larger
+targets and a 2px focus indicator. Desktop selectors share a row; smaller screens
+wrap and then stack them. Text contrast is measured on the actual rendered toolbar.
+An open class-settings disclosure now survives background renders of the same
+section; switching sections does not retain the old disclosure.
+
+### Backend and database compatibility
+
+`workspaceParameters` validates the optional `facultyId` UUID and permits it only
+for Shared sections. The compatibility reader rechecks the active faculty role,
+owned sections and explicit reviewer grants. It rejects inaccessible faculty and
+mismatched faculty/section choices, then filters authorized sections **before**
+reading enrollments, quests and attempts. Summary, directory and review modes
+therefore share the same owner constraint. The assistant context also receives
+the selected assigned-faculty filter.
+
+No new database table, column, policy, RPC argument or migration is needed. Requests
+for an individual shared faculty use the existing authorized compatibility reader;
+aggregate requests continue using the installed optimized RPC, with the existing
+missing-RPC fallback. The new parameter is deliberately stripped from RPC calls
+to avoid repeating the earlier deployment compatibility failure. Permissions,
+evidence access and review writes remain governed by the existing backend and
+transactional review function. Shared access grants no class deletion, roster,
+invitation-code, quest editing or ownership privileges. Actual reviewer attribution
+and notifications are unchanged.
+
+### Files, verification and limitations
+
+Created: `public/teaching-workspace.js`, `public/teaching-workspace.css`, and
+`tests/teaching-workspace.test.mjs`.
+
+Updated: `public/app.js`, `public/faculty-pages.js`, `public/index.html`,
+`public/live-sync.js`, `src/server/app.mjs`, `src/server/workspace.mjs`,
+`src/server/workspace-compat.mjs`, `package.json`, `scripts/preview-workspace.mjs`,
+`scripts/check-faculty-browser.mjs`, `scripts/check-auth-browser.mjs`,
+`tests/faculty-workspace.test.mjs`, `tests/initialization.test.mjs`,
+`tests/workspace-compat.test.mjs`, `README.md`, and this report.
+
+Validation: `npm run check` passed; `npm test` passed **113 tests, 0 failures**,
+including disposable PostgreSQL authorization and old-schema compatibility tests.
+Authentication browser QA passed **22 grouped checks**. Faculty browser QA passed
+**20 grouped checks**, covering
+the hierarchy, real request scoping, term/faculty resets, keyboard selection,
+cross-page selection, Reset, direct global search with a retained specific faculty,
+bounded pagination, retry, owner actions, reviewer attribution, class disclosure
+refresh and text contrast. `git diff --check` passed. Its four-screen layout checks cover 320, 375, 390, 768,
+1024, 1280, 1366, 1440 and 1920px. Screenshots and machine-readable results are
+local ignored artifacts under `.openai/faculty-qa/` and `.openai/auth-qa/`.
+
+Individual-faculty queries aggregate authorized metadata in Node, so the installed
+SQL aggregate remains faster for broad scopes. Live Supabase sessions, private
+Storage, production query plans and manual screen-reader behavior were not
+verified; database tests use disposable PostgreSQL and browser QA uses an isolated
+synthetic fixture that never reads `.env`. No production migration, GitHub push,
+commit or deployment was performed for this redesign.
+
+## Phase 3 — student review implementation and verification, 2 December 2026
+
+### Authorization findings and the client's library workflow
+
+**An active teacher account does not automatically grant academic access to other
+teachers' sections.** Current access is the union of active owned sections and
+active sections named in `section_reviewers` for that teacher. Each row names a
+section, reviewer, granting owner and timestamp. Owners grant or revoke each
+reviewer in Classes → their section → Class settings → Review access. There is no
+automatic course membership, faculty-wide sharing, group grant or inherited right
+based on the teacher role. A missing delegation table permits owned sections only.
+
+The shared-faculty picker groups the owners of these already-authorized shared
+sections, filtered by academic term. Faculty with no accessible shared sections
+are absent, including registered teachers whose accounts otherwise exist. Selecting
+an owner narrows those authorized sections; selecting a section narrows academic
+queries to its enrollment and quests. Names use `facultyDisplayName` and the
+equivalent SQL formatter, including only administrator-verified titles. A missing
+verified title legitimately produces a plain normalized name. Immutable historical
+reviewer snapshots retain the attribution recorded at the time.
+
+| Boundary | Enforcement |
+| --- | --- |
+| Active authenticated faculty | `createAuthorizer` validates Supabase Auth and the database profile on every protected HTTP request. |
+| Academic read/review scope | `facultyAccess`, scoped RPCs and student-detail checks resolve ownership plus explicit reviewer grants. |
+| Direct database reads | RLS uses `can_review_section`; inactive/unrelated faculty and students do not inherit section review access. |
+| Grant administration | Only `requireOwnedSection` can list/manage a section's reviewer grants; service-only grant table permissions prevent direct browser writes. |
+| Class, roster, enrollment, invitations and quests | Owner checks remain in the HTTP handlers. Sharing adds no management privileges. Database grants/RLS independently restrict direct writes. |
+| Decisions | The service-only `review_submission` RPC validates the authenticated actor, active student, enrollment, section grant and latest pending attempt. Pair/row locks prevent conflicting decisions. |
+| Attribution | Decision, actual `reviewed_by`, timestamp, immutable audit event and assigned-owner notification commit together. The assigned owner and actual reviewer remain separate. |
+| Student endpoints | Teacher-role checks precede aggregation, student details, quest reads and evidence review; clients cannot supply another trusted actor. |
+
+**Workflow assessment:** a student can approach another available teacher only
+when that teacher already has a grant for the student's section. The current model
+supports delegated library review but does not guarantee the client's broader
+"any available authorized RizLife faculty" experience. Without prior grants, the
+available teacher cannot find or review that student. Universal collaboration for
+20 sections and 10 teachers would require up to **180 section/reviewer grants**.
+That is administrative overhead and a real operational constraint, not a UI issue.
+
+**Proposed alternative, not implemented:** introduce administrator-approved,
+course-and-term faculty membership, with an explicit collaborative-review right.
+Active approved members could read/review active enrolled students within that
+course/term. Ownership would continue to govern quests, rosters, invitations,
+enrollment approval, deletion and ownership changes. Keep explicit reviewer grants
+for exceptions, record membership changes, revoke promptly, retain actual reviewer
+audit attribution, and apply the same checks to search counts, evidence, SQL reads
+and transactional decisions. This materially broadens academic visibility and
+requires client approval plus a reliable course/term membership source. It cannot
+be inferred safely from `profiles.role='teacher'`. No membership table, broad
+policy, grant expansion or production authorization change was made here.
+
+### What Phase 3 implements
+
+Reviews now has a **By student** default and a **By submission** queue, with a
+persisted user preference. Student rows include initials, full name, Student ID,
+authorized section/assigned-faculty contexts, status counts and last activity.
+Multiple enrollments produce one student group with multiple contexts, rather
+than duplicate students. Students without submission records are outside this
+review-results index; the existing Classes directory remains the enrollment view.
+
+Opening **View quests** fetches one student's authorized quest metadata, published
+completion, pending and returned work, section, assigned faculty and academic term.
+The 24-slot card labels unassigned, unpublished, archived, awaiting submission,
+pending, approved and returned work from actual quest/attempt states. Evidence and
+attempt history load only when a specific submission is opened. Instructions,
+requirements, evidence, actual reviewer and feedback remain in the existing review
+dialog. Previous quest, Next pending quest and Return to student support sequential
+inspection. Approval/return remains individually confirmed; no bulk decision or
+automatic approval exists. After a decision or concurrency conflict, the student
+metadata refreshes. Search, mode, scope and pagination remain intact.
+
+Status cards now act as the filters, removing duplicate status tabs. Submission
+counts and distinct matching-student counts are separate and formatted with
+thousands separators. The sidebar uses a compact count with an exact accessible
+label/tooltip; its scope is explicitly the selected Teaching workspace, rather than
+the optional global Reviews search. Additional date range, sort and Reset filters
+are in a disclosure; date interpretation remains Asia/Manila. The workspace has
+shared expanded/collapsed state, retains selected values and announces its scope.
+
+### Queries, pagination and rollout
+
+`/teacher/review-students` aggregates complete authorized latest-attempt results
+before applying status selection and paging unique students. `/teacher/reviews`
+retains individual attempts. The `reviewResults` compatibility path performs this
+on the server, not by grouping one browser page. List responses exclude evidence,
+attachments and private storage paths. Search is debounced; stale requests are
+aborted/discarded. Page sizes are limited to 20, 50 and 100, with stable ordering,
+result ranges and First/Last navigation. Selected-student detail queries are batched
+by authorized section/quest IDs and fetch no evidence URLs. A separate correction
+also limits the older student-card evidence-signing path to its allowed quest IDs.
+
+The optional, transactional, rerunnable
+`supabase/student-review-workspace-migration.sql` creates only a separate
+**service-only read function**. It reuses the private latest-attempt/review index,
+existing indexes, profiles, enrollment and grant relationships. PostgreSQL performs
+grouping, counts, status selection, stable sorting and pagination in one RPC. The
+function revalidates the active actor and explicit section grants, including
+assigned-faculty constraints. No browser role may execute it directly. It changes
+no table, academic record, RLS policy or write privilege. Apply it after
+`faculty-workspace-migration.sql` in a backed-up staging project before considering
+production rollout. Older application versions keep using their existing RPC.
+
+Missing `faculty_review_workspace` (`PGRST202`/`42883`) uses the existing scoped
+server reader; permission, session, network and other backend failures do not
+trigger fallback. This avoids another missing-migration startup outage. The Node
+fallback still reads all authorized metadata before aggregation, so the optional
+SQL function is recommended for thousands of attempts and long history. Normal
+student search avoids Auth account enumeration; email searches in the fallback
+page through the Auth directory until authorized IDs are resolved. The SQL path
+uses the Auth ID join instead. Shared institutional email is a search key for
+already-authorized students, as requested; email values remain absent from shared
+list responses. There is no course-wide access expansion.
+
+### Actual live Supabase verification status
+
+**BLOCKED — no actual Supabase integration check passed in this environment.**
+The checkout had no `.env` or configured Supabase URL, publishable key, server secret,
+staging project designation or dedicated account credentials. No connected Supabase
+tool was available. The live harness exited at its configuration guard, before any
+Supabase request. A request for staging access was left pending while independent
+implementation and isolated testing continued. No production project was used, and
+no genuine academic record was modified for QA.
+
+| Requested live check | Actual result |
+| --- | --- |
+| Multiple registered faculty and eligible shared faculty | Blocked: dedicated authenticated staging accounts unavailable. |
+| Faculty → authorized sections → correct students and quests | Blocked live; source inspection, disposable SQL and isolated UI checks pass. |
+| Scope-consistent dashboard metrics and authorized global search | Blocked live; disposable SQL and isolated UI checks pass. |
+| Cross-teacher evidence delivery and approval/return | Blocked live; transactional PostgreSQL and isolated UI checks pass. |
+| Actual reviewer attribution and student progress | Blocked live; PostgreSQL attribution and isolated UI progression pass. |
+| Assigned faculty sees outcome | Blocked live; PostgreSQL owner-notification transaction passes. |
+| Unauthorized management and student faculty-operation denial | Blocked live; backend inspection and disposable permission checks pass. |
+| Supabase Auth cookies, PostgREST schema cache and private Storage URLs | Unverified against the actual service. |
+
+`scripts/check-staging-collaboration.mjs` is a prepared **real HTTP/Supabase** harness,
+distinct from fixture QA. It binds the real application handler to loopback and
+requires the existing `SUPABASE_*` settings plus the following local, ignored
+environment settings. Never paste passwords or service secrets into reports or Git:
+
+- `RIZLIFE_QA_ENVIRONMENT`: explicitly `development` or `staging`.
+- `RIZLIFE_QA_PROJECT_URL`: must match the designated `SUPABASE_URL`.
+- `RIZLIFE_QA_OWNER_EMAIL` / `RIZLIFE_QA_OWNER_PASSWORD`.
+- `RIZLIFE_QA_REVIEWER_EMAIL` / `RIZLIFE_QA_REVIEWER_PASSWORD`.
+- `RIZLIFE_QA_STUDENT_EMAIL` / `RIZLIFE_QA_STUDENT_PASSWORD`.
+- `RIZLIFE_QA_SHARED_SECTION_ID`: an existing section owned by the owner account
+  and already granted to the reviewer, with the test student enrolled.
+- `RIZLIFE_QA_PRIVATE_SECTION_ID`: a section inaccessible to the reviewer.
+
+By default the harness performs real sign-ins and read-only academic assertions:
+roles, grants, scoped metrics, student/quest results, global search, denied private
+section access, denied shared invitation-code access and denied student faculty
+reads. It does not create accounts, sections, evidence, grants or synthetic records.
+Destructive write-denial probes against real classes are deliberately omitted.
+Management write restrictions are instead tested in disposable PostgreSQL.
+
+To verify a **pre-existing disposable staging** decision, additionally provide
+`RIZLIFE_QA_SUBMISSION_ID` and explicitly enable
+`RIZLIFE_QA_WRITE=review-dedicated-fixture`. Before the one approval, all three Auth
+accounts must already have administrator-set `app_metadata.rizlife_qa=true`, the
+section name and student's ID must start with `QA-`, and the selected submission
+must belong to that student/section and still be pending. The harness inspects
+the evidence endpoint, approves that dedicated attempt, then checks actual reviewer,
+assigned owner, student result and owner notification. It never claims these write
+checks passed when the gate is disabled. Manual content assessment of evidence and
+human acceptance remain separate from this automated integration test.
+
+### Completed isolated verification and visual findings
+
+`npm test`: **118 passed, 0 failed**. Disposable PostgreSQL executes the real schema,
+RLS and review functions with **10 faculty, 20 sections, 600 students, 480 quests and
+14,400 attempts**. Phase 3 tests cover unique grouping across multiple enrollments,
+all-before-page counts, non-overlapping pages, sizes 20/50/100, search, email lookup,
+unrelated/inactive/student denials, service-only RPC permissions, old-schema fallback,
+reviewer/owner separation, atomic notifications, rollback and concurrent decisions.
+Direct shared-faculty deletion, ownership change, roster deletion and invitation-code
+access are also denied by PostgreSQL grants/policies. Reapplying both optional read
+migrations succeeds. Grouping query timings are recorded as disposable PostgreSQL
+diagnostics, **not production or Supabase performance claims**.
+`npm run check` and `git diff --check` passed. This buildless repository has no
+separate lint, TypeScript or production bundling/build command.
+
+Browser QA uses only `scripts/preview-workspace.mjs`, whose loopback fixture never
+loads `.env` or connects to Supabase. Faculty checks passed **22 grouped checks**;
+authentication checks passed **22 grouped checks**, including password eye alignment,
+pending button dimensions and contrast. Four faculty pages are checked at 320, 375,
+390, 768, 1024, 1280, 1366, 1440 and 1920px; authentication adds 2560px. Grouped
+student pages, sequential decisions, progress refresh, actual-vs-assigned labels,
+scope collapse preservation, faculty search, long names, 20-section lists, empty
+shared states, global search, retry and responsive containment are exercised. These
+successful UI responses are fixtures, not evidence of live Supabase integration.
+
+Visual inspection found and fixed a toolbar heading overflow at 320px, a desktop
+search field limited to 300px, a wrapping pagination label and a class disclosure
+closed by background refresh. The compact toolbar is approximately 64px tall on
+desktop; expanding remains an explicit action. Navy/gold controls use explicit
+foreground colors, dropdowns escape their container, long names wrap in options,
+and empty states explain that an owner must grant access. Tables intentionally
+scroll inside focusable containers on narrow screens, without page overflow.
+Screen-reader acceptance and real device/font rendering remain unverified.
+
+### Files, screenshots and remaining blockers
+
+Phase 3 creates `public/student-reviews.js`, `public/student-reviews.css`,
+`src/server/student-reviews.mjs`, `src/server/review-groups.mjs`,
+`supabase/student-review-workspace-migration.sql`, `tests/student-reviews.test.mjs`,
+and `scripts/check-staging-collaboration.mjs`. It updates the shared Teaching
+workspace JS/CSS, page rendering, application/review integration, HTTP handlers,
+optional compatibility reader, entrypoint assets, script checks, isolated fixtures,
+browser checks, disposable database tests and this README/report. This commit also
+includes the previously local Teaching workspace redesign and its regression tests.
+
+Populated desktop/mobile screenshots are included under `docs/screenshots/`; the
+additional faculty picker, long-name, empty-state and nine-width artifacts/results
+remain under the ignored `.openai/faculty-qa/`. All displayed people and academic
+records in those screenshots are explicitly synthetic development fixtures.
+
+- [Populated review desk — desktop](screenshots/phase3-review-desk-desktop.png)
+- [Populated review desk — mobile](screenshots/phase3-review-desk-mobile.png)
+- [Student quest workspace — desktop](screenshots/phase3-student-desktop.png)
+- [Student quest workspace — mobile](screenshots/phase3-student-mobile.png)
+
+Remaining blockers: configure the designated staging project and existing dedicated
+test accounts; run the real read-only integration harness; authorize/provide a
+disposable pre-existing QA submission for the gated write checks; inspect actual
+PostgREST query plans and private Storage delivery; obtain an institutional decision
+on course-level collaboration before any authorization expansion. No production
+migration, permission expansion, academic test write, deployment or push was made.
+The user explicitly requested a local commit, superseding the attachment's default
+instruction not to commit automatically.

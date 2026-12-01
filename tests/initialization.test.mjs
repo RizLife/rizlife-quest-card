@@ -16,7 +16,7 @@ test('first paint contains branding before deferred application scripts, without
   assert.doesNotMatch(loader,/<img|<link|<script/);
   assert.ok(html.indexOf('id="initial-loader"')<html.indexOf('src="app.js"'));
   const scripts=[...html.matchAll(/<script([^>]*)src=/g)];
-  assert.equal(scripts.length,8);
+  assert.equal(scripts.length,10);
   assert.ok(scripts.every(([,attributes])=>attributes.includes('defer')));
   assert.match(html,/media="print" onload="this.media='all'"/);
   assert.match(html,/@media\(prefers-reduced-motion:reduce\)/);

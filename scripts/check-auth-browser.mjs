@@ -10,7 +10,7 @@ const {chromium}=await import(modulePath?pathToFileURL(resolve(modulePath)).href
 const output=resolve(process.env.RIZLIFE_AUTH_QA_DIR||'.openai/auth-qa');
 await mkdir(output,{recursive:true});
 const client=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
-const css=await Promise.all(['styles','student','teacher','enterprise','workspace','components','faculty-pages','auth'].map(name=>readFile(new URL(`../public/${name}.css`,import.meta.url),'utf8')));
+const css=await Promise.all(['styles','student','teacher','enterprise','workspace','components','faculty-pages','teaching-workspace','student-reviews','auth'].map(name=>readFile(new URL(`../public/${name}.css`,import.meta.url),'utf8')));
 const auth=client.slice(client.indexOf('const registrationSteps ='),client.indexOf('function trustedInvitationUrl('));
 const signin=client.slice(client.indexOf('async function signIn('),client.indexOf('async function signOut('));
 const shared=client.slice(client.indexOf('const icons ='),client.indexOf('const formatDate'));

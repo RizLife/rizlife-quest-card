@@ -1,0 +1,60 @@
+.review-desk-top { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; margin-bottom:18px; }
+.review-desk-top > span { color:#536078; font-size:.875rem; }
+.review-mode-control { display:flex; gap:4px; background:#edf1f8; padding:4px; border:1px solid #cbd5e5; border-radius:9px; }
+.review-mode-control button { min-height:44px; padding:10px 16px; border:0; border-radius:6px; background:transparent; color:#263c64; font:inherit; font-size:.875rem; font-weight:600; cursor:pointer; }
+.review-mode-control button.selected { background:#17294f; color:#fff; }
+.review-operating-search { display:flex; align-items:flex-end; flex-wrap:wrap; gap:12px; margin:0 0 18px; }
+.review-operating-search > label { flex:1 1 350px; }
+.review-operating-search .faculty-control input { width:100%; min-width:0; max-width:none; }
+.review-secondary-filters { position:relative; }
+.review-secondary-filters > summary { display:flex; align-items:center; min-height:46px; padding:10px 14px; font-size:.875rem; font-weight:600; border:1px solid #8491a6; border-radius:7px; color:#17294f; cursor:pointer; }
+.review-secondary-filters > div { position:absolute; z-index:10; top:100%; right:0; margin-top:8px; background:#fff; border:1px solid #b9c4d6; border-radius:10px; padding:16px; width:350px; box-shadow:0 8px 20px #0c193b20; display:grid; gap:16px; }
+.review-secondary-filters fieldset { margin:0; padding:0; border:0; display:grid; grid-template-columns:1fr 1fr; gap:12px; min-width:0; }
+.review-secondary-filters legend { color:#17294f; font-size:.875rem; margin-bottom:10px; }
+.review-status-cards { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
+.review-status-cards button { display:grid; gap:5px; padding:14px; min-height:96px; border:1px solid #b9c4d6; border-radius:9px; background:#fff; color:#17294f; font:inherit; text-align:left; cursor:pointer; }
+.review-status-cards button.selected { background:#17294f; color:#fff; border-color:#17294f; }
+.review-status-cards span { font-size:.875rem; }
+.review-status-cards strong { font-size:1.4rem; line-height:1.3; }
+.review-status-cards small { font-size:.8125rem; color:#536078; }
+.review-status-cards button.selected small { color:#d2ddf0; }
+.student-review-page .faculty-query-note { margin:14px 0 18px; }
+.review-student-identity { display:flex; gap:10px; align-items:center; }
+.review-student-identity .avatar { flex:none; width:34px; height:34px; font-size:.75rem; }
+.student-review-table { min-width:1000px; }
+.review-desk-pagination { display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; margin-top:18px; }
+.review-desk-pagination p { margin:0; color:#536078; font-size:.875rem; }
+.review-desk-pagination > label { flex:0 0 auto; flex-direction:row; align-items:center; width:auto; }
+.review-desk-pagination > label > span { white-space:nowrap; }
+.review-desk-pagination select { width:85px; min-width:75px; flex:none; }
+.review-desk-pagination > div { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.review-desk-pagination > div > span { color:#536078; font-size:.875rem; padding:6px; }
+.student-review-heading { display:flex; align-items:center; gap:14px; margin-bottom:20px; }
+.student-review-heading p { margin:5px 0 0; color:#536078; font-size:.875rem; line-height:1.65; }
+.student-review-progress { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin-bottom:18px; }
+.student-review-progress > div { display:grid; gap:6px; padding:14px; border:1px solid #cbd5e5; border-radius:9px; }
+.student-review-progress strong { color:#17294f; font-size:1.3rem; }
+.student-review-progress span { color:#536078; font-size:.875rem; }
+.student-review-actions { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:22px; }
+.student-review-actions p { flex:1 1 240px; color:#536078; font-size:.875rem; line-height:1.6; margin:0; }
+.student-review-section { border-top:1px solid #d9e0eb; padding-top:18px; margin-top:18px; }
+.student-review-section > h3 { margin:0; font-size:1rem; color:#17294f; }
+.student-review-section > p { margin:6px 0 14px; color:#536078; font-size:.875rem; }
+.student-review-quest-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }
+.student-review-quest { display:grid; align-content:start; gap:7px; min-height:115px; padding:13px; border:1px solid #b6c4dd; border-radius:9px; background:#f6f8fc; color:#17294f; text-align:left; font:inherit; cursor:pointer; }
+.student-review-quest > span,.student-review-quest small { font-size:.8125rem; }
+.student-review-quest > b { font-size:.875rem; line-height:1.5; overflow-wrap:anywhere; }
+.student-review-quest.submitted { border-color:#af7a12; background:#fff8e5; }
+.student-review-quest.verified { border-color:#37755b; background:#edf8f1; }
+.student-review-quest.rejected { border-color:#b3554e; background:#fff2f0; }
+.student-review-quest.inactive { background:#f1f3f7; color:#536078; }
+.student-review-navigation { display:flex; gap:10px; flex-wrap:wrap; padding-bottom:18px; margin-bottom:18px; border-bottom:1px solid #d9e0eb; }
+.student-review-page button:focus-visible,.student-review-workspace button:focus-visible,.review-secondary-filters summary:focus-visible { outline:2px solid #a5700b; outline-offset:3px; }
+@media(max-width:600px) {
+  .review-status-cards,.student-review-progress { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .review-secondary-filters { width:100%; }.review-secondary-filters > div { position:static; width:100%; box-shadow:none; }
+  .review-secondary-filters input { width:100%; min-width:0; }
+  .student-review-quest-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .review-desk-pagination > div { width:100%; }
+}
+@media(max-width:360px) { .student-review-quest-grid { grid-template-columns:1fr; } }

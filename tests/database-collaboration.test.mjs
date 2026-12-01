@@ -21,6 +21,9 @@ test('PostgreSQL migration, academic scale, role policies and transactional revi
     const workspaceMigration=readFileSync(new URL('../supabase/faculty-workspace-migration.sql',import.meta.url),'utf8');
     await db.exec(workspaceMigration);
     await db.exec(workspaceMigration);
+    const studentReviewMigration=readFileSync(new URL('../supabase/student-review-workspace-migration.sql',import.meta.url),'utf8');
+    await db.exec(studentReviewMigration);
+    await db.exec(studentReviewMigration);
     await db.exec(`
       insert into auth.users select md5('teacher-'||i)::uuid from generate_series(1,10) i;
       insert into auth.users select md5('student-'||i)::uuid from generate_series(1,600) i;
@@ -59,6 +62,11 @@ test('PostgreSQL migration, academic scale, role policies and transactional revi
       await asUser('authenticated',reviewer,async()=>{
         assert.equal((await scalar('select count(*)::int n from sections where id=1')).n,1);
         assert.equal((await db.query("update quests set title='Unauthorized edit' where section_id=1 returning id")).rows.length,0);
+        await assert.rejects(db.query('delete from sections where id=1'),/permission denied/);
+        await assert.rejects(db.query('delete from section_students where section_id=1'),/permission denied/);
+        await assert.rejects(db.query('update sections set teacher_id=$1 where id=1',[reviewer]),/permission denied/);
+        await assert.rejects(db.query('select * from section_join_codes where section_id=1'),/permission denied/);
+        await assert.rejects(db.query('select * from section_reviewers'),/permission denied/);
         await assert.rejects(review(owner,pending[0].id),/permission denied/);
       });
       await asUser('authenticated',stranger,async()=>assert.equal((await scalar('select count(*)::int n from submissions where quest_id<=24')).n,0));
@@ -104,6 +112,37 @@ test('PostgreSQL migration, academic scale, role policies and transactional revi
       const duplicateEnrollment=await workspace(coordinator);
       assert.equal(duplicateEnrollment.summary.total,600);assert.equal(duplicateEnrollment.summary.possible,14424);
       await db.query('delete from section_students where section_id=2 and student_id=$1',[learner]);
+    });
+    await t.test('student review SQL groups before paging and keeps all explicit access boundaries',async()=>{
+      const coordinator=await teacher(10),start=performance.now();
+      const results=async(actor,view='students',size=20,page=1,search='',section=null)=>(await db.query('select faculty_review_workspace(p_actor=>$1,p_view=>$2,p_page_size=>$3,p_page=>$4,p_search=>$5,p_section=>$6) result',[actor,view,size,page,search,section])).rows[0].result;
+      const first=await results(coordinator),second=await results(coordinator,'students',20,2);
+      assert.equal(first.total,600);assert.equal(first.items.length,20);
+      assert.equal(first.counts.all,14400);assert.equal(first.studentCounts.all,600);
+      assert.equal(first.counts.pending,4800);assert.equal(first.studentCounts.pending,200);
+      assert.equal(new Set(first.items.map(s=>s.id)).size,20);
+      assert.ok(second.items.every(s=>!first.items.some(other=>other.id===s.id)));
+      assert.ok(first.items.every(s=>s.pending+s.returned+s.verified===24));
+      assert.doesNotMatch(JSON.stringify(first),/evidence|A course reflection/);
+      assert.equal((await results(coordinator,'students',50)).items.length,50);
+      assert.equal((await results(coordinator,'submissions',100)).items.length,100);
+      assert.equal((await results(coordinator,'students',20,1,'S-599')).total,1);
+      assert.equal((await results(owner)).total,60);
+      await assert.rejects(results(stranger,'students',20,1,'',1),/access denied/);
+      await assert.rejects(results(learner),/faculty required/);
+      await assert.rejects(results(owner,'students',999),/Invalid review filters/);
+      await asUser('authenticated',reviewer,()=>assert.rejects(results(reviewer),/permission denied/));
+      await db.query('update auth.users set email=$1 where id=$2',['qa.learner@student.apc.edu.ph',learner]);
+      assert.equal((await results(reviewer,'students',20,1,'qa.learner@student.apc.edu.ph')).total,1);
+      assert.equal((await results(stranger,'students',20,1,'qa.learner@student.apc.edu.ph')).total,0);
+      await db.query('insert into section_students(section_id,student_id) values(2,$1)',[learner]);
+      await db.query("insert into submissions(student_id,quest_id,evidence_type,evidence) select $1,id,'text','Isolated test evidence' from quests where section_id=2 limit 1",[learner]);
+      const multi=await results(coordinator,'students',20,1,'S-1');
+      assert.equal(multi.items.find(s=>s.id===learner).contexts.length,2);
+      assert.equal(multi.items.filter(s=>s.id===learner).length,1);
+      await db.query('delete from submissions where student_id=$1 and quest_id in(select id from quests where section_id=2)',[learner]);
+      await db.query('delete from section_students where section_id=2 and student_id=$1',[learner]);
+      t.diagnostic(`Phase 3 SQL checks against 14,400 attempts: ${Math.round(performance.now()-start)}ms total in disposable PostgreSQL; not a Supabase latency measurement.`);
     });
     await t.test('unauthorized actors cannot review through the server RPC',async()=>{
       await asUser('service_role',stranger,async()=>{

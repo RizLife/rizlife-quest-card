@@ -6,6 +6,7 @@ import { admin, config, createAuthClient } from './config.mjs';
 import { allRows, latestAttempts, rowsByIds } from './data.mjs';
 import { facultyAccess } from './faculty.mjs';
 import { facultyWorkspace } from './workspace.mjs';
+import {facultyReviews,studentReviewWorkspace} from './student-reviews.mjs';
 import {optionalMetadata,optionalMetadataByIds,latestQuestMetadata} from './workspace-compat.mjs';
 import { facultyDisplayName } from './faculty-name.mjs';
 import { createAuthorizer } from './auth.mjs';
@@ -137,7 +138,7 @@ function limitAssistant(userId) {
 const assistantStatus = (status) => ({ verified:'C', submitted:'R', rejected:'X' })[status] || 'M';
 
 async function teacherAssistantContext(teacher, sectionId, question, scope={}) {
-  const dashboard = await facultyWorkspace(admin,teacher.id,new URLSearchParams({sectionId:String(sectionId||'all'),access:String(scope.access||'all'),term:String(scope.term||'all')}));
+  const dashboard = await facultyWorkspace(admin,teacher.id,new URLSearchParams({sectionId:String(sectionId||'all'),access:String(scope.access||'all'),term:String(scope.term||'all'),facultyId:String(scope.facultyId||'all')}));
   return { role:'T', teacher:teacher.name, scope:dashboard.section?.name || 'No classes',
     classes:(dashboard.sections || []).map(section=>({name:section.name, students:section.studentCount,
       publishedQuests:section.taskCount, completion:section.verifiedProgress, pending:section.pendingReviews,
@@ -230,9 +231,11 @@ async function addEvidenceUrls(rows) {
   }));
 }
 
-async function latestSubmissions(studentId=null) {
+async function latestSubmissions(studentId=null,allowedQuestIds=null) {
+  if(allowedQuestIds&&!allowedQuestIds.length)return [];
   const data = await allRows(() => {
     const query = admin.from('submissions').select('*').order('id', { ascending:false });
+    if(allowedQuestIds)query.in('quest_id',allowedQuestIds);
     return studentId ? query.eq('student_id', studentId) : query;
   });
   const seen = new Set();
@@ -258,11 +261,9 @@ async function studentCard(studentId, allowedSectionIds=null) {
     sectionIds = enrollments.map(row=>row.section_id);
   }
   if (!sectionIds.length) return [];
-  const [{ data:quests, error:questError }, submissions] = await Promise.all([
-    admin.from('quests').select('id,title,description,requirement,section_id,quest_slot').in('section_id',sectionIds).eq('active', true).order('section_id').order('quest_slot'),
-    latestSubmissions(studentId)
-  ]);
+  const {data:quests,error:questError}=await admin.from('quests').select('id,title,description,requirement,section_id,quest_slot').in('section_id',sectionIds).eq('active', true).order('section_id').order('quest_slot');
   if (questError) throw questError;
+  const submissions=await latestSubmissions(studentId,quests.map(q=>q.id));
   const byQuest = new Map(submissions.map(row => [Number(row.quest_id), row]));
   return quests.map(quest => ({ ...quest, submission:byQuest.get(Number(quest.id)) || null }));
 }
@@ -948,7 +949,16 @@ async function handleApi(req, res, url) {
   }
   if (req.method === 'GET' && ['/api/teacher/reviews','/api/teacher/directory'].includes(path)) {
     const teacher = await requireUser(req,'teacher');
-    return send(res,200,await facultyWorkspace(admin,teacher.id,url.searchParams,path.endsWith('/reviews')?'reviews':'students'));
+    return send(res,200,path.endsWith('/reviews')?await facultyReviews(admin,teacher.id,url.searchParams):await facultyWorkspace(admin,teacher.id,url.searchParams,'students'));
+  }
+  if(req.method==='GET'&&path==='/api/teacher/review-students') {
+    const teacher=await requireUser(req,'teacher');
+    return send(res,200,await facultyReviews(admin,teacher.id,url.searchParams,'students'));
+  }
+  const reviewStudentMatch=path.match(/^\/api\/teacher\/review-students\/([0-9a-f-]+)$/i);
+  if(req.method==='GET'&&reviewStudentMatch) {
+    const teacher=await requireUser(req,'teacher');
+    return send(res,200,await studentReviewWorkspace(admin,teacher.id,reviewStudentMatch[1],url.searchParams));
   }
 
   if (req.method === 'POST' && path === '/api/assistant') {
@@ -962,7 +972,7 @@ async function handleApi(req, res, url) {
       const content = String(message?.content || '').trim().slice(0, 300);
       return role && content ? [{ role, content }] : [];
     }) : [];
-    const context = user.role === 'teacher' ? await teacherAssistantContext(user, sectionId, question,{access:body.access,term:body.term}) : await studentAssistantContext(user);
+    const context = user.role === 'teacher' ? await teacherAssistantContext(user, sectionId, question,{access:body.access,term:body.term,facultyId:body.facultyId}) : await studentAssistantContext(user);
     const answer = await askOpenRouter({ question, history, user, context });
     return send(res, 200, { answer, model:openRouterModel });
   }
@@ -1015,7 +1025,7 @@ async function handleApi(req, res, url) {
     const {data:submission,error:submissionError} = await admin.from('submissions').select('*').eq('id',Number(reviewMatch[1])).maybeSingle();
     if (submissionError) throw submissionError;
     if (!submission) throw new HttpError(404,'Submission not found.');
-    const {data:quest,error:questError} = await admin.from('quests').select('id,title,section_id').eq('id',submission.quest_id).maybeSingle();
+    const {data:quest,error:questError} = await admin.from('quests').select('id,title,description,requirement,section_id').eq('id',submission.quest_id).maybeSingle();
     if (questError) throw questError;
     if (!quest) throw new HttpError(404,'Quest not found.');
     const reviewSection=await access.requireSection(teacher.id,quest.section_id);
@@ -1033,7 +1043,7 @@ async function handleApi(req, res, url) {
     const eventMap=new Map(events.map(event=>[Number(event.submission_id),event]));
     const event=eventMap.get(Number(submission.id));
     const [signed]=await addEvidenceUrls([submission]);
-    return send(res,200,{submission:{...signed,teacher_id:reviewSection.teacher_id,teacher_name:event?.owner_name||reviewSection.teacher_name,
+    return send(res,200,{submission:{...signed,quest,teacher_id:reviewSection.teacher_id,teacher_name:event?.owner_name||reviewSection.teacher_name,
       reviewer_name:event?.reviewer_name||names.get(submission.reviewed_by)||null,attempt_number:event?.attempt_number||historyTotal+1,
       cross_section:Boolean(submission.reviewed_by&&submission.reviewed_by!==reviewSection.teacher_id),historyPage,historyTotal,
       review_history:attempts.map((row,index)=>({...row,attempt_number:eventMap.get(Number(row.id))?.attempt_number||historyTotal-(historyPage-1)*20-index,

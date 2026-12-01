@@ -3,6 +3,7 @@ import {HttpError} from './http.mjs';
 import {rowsByIds,latestAttempts} from './data.mjs';
 import {facultyAccess} from './faculty.mjs';
 import {facultyDisplayName} from './faculty-name.mjs';
+import {reviewResults} from './review-groups.mjs';
 
 export const isMissingRelation=error=>['42P01','PGRST205'].includes(error?.code);
 export async function optionalMetadata(query) {
@@ -25,9 +26,10 @@ export async function latestQuestMetadata(admin,questIds,studentIds) {
 }
 function filterParameters(p,mode) {
   if(p.p_from&&p.p_through&&p.p_from>p.p_through)throw new HttpError(400,'Check your workspace filters and date range.');
-  const statuses=mode==='reviews'?['all','pending','returned','verified']:['all','revision','review','complete'];
-  const sorts=mode==='reviews'?['oldest','newest']:['name','progress','recent'];
-  if(['reviews','students'].includes(mode)&&(!statuses.includes(p.p_status)||!sorts.includes(p.p_sort)))throw new HttpError(400,'Check your workspace filters.');
+  const review=['reviews','review-students'].includes(mode);
+  const statuses=review?['all','pending','returned','verified']:['all','revision','review','complete'];
+  const sorts=review?['oldest','newest']:['name','progress','recent'];
+  if(['reviews','review-students','students'].includes(mode)&&(!statuses.includes(p.p_status)||!sorts.includes(p.p_sort)))throw new HttpError(400,'Check your workspace filters.');
 }
 async function studentAccounts(admin,ids) {
   const wanted=new Set(ids),accounts=new Map();
@@ -45,8 +47,11 @@ export async function compatibleFacultyWorkspace(admin,p) {
   if(actorError)throw actorError;
   if(actor?.role!=='teacher'||!actor.active)throw new HttpError(403,'Active faculty access is required.');
   const accessible=await facultyAccess(admin).sections(p.p_actor);
+  if(p.p_faculty_id&&!accessible.some(s=>!s.owned&&s.teacher_id===p.p_faculty_id))throw new HttpError(403,'You do not have review access to this faculty workspace.');
   if(p.p_section&&!accessible.some(s=>Number(s.id)===p.p_section))throw new HttpError(403,'You do not have review access to this class.');
+  if(p.p_section&&p.p_faculty_id&&!accessible.some(s=>Number(s.id)===p.p_section&&s.teacher_id===p.p_faculty_id))throw new HttpError(400,'Choose a section belonging to the selected faculty member.');
   const sections=accessible.filter(s=>(!p.p_section||Number(s.id)===p.p_section)
+    &&(!p.p_faculty_id||s.teacher_id===p.p_faculty_id)
     &&(p.p_term===null||(s.academic_term||'')===p.p_term)
     &&(p.p_access==='all'||(p.p_access==='owned'?s.owned:!s.owned)));
   const sectionIds=sections.map(s=>s.id),sectionMap=new Map(sections.map(s=>[Number(s.id),s]));
@@ -98,15 +103,17 @@ export async function compatibleFacultyWorkspace(admin,p) {
     return rows.map(row=>({...row,reviewer_name:map.get(Number(row.id))?.reviewer_name||row.reviewer_name}));
   };
   if(p.p_mode==='sections')return {sections:sectionStats};
-  if(p.p_mode==='reviews') {
+  if(['reviews','review-students'].includes(p.p_mode)) {
     const term=p.p_search.toLocaleLowerCase(),status={pending:'submitted',returned:'rejected',verified:'verified'};
+    // Email is a search key for authorized students; never returned for shared rosters.
+    const emails=term.includes('@')?await studentAccounts(admin,studentIds):new Map();
     const filtered=reviews.filter(r=>(!p.p_owner||r.teacher_id===p.p_owner)
       &&(!p.p_from||new Date(r.submitted_at)>=new Date(`${p.p_from}T00:00:00+08:00`))
       &&(!p.p_through||new Date(r.submitted_at)<=new Date(`${p.p_through}T23:59:59.999+08:00`))
-      &&[r.student_name,r.student_number,r.section_name,r.title,r.teacher_name,`quest ${r.quest_slot}`,String(r.quest_slot).padStart(2,'0')].join(' ').toLocaleLowerCase().includes(term));
-    const matching=filtered.filter(r=>p.p_status==='all'||r.status===status[p.p_status]).sort((a,b)=>(p.p_sort==='newest'?-1:1)*(new Date(a.submitted_at)-new Date(b.submitted_at))||Number(a.id)-Number(b.id));
-    return {items:await snapshots(matching.slice((p.p_page-1)*20,p.p_page*20)),page:p.p_page,pageSize:20,total:matching.length,
-      counts:{all:filtered.length,pending:filtered.filter(r=>r.status==='submitted').length,returned:filtered.filter(r=>r.status==='rejected').length,verified:filtered.filter(r=>r.status==='verified').length}};
+      &&[r.student_name,r.student_number,r.section_name,r.title,r.teacher_name,emails.get(r.student_id)?.email,`quest ${r.quest_slot}`,String(r.quest_slot).padStart(2,'0')].join(' ').toLocaleLowerCase().includes(term));
+    const result=reviewResults(filtered,p);
+    if(p.p_mode==='reviews')result.items=await snapshots(result.items);
+    return result;
   }
   if(p.p_mode==='students') {
     const accounts=await studentAccounts(admin,students.filter(s=>s.owned).map(s=>s.id)),term=p.p_search.toLocaleLowerCase();

@@ -29,6 +29,7 @@ test('paged faculty requests deduplicate reads and reject stale search responses
   const state={user:{id:'faculty'},page:'reviews',sections:[],sectionId:'all',facultyScope:'all',academicTerm:'all',facultyPages:{},reviewSearch:'',reviewStatus:'pending',reviewSort:'oldest',reviewPage:1,reviewTeacher:'all',reviewFrom:'',reviewTo:''};
   const context=vm.createContext({state,Map,AbortController,URLSearchParams,console,route:()=>renders++,
     api:(path,options)=>new Promise(resolve=>pending.push({path,options,resolve}))});
+  vm.runInContext(readFileSync(new URL('../public/teaching-workspace.js',import.meta.url),'utf8'),context);
   vm.runInContext(readFileSync(new URL('../public/faculty-pages.js',import.meta.url),'utf8'),context);
   vm.runInContext("facultyPage('reviews');facultyPage('reviews')",context);
   assert.equal(pending.length,1);
