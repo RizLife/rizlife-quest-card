@@ -31,9 +31,19 @@ test('student registration rejects an invalid middle initial', () => {
 });
 
 test('create account keeps teacher approval and all required enrollment fields', () => {
+  const context = vm.createContext({
+    app:{innerHTML:''}, icons:{check:'',clock:''},
+    document:{querySelector:()=>({addEventListener(){},focus(){}})},
+    window:{scrollTo(){}}, escapeHtml:value=>String(value)
+  });
+  vm.runInContext(client.slice(client.indexOf('const registrationSteps ='),client.indexOf('function trustedInvitationUrl(')),context);
+  vm.runInContext('registrationPage()',context);
+  const markup = context.app.innerHTML;
   for (const id of ['register-first-name','register-middle-initial','register-last-name','register-email','register-student-number','register-code','register-password','register-confirm']) {
-    assert.match(client, new RegExp(`id="${id}"`));
+    assert.match(markup, new RegExp(`id="${id}"`));
   }
-  assert.match(client, /Teacher approval required/);
-  assert.match(client, /Waiting for teacher approval/);
+  assert.match(markup, /Your teacher will review your registration/);
+  assert.match(markup, /hidden disabled/);
+  vm.runInContext('registrationPendingPage("Rizal studies")',context);
+  assert.match(context.app.innerHTML, /Pending teacher approval/);
 });

@@ -317,11 +317,13 @@ async function createStoredJoinCode(sectionId, teacherId) {
 }
 
 function validatePassword(value) {
+  // Validate presence without changing the credential supplied by a password manager.
   const password = assertText(value,'Password',200);
+  if (String(value).length > 200) throw new HttpError(400,'Password is too long.');
   if (password.length < 10 || !/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/\d/.test(password)) {
     throw new HttpError(400,'Use at least 10 characters with an uppercase letter, lowercase letter, and number.');
   }
-  return password;
+  return String(value);
 }
 
 async function validJoinCode(value) {
@@ -589,10 +591,7 @@ async function handleApi(req, res, url) {
   if (req.method === 'POST' && path === '/api/invitations/password') {
     const student = await requireUser(req,'student');
     const body = await parseBody(req);
-    const password = assertText(body.password,'Password',200);
-    if (password.length < 10 || !/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/\d/.test(password)) {
-      throw new HttpError(400,'Use at least 10 characters with an uppercase letter, lowercase letter, and number.');
-    }
+    const password = validatePassword(body.password);
     const { error } = await admin.auth.admin.updateUserById(student.id,{password});
     if (error) throw new HttpError(400,error.message);
     return send(res,200,{ok:true});

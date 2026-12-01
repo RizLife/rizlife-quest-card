@@ -52,13 +52,240 @@ function closeOnEscape(e){if(e.key==='Escape')closeModal()}
 function closeModal(){if(document.querySelector('#profile-crop-layer'))closeProfileCrop();document.querySelector('#modal')?.remove();const workspace=document.querySelector('.app-shell');if(workspace)workspace.inert=false;document.removeEventListener('keydown',closeOnEscape);if(modalFocusOrigin?.isConnected)modalFocusOrigin.focus({preventScroll:true});modalFocusOrigin=null;window.flushLiveRender?.()}
 const dialogHeader = (eyebrow,title) => `<div class="dialog-head"><div><span class="kicker">${escapeHtml(eyebrow)}</span><h2>${escapeHtml(title)}</h2></div><button class="icon-btn" onclick="closeModal()" aria-label="Close">×</button></div>`;
 
-function authBrand(registration=false){const title=registration?'Begin your journey.<br><em>Join your class.</em>':'Learn with purpose.<br><em>Live the legacy.</em>',description=registration?'Create your RizLife student account with your official APC details and the permanent class code from your teacher.':"Explore José Rizal's life, complete meaningful course quests, submit evidence, and follow every milestone in one focused academic workspace.";return `<section class="auth-brand"><div class="auth-brand-inner"><div class="auth-institution"><img src="assets/apc-seal.webp" alt="Asia Pacific College seal"><div><b>Asia Pacific College</b><span>Learning Management Portal</span></div></div><div class="auth-story"><span class="auth-label">RizLife Academic Workspace</span><h1>${title}</h1><p>${description}</p><div class="auth-course"><span>COURSE WORKSPACE</span><b>Life and Works of Rizal</b></div><div class="auth-trust"><span>${icons.check} APC institutional access</span><span>${icons.check} Teacher-approved enrollment</span></div></div></div><div class="auth-rizal-visual" aria-hidden="true"><span></span><img src="assets/rizal-assistant.png" alt=""></div><div class="auth-watermark">RIZLIFE</div></section>`}
-function mobileAuthBrand(){return `<div class="mobile-brand"><img src="assets/apc-seal.webp" alt="Asia Pacific College seal"><div><b>Asia Pacific College</b><span>RizLife Academic Workspace</span></div></div>`}
-function loginPage(){app.innerHTML=`<main class="auth-layout">${authBrand()}<section class="auth-form-wrap"><form class="auth-card" onsubmit="signIn(event)">${mobileAuthBrand()}<span class="auth-label dark">RizLife Academic Workspace</span><h2>Welcome back.</h2><p class="form-intro">Sign in with your assigned APC student or faculty account to continue your Rizal learning journey.</p><label class="form-field"><span>Email address</span><input id="login-email" type="email" autocomplete="username" placeholder="name@apc.edu.ph" required autofocus></label><label class="form-field"><span>Password</span><span class="password-field"><input id="login-password" type="password" autocomplete="current-password" placeholder="Enter your password" required><button type="button" onclick="togglePassword('login-password',this)">Show</button></span></label><p class="form-error" id="login-error" role="alert"></p><button class="button primary full" id="login-button">Enter RizLife Workspace</button><div class="auth-divider"><span>New student?</span></div><button type="button" class="button secondary full" onclick="registrationPage()">Create student account</button><p class="auth-help">Having trouble signing in? Contact your course administrator.</p></form></section></main>`}
-function togglePassword(id,button){const input=document.getElementById(id),showing=input.type==='text';input.type=showing?'password':'text';button.textContent=showing?'Show':'Hide'}
-function registrationPage(){app.innerHTML=`<main class="auth-layout registration-layout">${authBrand(true)}<section class="auth-form-wrap registration-wrap"><form class="auth-card registration-card" onsubmit="registerStudent(event)">${mobileAuthBrand()}<span class="auth-label dark">Student registration</span><h2>Create your account.</h2><p class="form-intro">Use the same details shown on your official APC student record. Your teacher will review them before access is activated.</p><div class="registration-name-grid"><label class="form-field"><span>First name</span><input id="register-first-name" maxlength="50" autocomplete="given-name" placeholder="Juan" required autofocus></label><label class="form-field middle-initial-field"><span>Middle initial <small>Optional</small></span><input id="register-middle-initial" maxlength="1" autocomplete="additional-name" inputmode="text" placeholder="M"></label><label class="form-field"><span>Last name</span><input id="register-last-name" maxlength="50" autocomplete="family-name" placeholder="Dela Cruz" required></label></div><div class="registration-details-grid"><label class="form-field"><span>APC student email</span><input id="register-email" type="email" autocomplete="email" placeholder="name@student.apc.edu.ph" required></label><label class="form-field"><span>Student ID</span><input id="register-student-number" maxlength="100" autocomplete="off" placeholder="2026-00000" required></label></div><label class="form-field"><span>Class join code</span><input id="register-code" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="RZ-ABC123-DEF456" required><small>Enter the permanent code provided by your teacher.</small></label><div class="registration-details-grid"><label class="form-field"><span>Password</span><span class="password-field"><input id="register-password" type="password" minlength="10" autocomplete="new-password" placeholder="Create a password" required><button type="button" onclick="togglePassword('register-password',this)">Show</button></span><small>10+ characters with uppercase, lowercase, and a number.</small></label><label class="form-field"><span>Confirm password</span><span class="password-field"><input id="register-confirm" type="password" minlength="10" autocomplete="new-password" placeholder="Repeat password" required><button type="button" onclick="togglePassword('register-confirm',this)">Show</button></span></label></div><div class="invite-notice registration-notice"><b>Teacher approval required</b><span>Your account will remain pending until your teacher confirms your name, APC email, Student ID, and class.</span></div><p class="form-error" id="register-error" role="alert"></p><button class="button primary full">Submit for teacher approval</button><button type="button" class="text-button full registration-return" onclick="loginPage()">Already have an account? Return to sign in</button></form></section></main>`}
-function registrationPendingPage(sectionName){app.innerHTML=`<main class="auth-layout registration-layout">${authBrand(true)}<section class="auth-form-wrap"><div class="auth-card registration-success-card"><div class="registration-success-icon">${icons.clock}</div><span class="auth-label dark">Registration submitted</span><h2>Waiting for teacher approval.</h2><p class="form-intro">Your request to join <b>${escapeHtml(sectionName)}</b> was sent successfully.</p><div class="registration-next-steps"><span><b>1</b>Your teacher checks your official APC details.</span><span><b>2</b>Once approved, return here and sign in with your APC email and password.</span></div><button class="button primary full" onclick="loginPage()">Return to sign in</button></div></section></main>`}
-async function registerStudent(event){event.preventDefault();const password=document.querySelector('#register-password').value,confirmPassword=document.querySelector('#register-confirm').value,error=document.querySelector('#register-error'),button=event.submitter,middleInitial=document.querySelector('#register-middle-initial').value.trim();if(middleInitial&&!/^\p{L}$/u.test(middleInitial)){error.textContent='Middle initial must be one letter.';return}if(password!==confirmPassword){error.textContent='The passwords do not match.';return}button.disabled=true;button.textContent='Submitting for approval';error.textContent='';try{const result=await api('/register',{method:'POST',body:JSON.stringify({firstName:document.querySelector('#register-first-name').value,middleInitial,lastName:document.querySelector('#register-last-name').value,email:document.querySelector('#register-email').value,studentNumber:document.querySelector('#register-student-number').value,code:document.querySelector('#register-code').value,password})},false);registrationPendingPage(result.sectionName)}catch(e){error.textContent=e.message;button.disabled=false;button.textContent='Submit for teacher approval'}}
+// Authentication stays in the existing cookie-based API flow. Registration values
+// live only in this form's DOM; switching steps never serializes or stores them.
+const registrationSteps = ['Student identity', 'Class enrollment', 'Account security'];
+const registrationFields = [
+  ['first-name', 'last-name', 'middle-initial', 'student-number'],
+  ['email', 'code'],
+  ['password', 'confirm']
+];
+const passwordRules = [
+  ['length', 'At least 10 characters', value => value.trim().length >= 10],
+  ['upper', 'An uppercase letter', value => /[A-Z]/.test(value)],
+  ['lower', 'A lowercase letter', value => /[a-z]/.test(value)],
+  ['number', 'A number', value => /\d/.test(value)]
+];
+const authSymbols = {
+  eye: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>',
+  eyeOff: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 3 18 18M10 5.2 12 5c6.5 0 10 7 10 7a18 18 0 0 1-3 3.9M6.1 6.1A21 21 0 0 0 2 12s3.5 7 10 7a12 12 0 0 0 5-1.1M10 10a3 3 0 0 0 4 4"/></svg>',
+  info: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v1"/></svg>'
+};
+
+function authBrand(registration=false) {
+  const description = registration
+    ? "Discover Rizal's life, complete meaningful academic quests, and build your understanding of his enduring legacy."
+    : 'Explore the life and works of José Rizal through meaningful academic quests, engaging learning experiences, and a personalized journey of progress and achievement.';
+  return `<aside class="auth-brand" aria-label="About RizLife">
+    <div class="auth-brand-inner">
+      <div class="auth-institution"><img src="assets/apc-seal.webp" width="56" height="56" alt="Asia Pacific College seal"><div><b>Asia Pacific College</b><span>Learning Management Portal</span></div></div>
+      <div class="auth-story"><span class="auth-label">${registration?'Your RizLife journey':'RizLife Academic Workspace'}</span><p class="auth-headline">${registration?'Begin your journey.':'Learn with purpose.'}<br><em>Live the legacy.</em></p><p class="auth-description">${description}</p></div>
+      <div class="auth-brand-bottom"><div><div class="auth-course"><span>YOUR COURSE</span><b>Life and Works of Rizal</b></div><div class="auth-trust"><span>${icons.check} Quest-based learning</span><span>${icons.check} Academic progress tracking</span></div></div><div class="auth-rizal-visual" aria-hidden="true"><img src="assets/rizal-assistant.png" width="270" height="300" alt="" decoding="async"></div></div>
+    </div>
+  </aside>`;
+}
+function mobileAuthBrand() {
+  return `<div class="mobile-brand"><img src="assets/apc-seal.webp" width="44" height="44" alt="Asia Pacific College seal"><div><b>Asia Pacific College</b><span>RizLife Academic Workspace</span></div></div>`;
+}
+function authLayout(content, registration=false) {
+  app.innerHTML = `<main class="auth-layout${registration?' registration-layout':''}">${authBrand(registration)}<section class="auth-form-wrap" aria-label="${registration?'Student registration':'Sign in'}"><div class="auth-content">${mobileAuthBrand()}${content}<p class="auth-sr-only" id="auth-request-status" role="status" aria-live="polite"></p></div></section></main>`;
+}
+function passwordControl(id, label, autocomplete, extra='') {
+  return `<div class="form-field"><label for="${id}">${label}</label><div class="password-field"><input id="${id}" name="${id}" type="password" autocomplete="${autocomplete}" required ${extra}><button type="button" class="password-toggle" onclick="togglePassword('${id}',this)" aria-label="Show ${label.toLowerCase()}" aria-controls="${id}" aria-pressed="false">${authSymbols.eye}</button></div><span class="field-error" id="${id}-error"></span></div>`;
+}
+function loginPage() {
+  authLayout(`<form class="auth-card" id="login-form" onsubmit="signIn(event)" novalidate>
+    <span class="auth-label dark">RizLife Academic Workspace</span><h1 class="auth-title" id="auth-title" tabindex="-1">Welcome back.</h1><p class="form-intro">Sign in with your APC account to continue your learning journey.</p>
+    <div class="form-field"><label for="login-email">Email address</label><input id="login-email" name="email" type="email" autocomplete="username" placeholder="name@apc.edu.ph" required maxlength="200" aria-describedby="login-email-error"><span class="field-error" id="login-email-error"></span></div>
+    ${passwordControl('login-password','Password','current-password','aria-describedby="login-password-error"')}
+    <p class="form-error" id="login-error" role="alert" aria-atomic="true"></p><button type="submit" class="button primary full" id="login-button">Sign in</button>
+    <p class="auth-switch">New to RizLife? <button type="button" class="auth-link" onclick="registrationPage()">Create student account</button></p>
+    <p class="auth-help">Having trouble signing in?<br>Contact your course administrator.</p>
+  </form>`);
+  document.querySelector('#login-form').addEventListener('input', event => clearAuthFieldError(event.target));
+  document.querySelector('#auth-title').focus({preventScroll:true});
+}
+function togglePassword(id, button) {
+  const input = document.getElementById(id), visible = input.type === 'password';
+  input.type = visible ? 'text' : 'password';
+  button.innerHTML = visible ? authSymbols.eyeOff : authSymbols.eye;
+  button.setAttribute('aria-pressed', String(visible));
+  button.setAttribute('aria-label', `${visible?'Hide':'Show'} ${document.querySelector(`label[for="${id}"]`)?.textContent.toLowerCase() || 'password'}`);
+}
+function registrationStepper(step=0) {
+  return `<p class="registration-progress-mobile">Step ${step+1} of 3 <span>— ${registrationSteps[step]}</span></p><ol class="registration-progress" aria-label="Registration progress">${registrationSteps.map((label,index)=>`<li class="${index<step?'complete':index===step?'current':'upcoming'}" ${index===step?'aria-current="step"':''}><span class="step-number" aria-hidden="true">${index<step?icons.check:index+1}</span><span><span class="auth-sr-only">Step ${index+1}: </span>${label}<span class="auth-sr-only">${index<step?', completed':index===step?', current':', upcoming'}</span></span></li>`).join('')}</ol>`;
+}
+function registrationActions(step) {
+  return `<div class="registration-actions">${step?`<button class="button secondary" type="button" onclick="goToRegistrationStep(${step-1})">Back</button>`:''}<button class="button primary" type="submit" ${step===2?'id="register-submit"':''}>${step===2?'Submit registration':'Continue'}</button></div>`;
+}
+function registrationPage() {
+  authLayout(`<form class="auth-card registration-card" id="registration-form" data-step="0" onsubmit="registerStudent(event)" novalidate>
+    <span class="auth-label dark">Student registration</span><div id="registration-stepper">${registrationStepper()}</div>
+    <fieldset id="registration-step-0" aria-labelledby="identity-title"><legend class="auth-sr-only">Student identity</legend>
+      <h1 class="auth-title" id="identity-title" tabindex="-1">Let's get to know you.</h1><p class="form-intro">Enter your details as they appear on your official APC student record.</p>
+      <div class="registration-name-grid">
+        <div class="form-field"><label for="register-first-name">First name</label><input id="register-first-name" name="firstName" maxlength="50" autocomplete="given-name" placeholder="Juan" required aria-describedby="register-first-name-error"><span class="field-error" id="register-first-name-error"></span></div>
+        <div class="form-field"><label for="register-last-name">Last name</label><input id="register-last-name" name="lastName" maxlength="50" autocomplete="family-name" placeholder="Dela Cruz" required aria-describedby="register-last-name-error"><span class="field-error" id="register-last-name-error"></span></div>
+      </div>
+      <div class="form-field"><label for="register-middle-initial">Middle initial <span class="optional-label">(optional)</span></label><input id="register-middle-initial" name="middleInitial" maxlength="2" autocomplete="additional-name" placeholder="M" aria-describedby="register-middle-initial-error"><span class="field-error" id="register-middle-initial-error"></span></div>
+      <div class="form-field"><label for="register-student-number">Student ID</label><input id="register-student-number" name="studentNumber" maxlength="100" autocomplete="off" placeholder="Your official Student ID" required aria-describedby="register-student-number-error"><span class="field-error" id="register-student-number-error"></span></div>
+      ${registrationActions(0)}
+    </fieldset>
+    <fieldset id="registration-step-1" aria-labelledby="enrollment-title" hidden disabled><legend class="auth-sr-only">Class enrollment</legend>
+      <h1 class="auth-title" id="enrollment-title" tabindex="-1">Connect to your class.</h1><p class="form-intro">Use your official APC student email and the class join code provided by your teacher.</p>
+      <div class="form-field"><label for="register-email">APC student email</label><input id="register-email" name="email" type="email" maxlength="200" autocomplete="email" placeholder="name@student.apc.edu.ph" required aria-describedby="register-email-help register-email-error"><small id="register-email-help">Use the institutional email assigned to you by Asia Pacific College.</small><span class="field-error" id="register-email-error"></span></div>
+      <div class="form-field"><label for="register-code">Class join code</label><input id="register-code" name="code" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="RZ-ABC123-DEF456" required aria-describedby="register-code-help register-code-error"><small id="register-code-help">Enter the class code provided by your teacher. Your class will be verified when you submit registration.</small><span class="field-error" id="register-code-error"></span></div>
+      ${registrationActions(1)}
+    </fieldset>
+    <fieldset id="registration-step-2" aria-labelledby="security-title" hidden disabled><legend class="auth-sr-only">Account security</legend>
+      <h1 class="auth-title" id="security-title" tabindex="-1">Secure your account.</h1><p class="form-intro">Create a strong password to protect your RizLife account.</p>
+      ${passwordControl('register-password','Password','new-password','minlength="10" maxlength="200" aria-describedby="password-requirements password-space-help register-password-error"')}
+      <ul class="password-requirements" id="password-requirements" aria-label="Password requirements">${passwordRules.map(([key,label])=>`<li id="password-rule-${key}"><span class="requirement-icon" aria-hidden="true">○</span><span>${label}</span><span class="auth-sr-only requirement-status">: not met</span></li>`).join('')}</ul>
+      <p class="password-space-help" id="password-space-help"></p>
+      ${passwordControl('register-confirm','Confirm password','new-password','minlength="10" maxlength="200" aria-describedby="password-match register-confirm-error"')}
+      <p class="password-match" id="password-match" role="status" aria-live="polite"></p>
+      <section class="registration-review" aria-labelledby="review-title"><div class="registration-review-header"><h2 id="review-title">Review your details</h2></div><dl id="registration-review-details"></dl></section>
+      <aside class="approval-notice">${authSymbols.info}<div><h2>What happens next?</h2><p>Your teacher will review your registration before activating your RizLife account. You can access your class once your registration is approved.</p></div></aside>
+      ${registrationActions(2)}
+    </fieldset>
+    <p class="form-error" id="register-error" role="alert" aria-atomic="true"></p>
+    <p class="auth-switch">Already have an account? <button type="button" class="auth-link" onclick="loginPage()">Sign in</button></p>
+  </form>`, true);
+  document.querySelector('#registration-form').addEventListener('input', event => {
+    clearAuthFieldError(event.target);
+    if (['register-password','register-confirm'].includes(event.target.id)) updatePasswordFeedback();
+  });
+  document.querySelector('#identity-title').focus({preventScroll:true});
+  window.scrollTo({top:0,behavior:'instant'});
+}
+function registrationValues() {
+  return Object.fromEntries(registrationFields.flat().map(key=>[key, document.getElementById(`register-${key}`).value]));
+}
+function registrationErrors(values, step=null) {
+  const errors = {}, active = key => step===null || registrationFields[step].includes(key);
+  const required = (key,label,max) => {
+    if (!active(key)) return;
+    if (!values[key].trim()) errors[key] = `${label} is required.`;
+    else if (values[key].trim().length > max) errors[key] = `${label} is too long.`;
+  };
+  required('first-name','First name',50);
+  required('last-name','Last name',50);
+  required('student-number','Student ID',100);
+  const middle = values['middle-initial'].trim().replace(/\.$/,'');
+  if (active('middle-initial') && middle && !/^\p{L}$/u.test(middle)) errors['middle-initial'] = 'Middle initial must be one letter.';
+  if (active('email') && (!/^[^\s@]+@student\.apc\.edu\.ph$/i.test(values.email.trim()) || values.email.trim().length>200)) errors.email = 'Use your official @student.apc.edu.ph email address.';
+  if (active('code') && !/^RZ[A-F0-9]{12}$/.test(values.code.trim().toUpperCase().replace(/[^A-Z0-9]/g,''))) errors.code = 'Enter a class join code in the format RZ-ABC123-DEF456.';
+  if (active('password') && (!passwordRules.every(([, , check])=>check(values.password)) || values.password.length>200)) errors.password = 'Use 10–200 characters with an uppercase letter, lowercase letter, and number.';
+  if (active('confirm') && (!values.confirm || values.password!==values.confirm)) errors.confirm = 'The passwords do not match.';
+  return errors;
+}
+function clearAuthFieldError(input) {
+  if (!input?.id || !document.getElementById(`${input.id}-error`)) return;
+  input.removeAttribute('aria-invalid');
+  document.getElementById(`${input.id}-error`).textContent = '';
+}
+function showAuthFieldErrors(prefix, errors) {
+  for (const [key,message] of Object.entries(errors)) {
+    const input = document.getElementById(`${prefix}-${key}`);
+    input.setAttribute('aria-invalid','true');
+    document.getElementById(`${prefix}-${key}-error`).textContent = message;
+  }
+  document.getElementById(`${prefix}-${Object.keys(errors)[0]}`)?.focus();
+}
+function goToRegistrationStep(step, focus=true) {
+  const form = document.querySelector('#registration-form');
+  if (!form || form.dataset.submitting==='true' || step<0 || step>2) return;
+  form.dataset.step = String(step);
+  registrationSteps.forEach((_,index)=>{
+    const fieldset = document.getElementById(`registration-step-${index}`);
+    fieldset.hidden = index!==step;
+    fieldset.disabled = index!==step;
+  });
+  document.querySelector('#registration-stepper').innerHTML = registrationStepper(step);
+  document.querySelector('#register-error').textContent = '';
+  if (step===2) { updatePasswordFeedback(); updateRegistrationReview(); }
+  if (focus) {
+    const heading = document.querySelector(`#registration-step-${step} .auth-title`);
+    heading.focus({preventScroll:true});
+    document.querySelector('#registration-stepper').scrollIntoView({block:'nearest',behavior:'instant'});
+  }
+}
+function updatePasswordFeedback() {
+  const password = document.querySelector('#register-password').value, confirmation = document.querySelector('#register-confirm').value;
+  passwordRules.forEach(([key, , check])=>{
+    const item = document.getElementById(`password-rule-${key}`), met = check(password);
+    item.classList.toggle('met',met);
+    item.querySelector('.requirement-icon').innerHTML = met ? icons.check : '○';
+    item.querySelector('.requirement-status').textContent = met ? ': met' : ': not met';
+  });
+  const match = document.querySelector('#password-match');
+  document.querySelector('#password-space-help').textContent = password!==password.trim() ? 'Leading and trailing spaces are preserved, but do not count toward the 10-character minimum.' : '';
+  match.textContent = confirmation ? (password===confirmation ? 'Passwords match.' : 'Passwords do not match yet.') : '';
+  match.classList.toggle('met',Boolean(confirmation && password===confirmation));
+}
+function updateRegistrationReview() {
+  const values = registrationValues(), middle = values['middle-initial'].trim().replace(/\.$/,'').toUpperCase();
+  const name = `${values['first-name'].trim()}${middle?` ${middle}.`:''} ${values['last-name'].trim()}`;
+  document.querySelector('#registration-review-details').innerHTML = `<div><dt>Student name</dt><dd>${escapeHtml(name)}</dd></div><div><dt>Student ID</dt><dd>${escapeHtml(values['student-number'].trim())}</dd></div><div><dt>APC email</dt><dd>${escapeHtml(values.email.trim().toLowerCase())}</dd></div><div class="review-edit"><button class="auth-link" type="button" onclick="goToRegistrationStep(0)">Edit identity</button><button class="auth-link" type="button" onclick="goToRegistrationStep(1)">Edit enrollment</button></div>`;
+}
+function registrationPendingPage(sectionName) {
+  authLayout(`<section class="auth-card registration-success-card"><div class="registration-success-icon" aria-hidden="true">${icons.check}</div><span class="auth-label dark">Student registration</span><h1 class="auth-title" id="auth-title" tabindex="-1">Registration submitted!</h1><p class="form-intro">Your registration is now awaiting teacher approval. Once approved, you can sign in and begin your RizLife learning journey.</p><p class="approval-status">${icons.clock} Pending teacher approval</p>${sectionName?`<p class="submitted-class">Class: <b>${escapeHtml(sectionName)}</b></p>`:''}<button type="button" class="button primary full" onclick="loginPage()">Return to sign in</button></section>`,true);
+  document.querySelector('#auth-title').focus();
+}
+function authRequestError(error, registration=false) {
+  if (!error.status) return registration
+    ? 'We could not confirm registration. Check your connection and try again, or ask your teacher if you already submitted.'
+    : 'Unable to connect. Check your connection and try again.';
+  if (error.status>=500) return 'RizLife is temporarily unavailable. Please try again shortly.';
+  if (error.status===429) return 'Too many attempts. Please wait before trying again.';
+  if (registration) {
+    if (error.status===409) return 'Registration could not be completed with these details. Sign in or ask your teacher for help.';
+    if (error.status===404) return 'The class join code is invalid or unavailable. Check it with your teacher.';
+    return 'Registration could not be completed. Check your details and class join code, or ask your teacher for help.';
+  }
+  if (error.status===403) return 'Your account is not active yet. If you recently registered, please wait for teacher approval or contact your teacher.';
+  return 'Unable to sign in. Check your email and password and try again.';
+}
+async function registerStudent(event) {
+  event.preventDefault();
+  const form = document.querySelector('#registration-form');
+  if (form.dataset.submitting==='true') return;
+  const step = Number(form.dataset.step), values = registrationValues();
+  const errors = registrationErrors(values,step===2?null:step);
+  form.querySelectorAll('input').forEach(clearAuthFieldError);
+  if (Object.keys(errors).length) {
+    const first = Object.keys(errors)[0], invalidStep = registrationFields.findIndex(fields=>fields.includes(first));
+    goToRegistrationStep(invalidStep,false);
+    showAuthFieldErrors('register',errors);
+    document.querySelector('#register-error').textContent = 'Please correct the highlighted fields to continue.';
+    return;
+  }
+  if (step<2) { goToRegistrationStep(step+1); return; }
+  const button = document.querySelector('#register-submit'), error = document.querySelector('#register-error');
+  form.dataset.submitting = 'true';
+  form.setAttribute('aria-busy','true');
+  form.querySelectorAll('button').forEach(control=>control.disabled=true);
+  form.querySelector('#registration-step-2').disabled = true;
+  button.innerHTML = '<span class="button-spinner" aria-hidden="true"></span>Submitting registration...';
+  document.querySelector('#auth-request-status').textContent = 'Submitting registration...';
+  error.textContent = '';
+  try {
+    const result = await api('/register',{method:'POST',signal:AbortSignal.timeout(25000),body:JSON.stringify({firstName:values['first-name'],middleInitial:values['middle-initial'],lastName:values['last-name'],email:values.email,studentNumber:values['student-number'],code:values.code,password:values.password})},false);
+    if (result.pending!==true) throw new Error('Registration was not confirmed.');
+    registrationPendingPage(result.sectionName);
+  } catch (failure) {
+    // Keep every value in the existing form so a recoverable error is editable.
+    error.textContent = authRequestError(failure,true);
+    document.querySelector('#auth-request-status').textContent = '';
+    error.tabIndex = -1;
+    form.dataset.submitting = 'false';
+    form.removeAttribute('aria-busy');
+    form.querySelector('#registration-step-2').disabled = false;
+    form.querySelectorAll('button').forEach(control=>control.disabled=false);
+    button.textContent = 'Submit registration';
+    error.focus();
+  }
+}
 
 function trustedInvitationUrl(value){try{const url=new URL(value);return url.protocol==='https:'&&url.hostname.endsWith('.supabase.co')&&url.pathname==='/auth/v1/verify'?url.toString():null}catch{return null}}
 function invitationLandingPage(value){const invitationUrl=trustedInvitationUrl(value);if(!invitationUrl)return errorScreen('This invitation link is not valid. Ask your teacher to send a new invitation.');app.innerHTML=`<main class="invite-layout"><section class="invite-card"><div class="invite-emblem">R</div><span class="kicker">Rizal Life invitation</span><h1>Join your class</h1><p>Your teacher invited you to the Rizal Life learning workspace. Continue to verify your email and activate your student account.</p><div class="invite-notice">Use the same browser until your account setup is complete.</div><a class="button primary full invite-button" href="${escapeHtml(invitationUrl)}">Accept invitation</a><a class="invite-return" href="/">Return to sign in</a></section></main>`}
@@ -66,7 +293,39 @@ async function acceptInvitation(params){app.innerHTML=loadingScreen();try{const 
 function invitationPasswordPage(){const sections=state.user.sectionNames?.length?` You will join ${state.user.sectionNames.map(escapeHtml).join(', ')}.`:'';app.innerHTML=`<main class="invite-layout"><form class="invite-card" onsubmit="finishInvitation(event)"><div class="invite-emblem">R</div><span class="kicker">Account setup</span><h1>Welcome, ${escapeHtml(state.user.name.split(' ')[0])}</h1><p>Create your password to activate your student account.${sections}</p><label class="form-field"><span>New password</span><input id="invite-password" type="password" minlength="10" autocomplete="new-password" required><small>Use at least 10 characters with uppercase, lowercase, and a number.</small></label><label class="form-field"><span>Confirm password</span><input id="invite-password-confirm" type="password" minlength="10" autocomplete="new-password" required></label><p class="form-error" id="invite-error" role="alert"></p><button class="button primary full" id="invite-submit">Activate account</button></form></main>`}
 async function finishInvitation(event){event.preventDefault();const password=document.querySelector('#invite-password').value,confirmPassword=document.querySelector('#invite-password-confirm').value,error=document.querySelector('#invite-error'),button=document.querySelector('#invite-submit');if(password!==confirmPassword){error.textContent='The passwords do not match.';return}button.disabled=true;button.innerHTML='<span class="button-spinner"></span>Activating account';error.textContent='';try{await api('/invitations/password',{method:'POST',body:JSON.stringify({password})});showToast('Your student account is ready.');history.replaceState(null,'','/#overview');await loadData()}catch(e){error.textContent=e.message;button.disabled=false;button.textContent='Activate account'}}
 
-async function signIn(event){event.preventDefault();const button=document.querySelector('#login-button'),error=document.querySelector('#login-error');button.disabled=true;button.innerHTML='<span class="button-spinner"></span>Signing in';error.textContent='';try{const result=await api('/login',{method:'POST',body:JSON.stringify({email:document.querySelector('#login-email').value,password:document.querySelector('#login-password').value})});state.user=result.user;location.hash='overview';await loadData();}catch(e){error.textContent=e.message;button.disabled=false;button.textContent='Sign in';}}
+async function signIn(event) {
+  event.preventDefault();
+  const form = document.querySelector('#login-form'), button = document.querySelector('#login-button'), error = document.querySelector('#login-error');
+  if (form.dataset.submitting==='true') return;
+  const email = document.querySelector('#login-email'), password = document.querySelector('#login-password'), errors = {};
+  [email,password].forEach(clearAuthFieldError);
+  if (!email.value.trim() || !email.validity.valid) errors.email = 'Enter a valid email address.';
+  if (!password.value) errors.password = 'Password is required.';
+  if (Object.keys(errors).length) {
+    showAuthFieldErrors('login',errors);
+    error.textContent = 'Please correct the highlighted fields to sign in.';
+    return;
+  }
+  form.dataset.submitting = 'true';
+  form.setAttribute('aria-busy','true');
+  form.querySelectorAll('button').forEach(control=>control.disabled=true);
+  button.innerHTML = '<span class="button-spinner" aria-hidden="true"></span>Signing in...';
+  document.querySelector('#auth-request-status').textContent = 'Signing in...';
+  error.textContent = '';
+  try {
+    const result = await api('/login',{method:'POST',signal:AbortSignal.timeout(25000),body:JSON.stringify({email:email.value,password:password.value})});
+    state.user = result.user;
+    location.hash = 'overview';
+    await loadData();
+  } catch (failure) {
+    error.textContent = authRequestError(failure);
+    document.querySelector('#auth-request-status').textContent = '';
+    form.dataset.submitting = 'false';
+    form.removeAttribute('aria-busy');
+    form.querySelectorAll('button').forEach(control=>control.disabled=false);
+    button.textContent = 'Sign in';
+  }
+}
 async function signOut(callServer=true){if(callServer){await api('/logout',{method:'POST'}).catch(()=>{});window.publishLiveChange?.('logout')}state.user=null;state.student=null;state.studentClasses=null;state.teacher=null;state.sections=[];state.tasks=null;state.pendingReviewDecision=null;state.assistantMessages=[];state.assistantOpen=false;history.replaceState(null,'',location.pathname);loginPage();}
 function confirmLogout(){closeProfileMenu();closeModal();openModal(`${dialogHeader('Account','Log out')}<p class="dialog-description">Are you sure you want to log out?</p><div class="dialog-actions"><button type="button" class="button secondary" onclick="closeModal()">Cancel</button><button type="button" class="button danger" onclick="performLogout(this)">Log Out</button></div>`)}
 async function performLogout(button){button.disabled=true;button.textContent='Logging out…';await signOut(true)}

@@ -62,6 +62,32 @@ For an existing database, run `supabase/join-codes-migration.sql`, `supabase/joi
 
 Students without accounts may register using their full name, official `@student.apc.edu.ph` address, Student ID, password, and a valid join code. Because email delivery is not configured, this does not prove ownership of the Outlook mailbox. The account remains inactive until the teacher compares the submitted details with the official roster and approves it. Rejected, unapproved accounts are removed so corrected details can be submitted again.
 
+Login and registration share an institutional layout and scoped styles in
+`public/auth.css`. Registration has three steps: student identity, class enrollment,
+and account security. Hidden steps remain in the form, preserving values when
+going back without writing registration information to browser storage. Each step
+is validated before continuing, and the entire form is validated before the
+existing `/api/register` request. Class availability is verified only by the server
+at submission; no unauthenticated class lookup is exposed. A confirmed pending
+response displays the approval state without establishing a session.
+
+The registration and invitation password validators preserve the supplied password,
+including leading and trailing spaces, while retaining the existing minimum of
+10 characters after trimming for policy checks, uppercase, lowercase, and number
+requirements. Passwords are limited to 200 characters. Login uses the exact supplied
+password. No database migration or new environment variable is needed for this UI.
+
+Run `npm run check` and `npm test` for regression checks. For optional headless
+browser QA, set `RIZLIFE_PLAYWRIGHT_MODULE` to an installed Playwright ESM entry
+point and `RIZLIFE_BROWSER_EXECUTABLE` to an installed Chromium browser, then run
+`node scripts/check-auth-browser.mjs`. The script checks isolated authentication
+components, keyboard navigation, validation, failure recovery, duplicate submission
+guards, contrast, and responsive layouts from 320px to 2560px. It writes screenshots
+and results to the ignored `.openai/auth-qa/` directory. It neither connects to
+Supabase nor creates accounts or simulates successful authentication. Live student
+and faculty login, duplicate registration, class verification, and teacher approval
+still require a configured test Supabase project and appropriate test accounts.
+
 ## 3. Install dependencies
 
 ```powershell
