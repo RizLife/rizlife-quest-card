@@ -167,7 +167,7 @@ try {
     await page.locator('#review-search').fill('2026-3-1');
     await page.waitForFunction(()=>state.reviewSearch==='2026-3-1'&&Object.values(state.facultyPages).some(e=>e.data?.items[0]?.id==='student-3-1'));
     const scope=await page.evaluate(()=>JSON.stringify([state.facultyScope,state.assignedFacultyId,state.sectionId,state.academicTerm]));
-    await page.getByRole('button',{name:'Collapse teaching workspace',exact:true}).click();
+    await page.getByRole('button',{name:'Hide teaching workspace filters',exact:true}).click();
     assert.ok((await page.locator('.teaching-workspace').boundingBox()).height<=100);
     assert.equal(await page.locator('#teaching-workspace-body').isVisible(),false);
     assert.equal(await page.evaluate(()=>JSON.stringify([state.facultyScope,state.assignedFacultyId,state.sectionId,state.academicTerm])),scope);
@@ -200,7 +200,7 @@ try {
     await page.getByRole('button',{name:'Return to student',exact:true}).click();
     await page.locator('#modal').getByRole('button',{name:'Close',exact:true}).first().click();
     assert.equal(await page.locator('#review-search').inputValue(),'2026-3-1');
-    await page.getByRole('button',{name:'Expand teaching workspace',exact:true}).click();
+    await page.getByRole('button',{name:'Show teaching workspace filters',exact:true}).click();
     await page.evaluate(()=>{state.reviewSearch='';state.reviewPageSize=20;state.studentReview=null;invalidateFacultyPages();});
   });
   await check('long faculty names, full section menus and empty shared states remain contained',async()=>{

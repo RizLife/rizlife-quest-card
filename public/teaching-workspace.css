@@ -58,7 +58,7 @@
 @media(max-width:1100px) { .teaching-workspace-fields.shared { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }.teaching-workspace-fields.shared > :last-child { grid-column:1/-1; } }
 @media(max-width:600px) {
   .teaching-workspace #teaching-workspace-toggle { min-width:44px; padding:8px; }
-  #teaching-workspace-toggle > span { display:none; }
+  #teaching-workspace-toggle > svg { display:none; }
   .teaching-workspace.collapsed .teaching-collapsed-summary { flex:1; }
   .teaching-workspace { padding:16px 14px; border-radius:10px; }
   .teaching-workspace-choices { gap:8px; }
