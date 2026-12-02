@@ -78,6 +78,7 @@ async function api(path, options={}, allowRefresh=true) {
     if(refreshed)return api(path,options,false);
   }
   if(!response.ok){if(response.status===401&&path!=='/login')signOut(false);const error=new Error(result.error||'The request could not be completed.');error.status=response.status;throw error;}
+  if(path.startsWith('/teacher/dashboard?')&&result&&typeof result==='object'&&typeof dashboardQueries!=='undefined')dashboardQueries.set(result,dashboardQueryKey(path));
   if(options.method&&!['GET','HEAD'].includes(options.method.toUpperCase())&&state.user&&!['/refresh','/login','/logout'].includes(path)){if(state.user.role==='teacher')invalidateFacultyPages();window.publishLiveChange?.();}
   return result;
 }
@@ -700,8 +701,8 @@ window.addEventListener('hashchange',()=>{
     state.studentReview=null;
   }
   route();
-  if((state.page==='class'||state.page==='reviews')&&state.user.role==='teacher'){
-    const heading=app.querySelector('.class-flow h1');
+  if((state.page==='class'||state.page==='reviews'||state.page==='overview')&&state.user.role==='teacher'){
+    const heading=app.querySelector(state.page==='overview'?'#overview-classes-title':'.class-flow h1');
     heading?.setAttribute('tabindex','-1');
     heading?.focus({preventScroll:true});
   }
@@ -857,11 +858,11 @@ function teacherOverview(){
   const {total,completed,returned,verified,possible,percent,pending}=teacherOverviewStats(d);
   shell(`<div class="teacher-page teacher-overview-page">${teacherPageHeader("The scholar's desk",`Welcome, ${firstName}`,`A clear view of ${escapeHtml(d.section.name)}.`,sectionSelector())}<section class="teacher-summary" aria-label="Class progress and review priorities"><div class="teacher-summary-progress"><div class="teacher-summary-heading"><span class="teacher-eyebrow">Completed task progress</span><strong>${possible?`${percent}%`:"—"}</strong></div><div class="progress-track"><i style="width:${percent}%"></i></div><p>${possible?`${verified} of ${possible} assigned tasks completed`:"No published quests assigned yet"}</p><small>${completed} of ${total} students completed every active task in their class.</small></div><div class="teacher-summary-review"><span class="teacher-eyebrow">Needs your review</span><strong>${pending}</strong><p>${pending===1?'submission awaiting a decision':'submissions awaiting a decision'}</p><a href="#reviews" class="button ${pending?'primary':'secondary'}">${pending?'Review submissions':'Open review desk'}</a></div></section><section class="teacher-metrics" aria-label="Class statistics">${teacherMetric('Total Students',total,`${d.sections?.filter(section=>section.owned).length||0} managed · ${d.sections?.filter(section=>!section.owned).length||0} shared sections`,'people')}${teacherMetric('Pending Reviews',pending,'Awaiting a decision','review')}${teacherMetric('Approved submissions',(d.reviews||[]).filter(item=>item.status==='verified').length,'Latest verified attempts','check')}${teacherMetric('Returned Submissions',returned,'Awaiting student revision','tasks')}</section>${d.sections?.length>1?sectionComparison(d.sections):''}<section class="teacher-workspace-grid"><article class="scholar-panel priority-panel"><div class="scholar-panel-head"><div><span class="teacher-eyebrow">Tasks requiring attention</span><h2>Pending submissions</h2><p>Oldest work appears first.</p></div><a href="#reviews">View all ${pending}</a></div>${reviewQueue(d.queue.slice(0,5))}</article><article class="scholar-panel journal-panel"><div class="scholar-panel-head"><div><span class="teacher-eyebrow">Latest changes</span><h2>Recent activity</h2></div></div>${recentActivityList(d.activity||[])}</article></section></div>`);
 }
-function recentActivityList(items){
+function recentActivityList(items,reviews=state.teacher.reviews){
   if(!items.length)return emptyState('No activity yet','Student submissions and class changes will appear here.');
   return `<div class="decision-list teacher-activity-list">${items.map(item=>{
     const action=item.kind==='submitted'?`submitted ${escapeHtml(item.title)}`:item.kind==='verified'?`completed ${escapeHtml(item.title)}`:item.kind==='rejected'?`was asked to revise ${escapeHtml(item.title)}`:`joined ${escapeHtml(item.section_name)}`;
-    const click=item.kind!=='enrolled'&&state.teacher.reviews?.some(review=>Number(review.id)===Number(item.id))?` onclick="openReview(${Number(item.id)})"`:'';
+    const click=item.kind!=='enrolled'&&reviews?.some(review=>Number(review.id)===Number(item.id))?` onclick="openReview(${Number(item.id)})"`:'';
     return `<${click?'button':'div'}${click} class="teacher-activity-item"><span class="activity-dot ${item.kind}">${item.kind==='verified'?icons.check:item.kind==='enrolled'?icons.people:icons.review}</span><span><b>${escapeHtml(item.student_name)}</b><small>${action}</small></span><time datetime="${escapeHtml(item.occurred_at)}">${formatDate(item.occurred_at)}</time></${click?'button':'div'}>`;
   }).join('')}</div>`;
 }

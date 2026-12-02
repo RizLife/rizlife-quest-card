@@ -157,6 +157,10 @@ students and review submissions. Only the class owner can edit or delete a class
 or invitation codes, and modify quests. Cross-faculty reviews retain the reviewer and class owner
 in the audit trail and notify the owner. Reviews still supports search across authorized classes.
 
+Faculty Overview uses the same class browser as Classes. My classes opens a class
+directly. Shared classes opens the faculty directory, then that teacher’s classes.
+Overview statistics follow the selected scope and count each enrolled student once.
+
 Class deletion requires a typed confirmation and blocks while registrations are pending.
 Student accounts and decision snapshots are preserved. Private evidence files are removed after
 the database transaction; the app reports any storage cleanup failure.
@@ -170,7 +174,7 @@ search, count and paginate on the server. Rows offer a student Quest Card worksp
 individual evidence inspection, actual reviewer attribution and navigation between
 pending quests. Every decision still requires separate inspection and confirmation.
 Page sizes are 20, 50 or 100; filters and result pages survive opening details.
-The Teaching workspace can collapse to its selected scope without changing queries.
+The Tasks teaching filters can collapse to their selected scope without changing queries.
 The sidebar badge counts pending submissions in the selected teaching scope,
 even when Reviews explicitly searches the broader authorized scope.
 

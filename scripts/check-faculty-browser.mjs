@@ -18,52 +18,76 @@ try {
   const check=async(name,fn)=>{await fn();checks.push(name);};
   await page.goto(`${fixtureOrigin}/#overview`);
   await page.getByRole('heading',{name:'Faculty overview',exact:true}).waitFor();
-  await page.getByRole('button',{name:'Show teaching workspace filters',exact:true}).click();
-  await check('My and Shared workspaces expose the right hierarchy and synchronize metrics',async()=>{
-    assert.equal(await page.evaluate(()=>state.teacher.summary.total),60);
-    assert.equal(await page.getByRole('combobox',{name:'Assigned faculty',exact:true}).count(),0);
-    await page.getByRole('button',{name:/^Shared classes/}).click();
-    await page.waitForFunction(()=>state.facultyScope==='shared'&&state.teacher.summary.total===540);
-    await page.getByRole('combobox',{name:'Assigned faculty',exact:true}).fill('Antonio');
-    const option=page.getByRole('option',{name:/^Antonio Reyes/});
-    await option.waitFor();assert.match(await option.textContent(),/2 classes · 60 student enrollments/);
-    await page.screenshot({path:resolve(output,'faculty-picker-1440.png')});
-    await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
-    await page.waitForFunction(()=>state.assignedFacultyId==='faculty-2'&&state.teacher.summary.total===60);
-    await page.getByRole('combobox',{name:'Class',exact:true}).fill('AB233');
-    await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
-    await page.waitForFunction(()=>state.sectionId===3&&state.teacher.summary.total===30);
-    assert.match(await page.locator('#teaching-workspace-summary').textContent(),/Shared classes · Antonio Reyes · AB233/);
-    await page.evaluate(()=>{location.hash=classFlowUrl({scope:'shared',faculty:'faculty-2',section:3});});
+  const overview=page.locator('.faculty-overview');
+  const tabs=overview.getByRole('navigation',{name:'Class access'});
+  const stats=overview.locator('.overview-metrics dd');
+  const expectStats=async values=>{
+    await page.waitForFunction(expected=>JSON.stringify([...document.querySelectorAll('.overview-metrics dd')].map(node=>node.textContent.trim()))===JSON.stringify(expected),values);
+  };
+  await check('Overview opens assigned classes directly and follows the shared faculty hierarchy',async()=>{
+    await expectStats(['2','60','480','480']);
+    assert.equal(await overview.locator('.teaching-workspace,select').count(),0);
+    await overview.getByRole('searchbox',{name:'Search classes'}).fill('AB232');
+    await overview.getByRole('link',{name:/AB231/}).waitFor({state:'hidden'});
+    await overview.getByRole('link',{name:/AB232/}).click();
+    await page.getByRole('heading',{name:'AB232 · Rizal',exact:true}).waitFor();
+    assert.match(page.url(),/#class\?scope=owned&section=2$/);
+    await page.goBack();
+    await overview.getByRole('heading',{name:'Classes',exact:true}).waitFor();
+    assert.equal(await overview.getByRole('searchbox',{name:'Search classes'}).inputValue(),'AB232');
+    await overview.getByRole('searchbox',{name:'Search classes'}).fill('');
+    await tabs.getByRole('link',{name:'Shared classes'}).click();
+    await expectStats(['18','540','4,320','4,320']);
+    await overview.getByRole('searchbox',{name:'Search teacher name'}).fill('Antonio');
+    const faculty=overview.getByRole('link',{name:/Antonio Reyes.*2 shared classes/});
+    await faculty.waitFor();
+    await page.waitForFunction(()=>document.querySelectorAll('.faculty-overview .class-faculty-tile').length===1);
+    await page.screenshot({path:resolve(output,'overview-shared-search-1440.png')});
+    await faculty.click();
+    await expectStats(['2','60','480','480']);
+    const crumb=overview.getByRole('navigation',{name:'Breadcrumb'});
+    assert.match(await crumb.textContent(),/Shared classes\s*Antonio Reyes/);
+    assert.equal(await overview.locator('.class-section-row').count(),2);
+    await overview.getByRole('link',{name:/AB233/}).click();
     await page.locator('.class-list-panel .faculty-table tbody tr').first().waitFor();
-    assert.equal(await page.locator('.class-list-panel .faculty-table tbody tr').count(),30);
-    assert.equal(await page.evaluate(()=>state.assignedFacultyId),'faculty-2');
-    await page.locator('.sidebar a[href="#overview"]').click();
-    assert.equal(await page.locator('#teaching-section-input').inputValue(),'AB233 · Rizal');
-    await page.getByLabel('Academic term',{exact:true}).selectOption('AY2025–2026 · Semester 2');
-    await page.waitForFunction(()=>state.assignedFacultyId==='all'&&state.sectionId==='all'&&state.teacher.summary.total===300);
-    assert.equal(await page.getByRole('combobox',{name:'Assigned faculty',exact:true}).inputValue(),'All shared faculty');
-    await page.getByLabel('Academic term',{exact:true}).selectOption('all');
-    await page.waitForFunction(()=>state.teacher.summary.total===540);
+    assert.match(page.url(),/#class\?scope=shared&faculty=faculty-2&section=3$/);
+    assert.equal(await page.getByRole('button',{name:'Settings',exact:true}).count(),0);
+    await page.goBack();
+    await expectStats(['2','60','480','480']);
+    await page.goBack();
+    await overview.getByRole('searchbox',{name:'Search teacher name'}).waitFor();
+    assert.equal(await overview.getByRole('searchbox',{name:'Search teacher name'}).inputValue(),'Antonio');
+    await page.goForward();
+    await crumb.getByText('Antonio Reyes',{exact:true}).waitFor();
+    await page.reload();
+    await expectStats(['2','60','480','480']);
+    await crumb.getByText('Antonio Reyes',{exact:true}).waitFor();
   });
-  await check('searchable section control supports keyboard selection and aggregate reset',async()=>{
-    const combo=page.getByRole('combobox',{name:'Class',exact:true});
-    await combo.fill('AB233');await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
-    await page.waitForFunction(()=>state.sectionId===3&&state.teacher.summary.total===30);
-    await page.getByRole('combobox',{name:'Class',exact:true}).fill('All shared classes');
-    await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
-    await page.waitForFunction(()=>state.sectionId==='all'&&state.teacher.summary.total===540);
-    await page.getByRole('combobox',{name:'Class',exact:true}).fill('No matching section');
-    await page.keyboard.press('Escape');
-    assert.equal(await page.getByRole('combobox',{name:'Class',exact:true}).inputValue(),'All shared classes');
-    await page.getByRole('button',{name:'Reset workspace',exact:true}).click();
-    await page.waitForFunction(()=>state.facultyScope==='owned'&&state.sectionId==='all'&&state.teacher.summary.total===60);
-    assert.equal(await page.getByRole('combobox',{name:'Assigned faculty',exact:true}).count(),0);
-    await page.getByRole('button',{name:/^Shared classes/}).click();
-    await page.waitForFunction(()=>state.facultyScope==='shared'&&state.teacher.summary.total===540);
+  await check('Overview resets metrics while changing scopes and recovers from failed statistics',async()=>{
+    const pattern='**/api/teacher/dashboard?*';
+    let release,entered;
+    const pending=new Promise(resolve=>{release=resolve;}),intercepted=new Promise(resolve=>{entered=resolve;});
+    await page.route(pattern,async route=>{
+      const params=new URL(route.request().url()).searchParams;
+      if(params.get('access')!=='shared'||params.get('facultyId')!=='all')return route.fallback();
+      entered();await pending;
+      await route.fulfill({status:503,json:{error:'Temporary statistics error'}});
+    });
+    await tabs.getByRole('link',{name:'Shared classes'}).click();
+    await intercepted;
+    assert.equal(await overview.locator('.overview-metrics .skeleton').count(),4);
+    assert.deepEqual(await stats.allTextContents(),['','','','']);
+    release();
+    await overview.getByText(/Class statistics couldn’t load/).waitFor();
+    assert.equal(await overview.getByRole('link',{name:/Antonio Reyes/}).count(),1);
+    await page.unroute(pattern);
+    await overview.getByRole('button',{name:'Retry statistics'}).click();
+    await expectStats(['18','540','4,320','4,320']);
+    await tabs.getByRole('link',{name:'My classes'}).click();
+    await expectStats(['2','60','480','480']);
   });
   await check('review results use bounded pages and preserve filters through details',async()=>{
-    await page.evaluate(async()=>{await changeFacultyScope('assignedFacultyId','faculty-2');await changeFacultySection(3);});
+    await page.evaluate(async()=>{await changeFacultyScope('facultyScope','shared');await changeFacultyScope('assignedFacultyId','faculty-2');await changeFacultySection(3);});
     await page.locator('.sidebar a[href="#reviews"]').click();
     await page.getByRole('link',{name:'Shared classes',exact:true}).last().click();
     await page.getByRole('link',{name:/Antonio Reyes/}).click();
@@ -129,17 +153,17 @@ try {
     });
     assert.ok(ratios.every(ratio=>ratio>=4.5),JSON.stringify(ratios));
     await page.locator('.sidebar a[href="#overview"]').click();
-    await page.locator('.teaching-workspace').waitFor();
+    await overview.waitFor();
     const teachingRatios=await page.evaluate(()=>{
       const lum=color=>{const c=color.match(/[\d.]+/g).slice(0,3).map(Number).map(x=>x/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);return c[0]*.2126+c[1]*.7152+c[2]*.0722;};
-      const root=document.querySelector('.teaching-workspace');
-      return [...root.querySelectorAll('button,input,select,.teaching-control > label,.teaching-control > span,.teaching-choice small')].map(el=>{
+      const root=document.querySelector('.faculty-overview');
+      return [...root.querySelectorAll('.overview-metrics dt,.overview-metrics dd,.class-browser-tabs a,.class-tile h3,.class-tile p')].map(el=>{
         const foreground=lum(getComputedStyle(el).color);let background=el;
         while(background&&getComputedStyle(background).backgroundColor==='rgba(0, 0, 0, 0)')background=background.parentElement;
         const value=lum(getComputedStyle(background).backgroundColor);return (Math.max(foreground,value)+.05)/(Math.min(foreground,value)+.05);
       });
     });
-    assert.ok(teachingRatios.every(ratio=>ratio>=4.5),`Teaching toolbar contrast: ${JSON.stringify(teachingRatios)}`);
+    assert.ok(teachingRatios.every(ratio=>ratio>=4.5),`Overview contrast: ${JSON.stringify(teachingRatios)}`);
   });
   await check('cross-section decision displays the assigned and actual faculty separately',async()=>{
     await page.evaluate(async()=>{await changeFacultyScope('facultyScope','owned');await changeFacultySection(1);state.reviewStatus='verified';location.hash=classFlowUrl({page:'reviews',section:1});route();});
@@ -208,19 +232,34 @@ try {
     assert.equal(await page.locator('#review-search').inputValue(),'2026-3-1');
     await page.evaluate(()=>{state.reviewSearch='';state.reviewPageSize=20;state.studentReview=null;invalidateFacultyPages();});
   });
-  await check('long faculty names, full section menus and empty shared states remain contained',async()=>{
-    await page.locator('.sidebar a[href="#overview"]').click();
-    await page.locator('.teaching-workspace').waitFor();
-    await page.evaluate(async()=>{await changeFacultyScope('facultyScope','shared');state.sections.find(s=>s.teacher_id==='faculty-3').teacher_name='Engr. Alexandria Mariella de los Santos Villanueva, Faculty';route();});
-    const picker=page.getByRole('combobox',{name:'Assigned faculty',exact:true});await picker.fill('Alexandria');
-    const long=page.getByRole('option',{name:/Engr. Alexandria/});await long.waitFor();
-    const rect=await long.boundingBox();assert.ok(rect.x>=0&&rect.x+rect.width<=1440);
-    await page.screenshot({path:resolve(output,'long-faculty-name-1440.png')});
-    await page.keyboard.press('Escape');
-    await page.evaluate(()=>{globalThis.qaSections=state.sections;state.sections=state.sections.filter(s=>s.owned);state.assignedFacultyId='all';state.sectionId='all';state.teacher={...state.teacher,sections:[],queue:[],activity:[],summary:{total:0,completed:0,returned:0,verified:0,possible:0,percent:null,pending:0,approved:0,activeSections:0}};teacherOverview();});
-    await page.getByText('No shared classes match this selection.',{exact:true}).waitFor();
-    await page.screenshot({path:resolve(output,'empty-shared-1440.png')});
-    await page.evaluate(async()=>{state.sections=globalThis.qaSections;delete globalThis.qaSections;await changeFacultySection('all');});
+  await check('Overview handles a paged faculty list, long names, empty classes and directory retries',async()=>{
+    const pattern='**/api/teacher/faculty';
+    await page.route(pattern,route=>route.fulfill({status:503,json:{error:'Faculty directory temporarily unavailable.'}}));
+    await page.goto(`${fixtureOrigin}/#overview?scope=shared`);
+    await overview.getByText('Faculty directory temporarily unavailable.').waitFor();
+    await page.unroute(pattern);
+    await page.route(pattern,async route=>{
+      const response=await route.fetch(),{faculty}=await response.json();
+      faculty.push(...Array.from({length:12},(_,i)=>({id:`extra-${i}`,name:`ZZ Test Faculty ${i}`})));
+      faculty.find(person=>person.id==='faculty-3').name='Engr. Alexandria Mariella de los Santos Villanueva';
+      await route.fulfill({response,json:{faculty}});
+    });
+    await overview.getByRole('button',{name:'Try again',exact:true}).click();
+    await overview.getByRole('button',{name:'Show more',exact:true}).click();
+    assert.ok(await overview.locator('.class-faculty-tile').count()>12);
+    const search=overview.getByRole('searchbox',{name:'Search teacher name'});
+    await search.fill('Alexandria');
+    const long=overview.getByRole('link',{name:/Engr. Alexandria/});
+    await long.waitFor();
+    await page.setViewportSize({width:360,height:640});
+    const rect=await long.boundingBox();assert.ok(rect.x>=0&&rect.x+rect.width<=360);
+    await page.screenshot({path:resolve(output,'overview-long-faculty-360x640.png')});
+    await search.fill('Jordan');
+    await overview.getByRole('link',{name:/Jordan Cruz.*0 shared classes/}).click();
+    await overview.getByRole('heading',{name:'No classes available'}).waitFor();
+    await expectStats(['0','0','0','0']);
+    await page.unroute(pattern);
+    await page.setViewportSize({width:1440,height:1000});
   });
   for(const width of [320,375,390,768,1024,1280,1366,1440,1920]) {
     await page.setViewportSize({width,height:900});
@@ -254,7 +293,7 @@ try {
     const before=await page.evaluate(()=>({section:state.sectionId,total:state.teacher.summary.total}));
     await page.evaluate(()=>refreshLiveData());
     const selected=await page.evaluate(()=>state.sectionId),total=await page.evaluate(()=>state.teacher.summary.total);
-    assert.equal(selected,before.section);assert.equal(total,before.total);assert.equal(total,selected==='all'?540:30);
+    assert.equal(selected,before.section);assert.equal(total,before.total);
   });
   await check('shared class links, roster filters, and student views survive Back and refresh',async()=>{
     await page.setViewportSize({width:375,height:815});
@@ -368,7 +407,7 @@ try {
     await page.getByRole('link',{name:/AB231/}).waitFor();
     await capture('my-classes-desktop');
     await page.getByRole('link',{name:'Shared classes',exact:true}).click();
-    const unshared=page.getByRole('link',{name:/Jordan Cruz.*No shared access/});
+    const unshared=page.getByRole('link',{name:/Jordan Cruz.*0 shared classes/});
     await unshared.click();
     await page.getByRole('heading',{name:'No classes available',exact:true}).waitFor();
     assert.equal(await page.locator('.faculty-class-directory .class-tile').count(),0);
@@ -401,7 +440,7 @@ try {
     await page.getByRole('heading',{name:'Submission reviews',exact:true}).waitFor();
     await page.getByRole('link',{name:'Shared classes',exact:true}).click();
     await page.getByRole('searchbox',{name:'Search teacher name'}).fill('Jordan');
-    await page.getByRole('link',{name:/Jordan Cruz.*No shared access/}).click();
+    await page.getByRole('link',{name:/Jordan Cruz.*0 shared classes/}).click();
     await page.getByRole('heading',{name:'No classes available',exact:true}).waitFor();
     assert.equal(await page.locator('#review-search').count(),0);
     await page.goto(origin+'/#reviews?scope=shared&faculty=faculty-2&section=5');

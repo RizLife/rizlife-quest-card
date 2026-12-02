@@ -18,13 +18,38 @@
 .faculty-combobox li.highlighted button,.faculty-combobox li button:hover { background:#dfe8f6; }
 .faculty-combobox [hidden] { display:none; }
 .faculty-combobox ul[data-empty="true"]::after { content:"No matching sections"; display:block; padding:12px; color:#536078; }
-.faculty-kpis { margin-bottom:20px; }
+.faculty-overview .teacher-page-header { align-items:center; flex-wrap:nowrap; }
+.faculty-overview .teacher-page-header p { font-size:.9375rem; }
+.overview-metrics { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin:0 0 16px; }
+.overview-metrics > div { position:relative; display:flex; flex-direction:column; gap:3px; min-width:0; padding:35px 14px 12px; border:1px solid var(--border); border-radius:var(--radius); background:var(--surface); }
+.overview-metrics dt { color:var(--muted); font-size:.8125rem; overflow-wrap:anywhere; }
+.overview-metrics dd { order:-1; margin:0; color:var(--primary-dark); font-size:clamp(1.25rem,2.5vw,1.6rem); font-weight:700; line-height:1.25; font-variant-numeric:tabular-nums; }
+.overview-metrics .skeleton { display:inline-block; width:36px; height:.8em; }
+.overview-metric-icon { position:absolute; top:12px; left:14px; display:flex; color:var(--primary); }
+.faculty-overview-browser { margin-bottom:16px; }
+.faculty-overview-browser > h2 { margin:0 0 6px; font-size:1.125rem; }
+.faculty-overview-browser > h2:focus { outline:none; }
+.faculty-overview-browser .class-browser-tabs { margin-bottom:12px; }
+.faculty-overview-browser .class-picker-controls + #class-picker-results { margin-top:10px; }
+.faculty-overview-browser #class-picker-results { margin-top:0; }
+.faculty-overview-browser .faculty-class-directory { margin-bottom:0; }
+.faculty-overview-browser .overview-crumbs ol { margin-bottom:8px; }
+.faculty-overview-browser .class-search { width:min(100%,320px); }
+.faculty-overview-browser .class-search input { max-width:none; }
+.faculty-overview > section[aria-label="Class statistics"]:has(.faculty-query-error) { margin-bottom:16px; }
+@media (max-width:640px) {
+  .overview-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .overview-metrics > div { padding:29px 12px 9px; }
+  .overview-metric-icon { top:8px; left:12px; }
+  .faculty-overview .teacher-page-header { align-items:flex-start; }
+  .faculty-overview .teacher-header-tools { justify-content:flex-end; }
+}
 .faculty-completion { display:grid; grid-template-columns:minmax(0,1fr) minmax(140px,.4fr); gap:24px; align-items:center; margin-bottom:20px; }
 .faculty-completion h2 { margin:0 0 5px; font-size:1rem; }
 .faculty-completion p { margin:0 0 6px; color:#536078; font-size:.875rem; }
 .faculty-completion small { color:#536078; font-size:.875rem; }
 .faculty-completion strong { display:block; margin-bottom:8px; font-size:2rem; color:#17284f; }
-.faculty-section-summary,.faculty-class-directory { margin-bottom:20px; }
+.faculty-class-directory { margin-bottom:20px; }
 .faculty-table { width:100%; min-width:650px; table-layout:auto; }
 .faculty-table th { padding:12px; font-size:.875rem; color:#43526b; background:#f2f5fa; text-transform:none; letter-spacing:0; }
 .faculty-table td { padding:12px; color:#172033; font-size:.875rem; line-height:1.6; vertical-align:top; }
