@@ -1,5 +1,35 @@
 # RizLife implementation review
 
+## Authentication composition refinement
+
+The shared form group is now capped at 420px for login and 480px for registration,
+with horizontal auto margins on tablet as well as desktop. At desktop heights of
+700px or more, asymmetric panel padding places the group approximately eight
+pixels below geometric center; smaller heights keep balanced padding and natural
+scrolling. No transforms or clipped containers are used to force alignment.
+
+The existing Rizal PNG is unchanged. Its grid column scales by both viewport
+height and width, aligns the image to the bottom-right, and meets the panel's
+bottom edge. Removing the inner 640px width cap lets the artwork occupy the
+branding panel's right side on large screens; the headline retains a readable
+width. Course information is a separate footer column, so it cannot overlap the
+image. An inline-image baseline gap that caused seven pixels of overflow after
+bottom anchoring was fixed with `display:block`. The navy background is now flat;
+brand and sign-in descriptions are shorter and consistent across both forms.
+
+Validation: 120 automated tests and syntax checks pass. The isolated Edge auth
+suite passes 30 checks across five auth screens and 16 viewport sizes, including
+all requested sizes and 1366x650. Assertions cover single-screen laptop login,
+horizontal/optical form alignment, bottom anchoring, text/image separation,
+44px controls, validation, password visibility, pending requests, 200% text scaling
+and a keyboard-sized reduced mobile viewport. Desktop, laptop, tablet and mobile
+screenshots were captured under `.openai/auth-refinement` and visually inspected.
+
+Authentication/security logic and the faculty-only AI boundary are unchanged.
+Native device keyboards, native browser zoom and other browser engines remain
+unverified. No production build, lint or type-check command exists in this
+buildless JavaScript repository. No dependencies or database changes were added.
+
 ## December 2 platform responsiveness and faculty-only AI audit
 
 Changes retain the pending height-aware authentication refactor. Authentication

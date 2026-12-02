@@ -197,7 +197,7 @@ try {
     assert.ok(contrast.label>=4.5,JSON.stringify(contrast));
     assert.ok(contrast.button>=4.5,JSON.stringify(contrast));
   });
-  for (const [width,height] of [[1920,1080],[1536,864],[1440,900],[1366,768],[1280,720],[1024,768],[768,1024],[430,932],[390,844],[360,640],[375,667],[320,568],[1280,640],[1024,600],[640,360]]) {
+  for (const [width,height] of [[1920,1080],[1536,864],[1440,900],[1366,768],[1366,650],[1280,720],[1024,768],[768,1024],[430,932],[390,844],[360,640],[375,667],[320,568],[1280,640],[1024,600],[640,360]]) {
     await page.setViewportSize({width,height});
     for (const screen of ['login','identity','enrollment','security','pending']) {
       await page.evaluate(screen=>{
@@ -222,13 +222,25 @@ try {
         assert.equal(await page.locator(`label[for="${id}"]`).count(),1);
         assert.ok(await input.getAttribute('autocomplete'));
       }
-      if(screen==='login' && width>=1024 && height>=640) assert.ok(await page.evaluate(()=>document.documentElement.scrollHeight<=innerHeight+1),`${width}x${height}: login requires vertical scrolling`);
+      if(screen==='identity' && width>540){const first=await page.locator('#register-first-name').boundingBox(),last=await page.locator('#register-last-name').boundingBox();assert.ok(Math.abs(first.y-last.y)<1,'Name fields share a row');assert.ok(Math.abs(first.width-last.width)<1,'Name fields have balanced widths');}
+      if(screen==='login' && width>=1024 && height>=640) assert.ok(await page.evaluate(()=>document.documentElement.scrollHeight<=innerHeight+1),JSON.stringify(await page.evaluate(()=>({height:innerHeight,scroll:document.documentElement.scrollHeight,boxes:[...document.querySelectorAll('.auth-layout,.auth-brand,.auth-brand-inner,.auth-brand-bottom,.auth-rizal-visual,.auth-content,.auth-form-wrap')].map(el=>[el.className,el.getBoundingClientRect().y,el.getBoundingClientRect().height])}))));
+      const groupBox=await page.locator('.auth-content').boundingBox(),panelBox=await page.locator('.auth-form-wrap').boundingBox();
+      assert.ok(Math.abs(groupBox.x+groupBox.width/2-panelBox.x-panelBox.width/2)<2,`${width}px ${screen}: content is horizontally centered`);
       if (width>900) {
         const text=await page.locator('.auth-story').boundingBox(), image=await page.locator('.auth-rizal-visual').boundingBox();
         assert.ok(image.y>=text.y+text.height,`${width}px: illustration overlaps branding text`);
+        const brand=await page.locator('.auth-brand').boundingBox();
+        assert.ok(Math.abs(image.y+image.height-brand.y-brand.height)<2,`${width}px: artwork floats above panel bottom`);
+        const course=await page.locator('.auth-brand-bottom > div').first().boundingBox();
+        assert.ok(course.x+course.width<=image.x+1,`${width}px: artwork overlaps course details`);
+        if(screen==='login'&&height>=640){
+          const group=await page.locator('.auth-content').boundingBox(),panel=await page.locator('.auth-form-wrap').boundingBox();
+          assert.ok(Math.abs(group.x+group.width/2-panel.x-panel.width/2)<2,'Form horizontally centered');
+          assert.ok(Math.abs(group.y+group.height/2-height/2)<=24,'Whole form group optically centered');
+        }
         assert.ok((await page.locator('.auth-headline').evaluate(el=>getComputedStyle(el).fontSize)).replace('px','')>=32);
       }
-      if ((width===1440 && ['login','identity','security'].includes(screen)) || (width===360 && ['login','security'].includes(screen)) || (width===1280 && screen==='login')) await page.screenshot({path:resolve(output,`${screen}-${width}.png`),fullPage:true});
+      if (([1920,1440,1366,1280,768,390,360].includes(width) && ['login','identity','security'].includes(screen))) await page.screenshot({path:resolve(output,`${screen}-${width}x${height}.png`),fullPage:true});
     }
     results.push(`responsive layout and accessible controls: ${width}x${height} (five screens)`);
   }

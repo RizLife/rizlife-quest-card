@@ -76,12 +76,10 @@ const authSymbols = {
 };
 
 function authBrand(registration=false) {
-  const description = registration
-    ? "Discover Rizal's life, complete meaningful academic quests, and build your understanding of his enduring legacy."
-    : 'Explore the life and works of José Rizal through meaningful academic quests, engaging learning experiences, and a personalized journey of progress and achievement.';
+  const description = 'Course quests, student submissions, and verified progress in one place.';
   return `<aside class="auth-brand" aria-label="About RizLife">
     <div class="auth-brand-inner">
-      <div class="auth-institution"><img src="assets/apc-seal.webp" width="56" height="56" alt="Asia Pacific College seal"><div><b>Asia Pacific College</b><span>Learning Management Portal</span></div></div>
+      <div class="auth-institution"><img src="assets/apc-seal.webp" width="56" height="56" alt="Asia Pacific College seal"><div><b>Asia Pacific College</b><span>RizLife Quest Card</span></div></div>
       <div class="auth-story"><span class="auth-label">${registration?'Your RizLife journey':'RizLife Academic Workspace'}</span><p class="auth-headline">${registration?'Begin your journey.':'Learn with purpose.'}<br><em>Live the legacy.</em></p><p class="auth-description">${description}</p></div>
       <div class="auth-brand-bottom"><div><div class="auth-course"><span>YOUR COURSE</span><b>Life and Works of Rizal</b></div><div class="auth-trust"><span>${icons.check} Quest-based learning</span><span>${icons.check} Academic progress tracking</span></div></div><div class="auth-rizal-visual" aria-hidden="true"><img src="assets/rizal-assistant.png" width="270" height="300" alt="" decoding="async"></div></div>
     </div>
@@ -98,7 +96,7 @@ function passwordControl(id, label, autocomplete, extra='') {
 }
 function loginPage() {
   authLayout(`<form class="auth-card" id="login-form" onsubmit="signIn(event)" novalidate>
-    <span class="auth-label dark">RizLife Academic Workspace</span><h1 class="auth-title" id="auth-title" tabindex="-1">Welcome back.</h1><p class="form-intro">Sign in with your APC account to continue your learning journey.</p>
+    <span class="auth-label dark">RizLife Academic Workspace</span><h1 class="auth-title" id="auth-title" tabindex="-1">Welcome back.</h1><p class="form-intro">Sign in to your RizLife account.</p>
     <div class="form-field"><label for="login-email">Email address</label><input id="login-email" name="email" type="email" autocomplete="username" placeholder="name@apc.edu.ph" required maxlength="200" aria-describedby="login-email-error"><span class="field-error" id="login-email-error"></span></div>
     ${passwordControl('login-password','Password','current-password','aria-describedby="login-password-error"')}
     <p class="form-error" id="login-error" role="alert" aria-atomic="true"></p><button type="submit" class="button primary full" id="login-button">Sign in</button>
