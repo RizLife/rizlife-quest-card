@@ -927,3 +927,58 @@ Remaining release work: provision authorized staging accounts, apply the migrati
 there, verify private uploads and retries through actual Supabase/PostgREST, then
 validate deployed deep links when deployment is authorized. No commit, push or
 deployment has been made for this request.
+
+## The Scholar's Journey — visual-only Quest Board refinement
+
+The student board now uses a compact expedition banner, navy/gold typography,
+an inline SVG map/architectural compass decoration, parchment surfaces, numbered
+medallions and existing status text. Verified work receives a green/gold seal;
+available/not-started work has a navy compass; submitted work has an amber hourglass;
+revision work keeps its return icon with a warm orange treatment. Empty slots are
+muted, remain disabled and show no lock icon. Existing unpublished/archived labels
+remain visible. These treatments represent existing states, not new mechanics.
+
+Full titles wrap without line-clamping. The board uses six desktop columns, four
+on smaller desktops, three on tablets, two on mobile and one below 340px. Cards
+share row heights, keep comfortable targets, and have 180ms elevation/medallion
+transitions with reduced-motion overrides. The existing quest evidence panel has
+journal typography and dividers. Reviewer boards and faculty task cards use a
+restrained version of the same visual identity. No chatbot or unrelated page was
+redesigned. No progress calculation or existing information/control was removed.
+
+Production changes are limited to `public/quest-journey.css`,
+`public/assets/quest-expedition.svg`, one stylesheet link in `public/index.html`,
+and presentation markup/icons/classes in `public/quest-card.js`. The SVG is embedded
+in CSS so no server MIME configuration is needed. Quest IDs, order, availability,
+event handlers, routes, API calls, completion rules, submission, publishing and
+review logic are unchanged. No backend/database/security changes or dependencies.
+
+Verification: the full existing regression suite passed **136 tests**. Syntax checks
+and `git diff --check` passed. The focused `scripts/check-quest-journey.mjs` browser
+check compares all 24 slot IDs, disabled states, modes/sources and onclick attributes
+against committed `fa0ff73` and confirms exact agreement. It exercises existing
+student states and empty slots, opens/closes the original panels, switches the
+existing evidence type, checks submitted-only filtering and Next pending, preserves
+reviewer controls, and checks reduced motion and text contrast (at least 4.5:1).
+Responsive containment is checked at 320, 375, 540, 768, 1024, 1440 and 1920px.
+Screenshots were rendered and visually inspected; they contain isolated fixture
+records, not real academic data. Manual screen-reader certification is not claimed.
+
+- [Student desktop](screenshots/quest-journey/student-desktop.png)
+- [Student mobile](screenshots/quest-journey/student-mobile.png)
+- [Faculty review board](screenshots/quest-journey/faculty-desktop.png)
+- [Existing quest briefing panel](screenshots/quest-journey/quest-briefing.png)
+
+This request remains local; no commit, push, deployment or live academic write was
+performed.
+# Teacher Tasks Quest Card follow-up
+
+Applied the same parchment, navy-and-gold medallion treatment to the separate teacher Tasks renderer. The newer class-flow shell lacked the old `.course-tasks` ancestor, so container queries never activated and Grid mode displayed one oversized column. A dedicated `.course-task-board` presentation class restores the container and scoped styling without changing routes or task actions.
+
+Published, Draft and Archived retain their task lifecycle meanings. Owner slots retain create/edit actions; unassigned shared slots remain noninteractive. Grid/List, search, filters and counts use their existing handlers. No authorization or backend changes were made.
+
+Verification: 136 automated tests passed; syntax checks passed. Local fixture browser checks passed at 320, 375, 768 and 1440 pixels, including multi-column Grid, List metadata, owner create/edit dialogs and read-only shared empty slots. Screenshots use synthetic local fixtures, not production academic records. Live Supabase was not tested for this visual change.
+
+- [Teacher Tasks desktop](screenshots/quest-journey/teacher-tasks-desktop.png)
+- [Teacher Tasks mobile](screenshots/quest-journey/teacher-tasks-mobile.png)
+- [Shared class empty grid](screenshots/quest-journey/teacher-shared-empty.png)

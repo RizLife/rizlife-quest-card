@@ -933,7 +933,7 @@ async function renderSelectedCourseTasks() {
       <div><dt>Draft quests</dt><dd>${drafts}</dd></div>
     </dl>
     ${section.owned && assigned === 24 ? '<p class="course-task-access" id="quest-capacity">All 24 slots are assigned. Open a quest to edit it.</p>' : ''}
-    <section class="teacher-quest-card" aria-labelledby="course-quest-heading">
+    <section class="teacher-quest-card course-task-board" aria-labelledby="course-quest-heading">
       <header class="course-quest-heading"><h2 id="course-quest-heading">Quest Card</h2>
         <div class="course-quest-progress"><label for="quest-slot-progress">${assigned} of 24 slots assigned</label><progress id="quest-slot-progress" value="${assigned}" max="24"></progress></div>
       </header>
@@ -985,7 +985,8 @@ function teacherQuestSlot(slot, quest, owned, list) {
   const status = questStatus(quest);
   const title = quest?.title || (owned ? 'Add quest' : 'Unassigned');
   const label = courseQuestStatusLabels[status];
-  const content = `<span class="course-slot-number">Quest ${number}</span><strong class="course-slot-title">${escapeHtml(title)}</strong>
+  const emblem = `<span class="course-task-medallion" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="16" cy="16" r="11" stroke-dasharray="1 2"/>${status === 'published' ? '<path d="m21 10-3 9-8 3 3-9Z" fill="currentColor"/>' : status === 'draft' ? '<path d="M11 9h10M11 23h10M13 9v5l6 4v5M19 9v5l-6 4v5"/>' : '<circle cx="16" cy="16" r="5" stroke-dasharray="2 2"/>'}</svg></span>`;
+  const content = `<span class="course-slot-number">Quest ${number}</span>${list ? '' : emblem}<strong class="course-slot-title">${escapeHtml(title)}</strong>
     ${quest ? `<span class="course-slot-status ${status}">${label}</span>` : owned ? `<span class="course-slot-plus" aria-hidden="true">${icons.plus}</span>` : ''}
     ${list && quest ? `<span class="course-slot-progress">${Number(quest.completed_count) || 0}/${Number(quest.student_count) || 0} approved · ${Number(quest.pending_count) || 0} pending</span>` : ''}`;
   if (!quest && !owned) return `<div class="quest-slot course-slot empty">${content}</div>`;

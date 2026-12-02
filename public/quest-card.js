@@ -1,6 +1,6 @@
 const questCardStates={
-  pending:{label:'Not started',icon:'<svg viewBox="0 0 24 24"><path d="M7 12h10"/></svg>'},
-  submitted:{label:'Submitted, awaiting review',short:'Submitted',icon:'clock'},
+  pending:{label:'Not started',icon:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m16 8-2.5 5.5L8 16l2.5-5.5Z"/></svg>'},
+  submitted:{label:'Submitted, awaiting review',short:'Submitted',icon:'<svg viewBox="0 0 24 24"><path d="M6 3h12M6 21h12M8 3v4c0 3 8 7 8 10v4M16 3v4c0 3-8 7-8 10v4"/></svg>'},
   rejected:{label:'Needs revision',icon:'<svg viewBox="0 0 24 24"><path d="m9 6-5 5 5 5M4 11h10a5 5 0 0 1 5 5v2"/></svg>'},
   verified:{label:'Verified',icon:'check'}
 };
@@ -16,10 +16,11 @@ function questCardTile(slot,quest,submission,{mode,source}){
   const number=String(slot).padStart(2,'0');
   const availability=!quest?'Unassigned':quest.draft?'Unpublished':quest.active===false?'Archived':'';
   const title=escapeHtml(quest?.title||'Unassigned');
-  return `<button type="button" class="quest-ball-tile ${status}" ${quest?`data-quest-id="${Number(quest.id)}" data-quest-mode="${mode}" data-quest-source="${source}" onclick="openQuestCardPanel(this)" title="${title}"`:'disabled'}>
-    <span class="sr-only">Quest </span><span class="quest-ball"><span>${number}</span>${questCardIcon(status)}</span>
+  return `<button type="button" class="quest-ball-tile ${status}" data-availability="${availability}" ${quest?`data-quest-id="${Number(quest.id)}" data-quest-mode="${mode}" data-quest-source="${source}" onclick="openQuestCardPanel(this)" title="${title}"`:'disabled'}>
+    <span class="quest-medallion-number">Quest ${number}</span><span class="quest-ball"><span>${number}</span>${questCardIcon(status)}</span>
     <span class="quest-ball-label">${title}</span>
     ${quest&&availability?`<small>${availability}</small>`:''}
+    ${quest&&!availability?`<small class="quest-medallion-status" aria-hidden="true">${questCardStates[status].short||questCardStates[status].label}</small>`:''}
     ${quest?`<span class="sr-only">${questCardStates[status].label}</span>`:''}</button>`;
 }
 
@@ -37,8 +38,8 @@ function QuestCard({mode,source=mode,classroom,student,quests,submissions=new Ma
     return submittedOnly&&submission?.status!=='submitted'?'':questCardTile(slot,quest,submission,{mode,source});
   }).join('');
   const cardId=`quest-board-${source}-${classroom.id}`;
-  return `<section class="quest-board" id="${escapeHtml(cardId)}" aria-labelledby="${escapeHtml(cardId)}-name">
-    <header class="quest-board-head"><div><h2 id="${escapeHtml(cardId)}-name">${escapeHtml(student.name)}</h2>
+  return `<section class="quest-board quest-board-${mode}" id="${escapeHtml(cardId)}" aria-labelledby="${escapeHtml(cardId)}-name">
+    <header class="quest-board-head"><div><p class="quest-journey-title">The Scholar's Journey</p><h2 id="${escapeHtml(cardId)}-name">${escapeHtml(student.name)}</h2>
     <p><span data-quest-student-id>${student.student_number?escapeHtml(student.student_number):'Student ID not recorded'}</span> · ${escapeHtml(classroom.name)}${classroom.teacher_name||classroom.teacherName?` · ${escapeHtml(classroom.teacher_name||classroom.teacherName)}`:''}</p></div>
     <div class="quest-board-progress"><strong>${counts.verified}/24 verified</strong>${classProgress(counts.verified,24,'Verified quests')}</div></header>
     <div class="quest-board-summary"><span class="class-pending-badge">${counts.submitted} to review</span><span class="quest-returned-chip">${counts.rejected} returned</span></div>
@@ -80,7 +81,7 @@ function loadQuestCardIdentity(){
 }
 
 function questPanelHeader(eyebrow,title){
-  return `<div class="dialog-head"><div><span class="kicker">${escapeHtml(eyebrow)}</span><h2 id="quest-evidence-title">${escapeHtml(title)}</h2></div>
+  return `<div class="dialog-head quest-journal-heading"><div><span class="kicker">${escapeHtml(eyebrow)}</span><h2 id="quest-evidence-title">${escapeHtml(title)}</h2></div>
     <button type="button" class="icon-btn" onclick="closeModal()" aria-label="Close" data-initial-focus>×</button></div>`;
 }
 

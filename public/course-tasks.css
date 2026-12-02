@@ -1,4 +1,5 @@
 .course-tasks,
+.course-task-board,
 .quest-editor {
   --quest-navy: var(--primary-dark);
   --quest-muted: var(--muted);
@@ -64,7 +65,7 @@
 .course-task-error { padding: 16px; border: 1px solid #bd6262; border-radius: 12px; background: #fff6f5; }
 .course-task-error p { margin: 0 0 8px; color: #82252a; }
 
-.course-tasks .teacher-quest-card {
+.course-tasks .teacher-quest-card, .course-task-board {
   container-type: inline-size;
   display: grid;
   gap: 12px;
