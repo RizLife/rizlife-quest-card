@@ -305,14 +305,11 @@ try {
     await page.getByRole('link',{name:/AB233/}).click();
     await page.getByRole('table',{name:'Class List'}).waitFor();
     assert.equal(await page.locator('.class-roster-table tbody tr').count(),30);
-    assert.equal(await page.getByLabel('Sort students').inputValue(),'pending');
+    assert.equal(await page.getByLabel('Sort students').inputValue(),'name');
     assert.equal(await page.locator('.class-roster-table tbody tr').first().evaluate(node=>getComputedStyle(node).display),'grid');
-    await page.getByRole('button',{name:/^Completed (?:0|[1-9]\d*)$/}).click();
-    await page.getByRole('heading',{name:'No matching students'}).waitFor();
-    await page.getByRole('group',{name:'Filter Class List'}).getByRole('button',{name:/^Pending review/}).click();
     await page.getByRole('searchbox',{name:'Search students'}).fill('2026-3-30');
     await page.waitForFunction(()=>document.querySelectorAll('.class-roster-table tbody tr').length===1);
-    await page.locator('.class-roster-table tbody a').click();
+    await page.locator('.class-roster-table tbody a').first().click();
     const studentUrl=page.url();
     await page.locator('.quest-board').waitFor();
     assert.equal(await page.locator('.quest-ball-tile').count(),24);

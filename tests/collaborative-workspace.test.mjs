@@ -83,7 +83,7 @@ test('a successful unfiltered roster response corrects a stale card enrollment c
   assert.equal(state.sections[0].studentCount,1);
 });
 
-test('class roster ranks pending first and matches student IDs independently of name',()=>{
+test('class roster supports administrative name and ID sorting independently of review status',()=>{
   const context=vm.createContext({});
   vm.runInContext(readFileSync(new URL('../public/class-flow.js',import.meta.url),'utf8'),context);
   vm.runInContext(`const roster=[
@@ -94,7 +94,8 @@ test('class roster ranks pending first and matches student IDs independently of 
   ];`,context);
   const ids=(search,sort,filter)=>Array.from(vm.runInContext(`filteredClassRoster(roster,${JSON.stringify({search,sort,filter})})`,context),item=>item.id);
   assert.deepEqual(ids('','pending','all'),['c','b','a','d']);
-  assert.deepEqual(ids('','least','pending'),['c','b','a']);
+  assert.deepEqual(ids('','name','all'),['b','d','c','a']);
+  assert.deepEqual(ids('','id','all'),['a','b','c','d']);
   assert.deepEqual(ids('2026-004','name','complete'),['d']);
 });
 

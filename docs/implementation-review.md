@@ -740,3 +740,32 @@ on course-level collaboration before any authorization expansion. No production
 migration, permission expansion, academic test write, deployment or push was made.
 The user explicitly requested a local commit, superseding the attachment's default
 instruction not to commit automatically.
+# Classes / Reviews responsibility refinement — 2 December 2026
+
+Classes now shows enrollment identity and last activity, with name, Student ID and
+activity sorting. Review statistics, progress columns, status chips and review-based
+sorting are removed from Classes; overview monitoring and Reviews remain available.
+Invitation codes remain prominent for owners. Settings contains manual enrollment
+and roster import. Each owned roster row has a disclosure with Remove student,
+which still uses the existing confirmation dialog and protected backend operation.
+Shared rows expose review navigation without management controls.
+
+Student names and View reviews navigate to `#reviews` with stable scope, faculty,
+section and student identifiers. The existing authorized Quest Card renders within
+Reviews, activates that sidebar destination, and provides Back to Class. Per-class
+search/sort preferences survive this round trip within the current session. Refresh
+retains selected student/class via the URL. Older student links under Classes
+redirect to Reviews. Landing breadcrumbs show only Classes; explicit My/Shared,
+faculty, class and student levels appear only when entered. Empty classes hide
+search/sort controls. No backend permission or migration changes were made.
+
+Modified implementation: `public/class-flow.js`, `public/class-flow.css`,
+`public/faculty-pages.js`; checks: `package.json`,
+`tests/collaborative-workspace.test.mjs`, `scripts/check-faculty-browser.mjs`, and new
+`scripts/check-class-browser.mjs`. Full regression: 130 tests passed. Syntax and
+diff checks passed. The focused loopback browser check passed owned/shared flows,
+student review URLs, reload, unavailable and empty classes, role-specific controls,
+breadcrumbs, and 375/768/1440px containment. Screenshots are local fixtures under
+`.openai/classes-refinement/`. The broader faculty browser harness was adjusted for
+the removed roster controls but was not rerun end to end for this refinement.
+Live Supabase sessions remain unverified. No commit, push or deployment performed.

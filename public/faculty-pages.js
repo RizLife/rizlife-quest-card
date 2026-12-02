@@ -99,6 +99,7 @@ function renderFacultyOverview(){
 }
 function renderFacultyReviews() {
   const view=classFlowLocation();
+  if(view.student&&view.section)return renderClassStudent(view);
   if(view.sectionId&&!view.section)return classFlowShell(view,'Class unavailable',emptyState('Class unavailable','Choose a class you have review access to.'));
   if(!view.section&&!view.global)return renderClassPicker(view);
   return renderReviewDesk(view);

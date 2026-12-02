@@ -287,3 +287,7 @@
 @media (max-width:480px){
   .quest-ball-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
 }
+.student-actions { position:relative; }
+.student-actions summary { min-width:44px; min-height:44px; display:grid; place-items:center; cursor:pointer; color:#17294f; font-size:1.3rem; }
+.student-actions > button { position:absolute; right:0; z-index:20; background:#fff; border:1px solid #b6c4dd; border-radius:8px; min-width:150px; padding:12px; box-shadow:0 4px 16px #17294f18; }
+.class-roster-filters[hidden] { display:none; }
