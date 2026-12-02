@@ -97,7 +97,7 @@ try {
   await check('read-only shared-class quests expose no management controls',async()=>{
     await page.evaluate(async()=>{await changeFacultySection(3);location.hash='tasks';});
     await page.locator('.teacher-quest-card').waitFor();
-    assert.equal(await page.getByRole('button',{name:'Create task',exact:true}).count(),0);
+    assert.equal(await page.getByRole('button',{name:'Create quest',exact:true}).count(),0);
     assert.equal(await page.locator('.teacher-quest-card .quest-slot').count(),24);
     await page.locator('.teacher-quest-card .quest-slot').first().click();
     await page.getByRole('heading',{name:'Rizal’s childhood in Calamba',exact:true}).waitFor();

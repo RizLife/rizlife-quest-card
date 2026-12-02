@@ -194,6 +194,11 @@ test('PostgreSQL migration, academic scale, role policies and transactional revi
         await assert.rejects(db.query("insert into submissions(student_id,quest_id,evidence_type,evidence) values($1,1,'text','Cannot submit a draft')",[learner]),/Active enrollment/);
       });
       await db.query('update quests set active=true,draft=false where id=1');
+      await asUser('authenticated',learner,async()=>assert.equal((await scalar('select count(*)::int n from quests where id=1')).n,1));
+    });
+    await t.test('quest slots reject collisions in one class and can be reused in another',async()=>{
+      await assert.rejects(db.query('update quests set quest_slot=2 where id=1'),{code:'23505'});
+      assert.equal((await scalar('select count(distinct section_id)::int n from quests where quest_slot=2')).n,20);
     });
     await t.test('submission attempt identities cannot be forged by a direct client',async()=>{
       const rejected=(await db.query("select s.* from submissions s join quests q on q.id=s.quest_id where q.section_id=1 and s.status='rejected' and not exists(select 1 from submissions newer where newer.student_id=s.student_id and newer.quest_id=s.quest_id and newer.id>s.id) limit 1")).rows[0];

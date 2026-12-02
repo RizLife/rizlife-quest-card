@@ -76,6 +76,12 @@ function closeModal({force=false}={}){
     busyDialog.focus({preventScroll:true});
     return;
   }
+  if(!force&&layer?.classList.contains('quest-editor-layer')&&!canCloseQuestEditor(layer))return;
+  if(layer?.classList.contains('quest-editor-layer')){
+    window.removeEventListener('beforeunload',warnUnsavedQuest);
+    window.visualViewport?.removeEventListener('resize',syncQuestEditorViewport);
+    window.visualViewport?.removeEventListener('scroll',syncQuestEditorViewport);
+  }
   if(document.querySelector('#profile-crop-layer'))closeProfileCrop();
   if(layer?.classList.contains('quest-evidence-layer'))activeQuestPanel=null;
   layer?.remove();
@@ -664,11 +670,220 @@ function teacherMetric(label,value,note,icon){return `<article class="teacher-me
 function reviewQueue(items){if(!items.length)return emptyState('Review queue is clear','New student submissions will appear here.');return `<div class="queue-list">${items.map(s=>`<button onclick="openReview(${s.id})"><span class="avatar">${initials(s.student_name)}</span><span><b>${escapeHtml(s.student_name)}</b><small>${escapeHtml(s.title)}</small></span><time>${formatDate(s.submitted_at)}</time><strong>Review</strong></button>`).join('')}</div>`}
 function recentDecisions(items=[]){if(!items.length)return emptyState('No decisions recorded','Approved and returned submissions will appear here.');return `<div class="decision-list">${items.map(s=>`<div><span class="activity-dot ${s.status}">${s.status==='verified'?icons.check:'!'}</span><span><b>${escapeHtml(s.student_name)}</b><small>${statusLabel(s.status)} · ${escapeHtml(s.title)}</small></span><time>${formatDate(s.reviewed_at)}</time></div>`).join('')}</div>`}
 function studentProgressRows(items){if(!items.length)return emptyState('No students need attention','Students with returned work will appear here.');return `<div class="progress-rows">${items.map(s=>{const tasks=s.taskCount??state.teacher.taskCount,pct=tasks?Math.round(Number(s.verified)/tasks*100):0;return `<button onclick="openStudent('${s.id}',${s.section_id||state.sectionId})"><span class="avatar">${initials(s.name)}</span><span class="student-name"><b>${escapeHtml(s.name)}</b><small>${escapeHtml(s.section_name||'Student')}</small></span><span class="progress-cell"><span><i style="width:${pct}%"></i></span><small>${s.verified}/${tasks} verified</small></span><strong>${pct}%</strong></button>`}).join('')}</div>`}
-async function teacherTasks(){if(state.teacher?.serverPaged)return renderFacultyTasks();if(!state.sectionId||state.sectionId==='all')return shell(`<div class="teacher-page">${teacherPageHeader('Learning expeditions','Course tasks','Choose one section to create or edit its tasks.',sectionSelector())}<section class="scholar-empty">${emptyState('Select a section','Tasks are section-specific so student records never become mixed.')}</section></div>`);if(!ownsCurrentSection())return shell(`<div class="teacher-page">${teacherPageHeader('Shared class','Quest management','This class is shared for verification. Its owner manages quests.',sectionSelector())}<a class="button primary" href="#reviews">Open review desk</a></div>`);if(!state.tasks){shell(contentSkeleton('Loading tasks'));try{state.tasks=await api(`/teacher/quests?sectionId=${state.sectionId}`)}catch(e){return errorScreen(e.message)}}const active=state.tasks.quests.filter(q=>q.active),archived=state.tasks.quests.filter(q=>!q.active),list=`<section class="scholar-panel table-panel"><div class="scholar-panel-head"><div><span class="teacher-eyebrow">Published expeditions</span><h2>Active tasks</h2><p>${active.length} visible to enrolled students.</p></div></div>${taskAdminTable(active)}</section>${archived.length?`<section class="scholar-panel table-panel archived-panel"><div class="scholar-panel-head"><div><span class="teacher-eyebrow">Archive</span><h2>Archived tasks</h2><p>Hidden from students but still reserve their Quest Card slots.</p></div></div>${taskAdminTable(archived)}</section>`:''}`;shell(`<div class="teacher-page">${teacherPageHeader('Learning expeditions','Course tasks',`Create and maintain the quests published to ${escapeHtml(state.teacher.section.name)}.`,`<div class="header-actions">${sectionSelector()}<button class="button primary" onclick="openTaskForm()">${icons.plus}Create task</button></div>`)}<div class="teacher-quest-view-row">${questViewToggle()}</div>${state.questView==='card'?teacherQuestCard(state.tasks.quests):list}</div>`)}
-function teacherQuestSlot(slot,quest){const number=String(slot).padStart(2,'0');if(!quest)return `<button type="button" class="quest-slot teacher-empty" onclick="openTaskForm(null,${slot})" aria-label="Add quest to slot ${number}" title="Add quest to slot ${number}"><span class="quest-slot-number">${number}</span><span class="quest-slot-mark" aria-hidden="true">${icons.plus}</span><small>Add quest</small></button>`;const progress=`${Number(quest.completed_count)||0}/${Number(quest.student_count)||0} completed`,label=`${quest.draft?'Draft':quest.active?'Published':'Archived'}: ${quest.title}. ${progress}`;return `<button type="button" class="quest-slot teacher-filled ${quest.draft?'draft':quest.active?'published':'archived'}" onclick="openTaskForm(${quest.id})" aria-label="Quest ${number}, ${escapeHtml(label)}" title="${escapeHtml(label)}"><span class="quest-slot-number">${number}</span><span class="quest-slot-mark" aria-hidden="true">${quest.active?icons.tasks:'–'}</span><small>${quest.draft?'Draft':quest.active?progress:'Archived'}</small></button>`}
-function teacherQuestCard(quests){const slots=questSlotMap(quests),published=quests.filter(quest=>quest.active).length,filled=slots.size;return `<section class="quest-card-panel teacher-quest-card" aria-labelledby="teacher-quest-card-title"><header class="quest-card-head"><div><span class="teacher-eyebrow">Class journey builder</span><h2 id="teacher-quest-card-title">Quest Card</h2><p><strong>${filled} of 24</strong> slots assigned · ${published} published</p></div><p class="quest-card-guidance">Select an empty slot to add a quest. Select an assigned slot to edit it.</p></header><div class="quest-card-grid">${Array.from({length:24},(_,index)=>teacherQuestSlot(index+1,slots.get(index+1))).join('')}</div><div class="quest-card-legend teacher"><span class="teacher-empty"><i></i>Add quest</span><span class="published"><i></i>Published</span><span class="draft"><i></i>Draft</span><span class="archived"><i></i>Archived</span></div></section>`}
-function taskAdminTable(items){return items.length?`<div class="responsive-table"><table><thead><tr><th>Slot</th><th>Task</th><th>Evidence requirement</th><th>Progress</th><th>Updated</th><th></th></tr></thead><tbody>${items.map(q=>`<tr><td><strong>Q${String(q.quest_slot).padStart(2,'0')}</strong></td><td><span class="table-primary">${escapeHtml(q.title)}</span><small>${escapeHtml(q.description)}</small></td><td>${escapeHtml(q.requirement)}</td><td>${Number(q.completed_count)||0}/${Number(q.student_count)||0}</td><td>${formatDate(q.updated_at)}</td><td><button class="more-button" onclick="openTaskForm(${q.id})">Edit</button></td></tr>`).join('')}</tbody></table></div>`:emptyState('No active tasks','Select an empty Quest Card slot or create the first task for this course.')}
-function openTaskForm(id=null,preferredSlot=null){const q=id?state.tasks.quests.find(item=>Number(item.id)===Number(id)):null,used=new Set(state.tasks.quests.filter(item=>!q||Number(item.id)!==Number(q.id)).map(item=>Number(item.quest_slot))),available=Array.from({length:24},(_,index)=>index+1).filter(slot=>!used.has(slot)),selected=Number(q?.quest_slot||preferredSlot||available[0]||0),slotOptions=Array.from({length:24},(_,index)=>index+1).map(slot=>`<option value="${slot}" ${slot===selected?'selected':''} ${used.has(slot)?'disabled':''}>Quest ${String(slot).padStart(2,'0')}${used.has(slot)?' — assigned':''}</option>`).join('');if(!q&&!available.length)return showToast('All 24 Quest Card slots are already assigned.','error');openModal(`${dialogHeader(q?'Edit task':'New task',q?.title||`Create Quest ${String(selected).padStart(2,'0')}`)}<form onsubmit="saveTask(event,${id||'null'})"><label class="form-field"><span><input id="task-draft" type="checkbox" ${q?.draft?'checked':''}> Save as unpublished draft</span><small>Drafts reserve a slot and remain hidden from students.</small></label><label class="form-field"><span>Quest Card slot</span><select id="task-slot" required>${slotOptions}</select><small>Each class can use a slot only once.</small></label><label class="form-field"><span>Task title</span><input id="task-title" maxlength="100" required value="${escapeHtml(q?.title||'')}"></label><label class="form-field"><span>Instructions</span><textarea id="task-description" rows="5" required>${escapeHtml(q?.description||'')}</textarea><small>Explain what the student needs to do in clear, direct language.</small></label><label class="form-field"><span>Evidence requirement</span><textarea id="task-requirement" rows="3" required>${escapeHtml(q?.requirement||'')}</textarea><small>Specify whether students should provide a link, short response, or image link.</small></label><div class="dialog-actions split">${q?`<button type="button" class="button ${q.active?'danger-text':'secondary'}" onclick="setTaskStatus(${q.id},${q.active?0:1})">${q.active?'Archive task':'Restore task'}</button>`:'<span></span>'}<div><button type="button" class="button secondary" onclick="closeModal()">Cancel</button><button class="button primary">${q?'Save changes':'Create task'}</button></div></div></form>`,true)}
+function courseTaskPage(content, canCreate = false) {
+  const paged = state.teacher?.serverPaged;
+  const sections = paged ? facultySections() : state.sections;
+  const select = sections.length ? `<label class="course-task-field" for="course-task-section">
+    <span>Class section</span><select id="course-task-section" onchange="selectCourseTaskSection(this.value)">
+    <option value="all">Select a section</option>
+    ${sections.map(item => `<option value="${Number(item.id)}" ${String(item.id) === String(state.sectionId) ? 'selected' : ''}>${escapeHtml(item.name)}${item.academic_term ? ` · ${escapeHtml(item.academic_term)}` : ''}</option>`).join('')}
+    </select></label>` : '';
+  shell(`<div class="teacher-page course-tasks">
+    <header class="course-task-header"><div><h1>Course tasks</h1><p>Organize and publish learning quests for your class.</p></div>${notificationBell()}</header>
+    ${select || canCreate ? `<div class="course-task-actions">${select}${canCreate ? `<button id="create-quest" class="button primary course-task-primary" type="button" onclick="openTaskForm()" ${state.tasks.quests.length >= 24 ? 'disabled aria-describedby="quest-capacity"' : ''}>${icons.plus}Create quest</button>` : ''}</div>` : ''}
+    ${paged ? facultyScopeControls() : ''}
+    ${content}
+  </div>`);
+}
+
+async function selectCourseTaskSection(id) {
+  if (state.teacher?.serverPaged) return changeFacultySection(id, 'course-task-section');
+  await changeSection(id);
+  document.getElementById('course-task-section')?.focus({preventScroll:true});
+}
+
+let courseTaskRequest = 0;
+async function teacherTasks() {
+  const section = state.sections.find(item => String(item.id) === String(state.sectionId));
+  if (!section) return courseTaskPage(emptyState('Select a section', 'Choose a class section to view its Quest Card.'));
+  if (!section.owned && !state.teacher?.serverPaged) {
+    return courseTaskPage('<p class="course-task-access">This class is shared for verification. Its owner manages quests.</p><div><a class="button secondary" href="#reviews">Open review desk</a></div>');
+  }
+  if (!state.tasks) {
+    const request = ++courseTaskRequest;
+    const isCurrent = () => request === courseTaskRequest && String(section.id) === String(state.sectionId) && state.page === 'tasks';
+    courseTaskPage(`<div role="status" aria-label="Loading class quests">${contentSkeleton('Loading class quests')}</div>`);
+    try {
+      const data = await api(`/teacher/quests?sectionId=${section.id}`);
+      if (!isCurrent()) return;
+      state.tasks = data;
+    } catch (error) {
+      if (isCurrent()) courseTaskPage(`<div class="course-task-error"><p role="alert">${escapeHtml(error.message)}</p><button type="button" class="button secondary" onclick="teacherTasks()">Retry</button></div>`);
+      return;
+    }
+  }
+  const quests = state.tasks.quests;
+  const assigned = quests.length;
+  const published = quests.filter(quest => questStatus(quest) === 'published').length;
+  const drafts = quests.filter(quest => questStatus(quest) === 'draft').length;
+  const archived = quests.some(quest => questStatus(quest) === 'archived');
+  const options = [['all','All quests'], ['published','Published'], ['draft','Drafts'], ['empty','Empty slots']];
+  if (archived) options.push(['archived','Archived']);
+  if (!options.some(([value]) => value === state.taskStatus)) state.taskStatus = 'all';
+  const restoreSectionFocus = document.activeElement?.id === 'course-task-section';
+  courseTaskPage(`
+    ${section.owned ? '' : '<p class="course-task-access">Review access only. The class owner can create and edit quests.</p>'}
+    <dl class="course-task-overview" aria-label="Quest overview">
+      <div><dt>Assigned quests</dt><dd>${assigned}<span> / 24</span></dd></div>
+      <div><dt>Published quests</dt><dd>${published}</dd></div>
+      <div><dt>Draft quests</dt><dd>${drafts}</dd></div>
+    </dl>
+    ${section.owned && assigned === 24 ? '<p class="course-task-access" id="quest-capacity">All 24 slots are assigned. Open a quest to edit it.</p>' : ''}
+    <section class="teacher-quest-card" aria-labelledby="course-quest-heading">
+      <header class="course-quest-heading"><h2 id="course-quest-heading">Quest Card</h2>
+        <div class="course-quest-progress"><label for="quest-slot-progress">${assigned} of 24 slots assigned</label><progress id="quest-slot-progress" value="${assigned}" max="24"></progress></div>
+      </header>
+      <div class="course-quest-toolbar">
+        <label class="course-task-field" for="course-quest-filter"><span>Status</span><select id="course-quest-filter" onchange="state.taskStatus=this.value;updateCourseQuestResults()">${options.map(([value,label]) => `<option value="${value}" ${state.taskStatus === value ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
+        <label class="course-task-field course-quest-search" for="course-quest-search"><span>Search quests</span><input id="course-quest-search" type="search" maxlength="120" value="${escapeHtml(state.taskSearch || '')}" placeholder="Title or slot" oninput="state.taskSearch=this.value;updateCourseQuestResults()"></label>
+        <div class="course-quest-view" role="group" aria-label="Quest view">${[['card','Grid'],['list','List']].map(([value,label]) => `<button type="button" data-course-view="${value}" aria-pressed="${state.questView === value}" onclick="setCourseQuestView('${value}')">${label}</button>`).join('')}</div>
+      </div>
+      <p class="course-quest-result-count" id="course-quest-result-count" role="status"></p>
+      <div id="course-quest-results"></div>
+    </section>`, section.owned);
+  updateCourseQuestResults();
+  if (restoreSectionFocus) document.getElementById('course-task-section')?.focus({preventScroll:true});
+}
+
+function questStatus(quest) {
+  if (!quest) return 'empty';
+  if (quest.draft) return 'draft';
+  return quest.active ? 'published' : 'archived';
+}
+const courseQuestStatusLabels = {empty:'Empty', draft:'Draft', published:'Published', archived:'Archived'};
+
+function setCourseQuestView(view) {
+  state.questView = view;
+  try { localStorage.setItem('rizlife-quest-view', view); } catch {}
+  document.querySelectorAll('[data-course-view]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.courseView === view)));
+  updateCourseQuestResults();
+}
+
+function updateCourseQuestResults() {
+  const list = state.questView === 'list';
+  const slots = new Map(state.tasks.quests.map(quest => [Number(quest.quest_slot), quest]));
+  const query = (state.taskSearch || '').trim().toLocaleLowerCase();
+  const visible = Array.from({length:24}, (_, index) => index + 1).filter(slot => {
+    const quest = slots.get(slot);
+    const number = String(slot).padStart(2, '0');
+    return (state.taskStatus === 'all' || questStatus(quest) === state.taskStatus) &&
+      (!query || `quest ${number} ${slot} ${quest?.title || ''}`.toLocaleLowerCase().includes(query));
+  });
+  const owned = ownsCurrentSection();
+  document.getElementById('course-quest-result-count').textContent = `${visible.length} of 24 slots shown`;
+  document.getElementById('course-quest-results').innerHTML = visible.length
+    ? `<ul class="course-quest-slots ${list ? 'course-quest-list' : 'course-quest-grid'}">${visible.map(slot => `<li>${teacherQuestSlot(slot, slots.get(slot), owned, list)}</li>`).join('')}</ul>`
+    : emptyState('No matching slots', 'Try a different status or search term.');
+}
+
+function teacherQuestSlot(slot, quest, owned, list) {
+  const number = String(slot).padStart(2, '0');
+  const status = questStatus(quest);
+  const title = quest?.title || (owned ? 'Add quest' : 'Unassigned');
+  const label = courseQuestStatusLabels[status];
+  const content = `<span class="course-slot-number">Quest ${number}</span><strong class="course-slot-title">${escapeHtml(title)}</strong>
+    ${quest ? `<span class="course-slot-status ${status}">${label}</span>` : owned ? `<span class="course-slot-plus" aria-hidden="true">${icons.plus}</span>` : ''}
+    ${list && quest ? `<span class="course-slot-progress">${Number(quest.completed_count) || 0}/${Number(quest.student_count) || 0} approved · ${Number(quest.pending_count) || 0} pending</span>` : ''}`;
+  if (!quest && !owned) return `<div class="quest-slot course-slot empty">${content}</div>`;
+  const action = quest ? (owned ? `openTaskForm(${quest.id})` : `readFacultyQuest(${quest.id})`) : `openTaskForm(null,${slot})`;
+  return `<button id="course-slot-${slot}" type="button" class="quest-slot course-slot ${status}" onclick="${action}" title="${escapeHtml(title)}" aria-label="Quest ${number}: ${escapeHtml(title)}${quest ? `, ${label}` : ''}">${content}</button>`;
+}
+
+function openTaskForm(id = null, preferredSlot = null) {
+  if (!state.tasks || !ownsCurrentSection() || document.getElementById('modal')) return;
+  const quest = id === null ? null : state.tasks.quests.find(item => Number(item.id) === Number(id));
+  if (id !== null && !quest) return;
+  const section = state.sections.find(item => String(item.id) === String(state.sectionId));
+  const used = new Set(state.tasks.quests.filter(item => item !== quest).map(item => Number(item.quest_slot)));
+  const slots = Array.from({length:24}, (_, index) => index + 1);
+  const available = slots.filter(slot => !used.has(slot));
+  if (!available.length) return showToast('All 24 Quest Card slots are already assigned.', 'error');
+  const selected = available.includes(preferredSlot) ? preferredSlot : Number(quest?.quest_slot || available[0]);
+  const options = slots.map(slot => `<option value="${slot}" ${slot === selected ? 'selected' : ''} ${used.has(slot) ? 'disabled' : ''}>Quest ${String(slot).padStart(2, '0')}${used.has(slot) ? ' · Assigned' : ''}</option>`).join('');
+  const status = questStatus(quest);
+  const title = quest ? 'Edit quest' : 'Create quest';
+  const saveAction = quest ? 'Save changes' : 'Save draft';
+  const footer = `<button class="button secondary" type="button" onclick="closeModal()">Cancel</button>
+    <button class="button ${status === 'published' || status === 'archived' ? 'primary course-task-primary' : 'secondary'}" type="submit" value="${quest ? 'save' : 'draft'}">${saveAction}</button>
+    ${status === 'published' ? '' : `<button class="button primary course-task-primary" type="submit" value="publish">Publish quest</button>`}`;
+  const layer = openModal(`<form id="quest-editor-form" class="quest-editor-form" data-section="${section.id}" data-status="${status}" onsubmit="saveTask(event,${id})">
+    <header class="quest-editor-header">
+      <button class="icon-btn quest-editor-close" type="button" aria-label="Close quest editor" onclick="closeModal()" data-initial-focus>×</button>
+      <h2 id="quest-editor-title">${title}</h2>
+      <p class="quest-editor-context">${escapeHtml(section.name)} · <span id="quest-editor-slot-number">Quest ${String(selected).padStart(2, '0')}</span>${quest ? ` · ${courseQuestStatusLabels[status]}` : ''}</p>
+      <p id="quest-editor-description">Set the instructions and evidence students will submit.</p>
+    </header>
+    <div class="quest-editor-fields">
+      <section aria-labelledby="quest-editor-details"><h3 id="quest-editor-details">Quest details</h3>
+        <label class="course-task-field" for="task-slot"><span>Quest slot</span><select id="task-slot" required aria-describedby="task-slot-help" onchange="document.getElementById('quest-editor-slot-number').textContent=this.selectedOptions[0].textContent">${options}</select><small id="task-slot-help">Each slot can hold one quest in this class.</small></label>
+        <label class="course-task-field" for="task-title"><span>Quest title</span><input id="task-title" required minlength="2" maxlength="120" placeholder="e.g. Reflect on Rizal’s education" value="${escapeHtml(quest?.title || '')}"></label>
+        <label class="course-task-field" for="task-description"><span>Instructions</span><textarea id="task-description" rows="5" required minlength="5" maxlength="2000" placeholder="Describe what students should do.">${escapeHtml(quest?.description || '')}</textarea></label>
+      </section>
+      <section aria-labelledby="quest-editor-evidence"><h3 id="quest-editor-evidence">Submission</h3>
+        <label class="course-task-field" for="task-requirement"><span>Evidence requirement</span><textarea id="task-requirement" rows="3" required minlength="2" maxlength="500" aria-describedby="task-evidence-help" placeholder="e.g. A written reflection with two references">${escapeHtml(quest?.requirement || '')}</textarea><small id="task-evidence-help">State what students should submit, such as text or a link.</small></label>
+      </section>
+      ${status === 'published' ? `<button type="button" value="archive" class="button quest-unpublish" onclick="saveTask(event,${quest.id})">Unpublish quest</button>` : ''}
+    </div>
+    <footer class="quest-editor-footer">
+      <p id="quest-editor-error" class="quest-editor-error" role="alert" tabindex="-1" hidden></p>
+      <p>Drafts are hidden from students until published.</p>
+      <div class="quest-editor-actions">${footer}</div>
+    </footer>
+  </form><span id="quest-editor-operation" class="sr-only" role="status"></span>`);
+  layer.classList.add('quest-editor-layer');
+  modalFocusOrigin = document.getElementById(quest || preferredSlot ? `course-slot-${selected}` : 'create-quest') || modalFocusOrigin;
+  const dialog = layer.querySelector('.dialog');
+  dialog.classList.add('quest-editor');
+  dialog.removeAttribute('aria-label');
+  dialog.setAttribute('aria-labelledby', 'quest-editor-title');
+  dialog.setAttribute('aria-describedby', 'quest-editor-description');
+  const form = layer.querySelector('form');
+  form.dataset.initial = JSON.stringify(questEditorFields());
+  window.addEventListener('beforeunload', warnUnsavedQuest);
+  window.visualViewport?.addEventListener('resize', syncQuestEditorViewport);
+  window.visualViewport?.addEventListener('scroll', syncQuestEditorViewport);
+  syncQuestEditorViewport();
+}
+
+function syncQuestEditorViewport() {
+  const layer = document.querySelector('.quest-editor-layer');
+  const viewport = window.visualViewport;
+  if (!layer || !viewport) return;
+  if (viewport.scale === 1) {
+    layer.style.setProperty('--quest-viewport-height', `${viewport.height}px`);
+    layer.style.setProperty('--quest-viewport-top', `${viewport.offsetTop}px`);
+  } else {
+    layer.style.removeProperty('--quest-viewport-height');
+    layer.style.removeProperty('--quest-viewport-top');
+  }
+}
+
+function questEditorFields() {
+  return {
+    questSlot:Number(document.querySelector('#task-slot').value),
+    title:document.querySelector('#task-title').value,
+    description:document.querySelector('#task-description').value,
+    requirement:document.querySelector('#task-requirement').value
+  };
+}
+
+function questEditorIsDirty(form) {
+  return form.dataset.initial !== JSON.stringify(questEditorFields());
+}
+
+function canCloseQuestEditor(layer) {
+  const form = layer.querySelector('form');
+  return form.getAttribute('aria-busy') !== 'true' &&
+    (!questEditorIsDirty(form) || window.confirm('Discard your unsaved quest changes?'));
+}
+
+function warnUnsavedQuest(event) {
+  const form = document.getElementById('quest-editor-form');
+  if (form && questEditorIsDirty(form)) {
+    event.preventDefault();
+    event.returnValue = '';
+  }
+}
 function applySavedTask(quest){
   if(!state.tasks)state.tasks={quests:[]};
   const index=state.tasks.quests.findIndex(item=>Number(item.id)===Number(quest.id));
@@ -685,30 +900,55 @@ async function refreshTeacherSummary(sectionId=state.sectionId){
     }
   }catch(error){console.warn('Dashboard will retry its update:',error.message)}
 }
-async function saveTask(event,id){
+async function saveTask(event, id) {
   event.preventDefault();
-  const button=event.submitter;
-  if(button.disabled)return;
-  const restoreAction=beginButtonAction(button);
-  const payload={questSlot:Number(document.querySelector('#task-slot').value),title:document.querySelector('#task-title').value,description:document.querySelector('#task-description').value,requirement:document.querySelector('#task-requirement').value,sectionId:state.sectionId,draft:document.querySelector('#task-draft')?.checked||false};
-  try{
-    const {quest}=await api(id?`/teacher/quests/${id}`:'/teacher/quests',{method:id?'PUT':'POST',body:JSON.stringify(payload)});
-    applySavedTask(quest);
-    closeModal();
-    route();
-    showToast(id?'Task updated.':quest.draft?'Draft saved.':'Task created and published.');
-    void refreshTeacherSummary();
-  }catch(e){showToast(e.message,'error');restoreAction()}
-}
-async function setTaskStatus(id,active){
-  try{
-    const {quest}=await api(`/teacher/quests/${id}/status`,{method:'PATCH',body:JSON.stringify({active:Boolean(active),sectionId:state.sectionId})});
-    applySavedTask(quest);
-    closeModal();
-    route();
-    showToast(active?'Task restored.':'Task archived.');
-    void refreshTeacherSummary();
-  }catch(e){showToast(e.message,'error')}
+  const trigger = event.currentTarget;
+  const form = trigger.form || trigger;
+  if (form.getAttribute('aria-busy') === 'true') return;
+  const sectionId = Number(form.dataset.section);
+  const status = form.dataset.status;
+  const button = event.submitter || (trigger.form ? trigger : null);
+  const action = button?.value || (id ? 'save' : 'draft');
+  const errorMessage = form.querySelector('#quest-editor-error');
+  const archive = action === 'archive';
+  if (archive && questEditorIsDirty(form) && !window.confirm('Discard your edits and unpublish this quest?')) return;
+
+  const payload = archive ? {active:false, sectionId} : {...questEditorFields(), sectionId};
+  if (!archive && (action !== 'save' || status !== 'archived')) {
+    payload.draft = action === 'draft' || (action === 'save' && status === 'draft');
+  }
+  const path = archive ? `/teacher/quests/${id}/status` : id ? `/teacher/quests/${id}` : '/teacher/quests';
+  const method = archive ? 'PATCH' : id ? 'PUT' : 'POST';
+  const controls = [...form.querySelectorAll('button:not(:disabled), select:not(:disabled), input:not(:disabled), textarea:not(:disabled)')];
+  const originalLabel = button?.textContent;
+  form.setAttribute('aria-busy', 'true');
+  errorMessage.hidden = true;
+  const operation = document.getElementById('quest-editor-operation');
+  operation.textContent = action === 'publish' ? 'Publishing quest…' : archive ? 'Unpublishing quest…' : 'Saving quest…';
+  if (button) button.textContent = operation.textContent;
+  controls.forEach(control => { control.disabled = true; });
+  try {
+    const {quest} = await api(path, {method, body:JSON.stringify(payload)});
+    const inCurrentClass = String(state.sectionId) === String(sectionId);
+    if (inCurrentClass) applySavedTask(quest);
+    closeModal({force:true});
+    if (inCurrentClass && state.page === 'tasks') {
+      teacherTasks();
+      (document.getElementById(`course-slot-${quest.quest_slot}`) ||
+        document.querySelector('#create-quest:not(:disabled)') ||
+        document.getElementById('course-quest-filter'))?.focus({preventScroll:true});
+    }
+    showToast(archive ? 'Quest unpublished.' : action === 'publish' ? 'Quest published.' : quest.draft ? 'Draft saved.' : 'Quest changes saved.');
+    void refreshTeacherSummary(sectionId);
+  } catch (error) {
+    controls.forEach(control => { control.disabled = false; });
+    if (button) button.textContent = originalLabel;
+    form.removeAttribute('aria-busy');
+    operation.textContent = '';
+    errorMessage.textContent = error.message || 'The quest could not be saved. Try again.';
+    errorMessage.hidden = false;
+    errorMessage.focus();
+  }
 }
 function teacherReviewItems(all,status,search,sort,section='all',teacher='all',from='',to=''){
   const statusMap={pending:'submitted',verified:'verified',returned:'rejected'};
