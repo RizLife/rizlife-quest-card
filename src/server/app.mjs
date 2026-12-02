@@ -1016,6 +1016,7 @@ async function handleApi(req, res, url) {
       title:assertText(body.title,'Task title',120),
       description:assertText(body.description,'Instructions',2000),
       requirement:assertText(body.requirement,'Evidence requirement',500),
+      ...(body.evidencePolicy == null ? {} : {evidence_policy:evidencePolicy(body.evidencePolicy)}),
       created_by:teacher.id,
       section_id:section.id
     };
@@ -1049,7 +1050,8 @@ async function handleApi(req, res, url) {
       quest_slot:assertQuestSlot(body.questSlot),
       title:assertText(body.title,'Task title',120),
       description:assertText(body.description,'Instructions',2000),
-      requirement:assertText(body.requirement,'Evidence requirement',500)
+      requirement:assertText(body.requirement,'Evidence requirement',500),
+      ...(body.evidencePolicy == null ? {} : {evidence_policy:evidencePolicy(body.evidencePolicy)})
     }).eq('id',Number(questMatch[1])).eq('section_id',section.id).select('*').maybeSingle();
     if (error?.code==='23505') throw new HttpError(409,'That Quest Card slot is already assigned in this class.');
     if (error) throw error;
