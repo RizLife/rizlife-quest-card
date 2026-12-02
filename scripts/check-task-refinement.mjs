@@ -1,0 +1,42 @@
+import {pathToFileURL} from 'node:url';import assert from 'node:assert/strict';import {mkdir,writeFile} from 'node:fs/promises';
+const {chromium}=await import(pathToFileURL(process.env.RIZLIFE_PLAYWRIGHT_MODULE).href);
+const browser=await chromium.launch({headless:true,executablePath:process.env.RIZLIFE_BROWSER_EXECUTABLE});
+await mkdir('.openai/task-refinement',{recursive:true});
+try{
+ const page=await browser.newPage({viewport:{width:1440,height:1000},reducedMotion:'reduce'}),errors=[],requests=[];
+ page.on('pageerror',error=>errors.push(error.message));page.on('request',r=>{if(r.url().includes('/api/'))requests.push(r.url().split('/api/')[1]);});
+ await page.route('**/*',route=>new URL(route.request().url()).hostname==='127.0.0.1'?route.continue():route.abort());
+ await page.request.post('http://127.0.0.1:8876/api/qa/task-capacity');
+ let start=performance.now();await page.goto('http://127.0.0.1:8876/tasks');await page.locator('.task-class-grid .class-tile').first().waitFor();
+ const cold={ms:Math.round(performance.now()-start),requests:requests.length};assert.equal(new URL(page.url()).hash,'');
+ await page.screenshot({path:'.openai/task-refinement/tasks-1440.png',fullPage:true});
+ const before=requests.length;await page.evaluate(()=>appRoute.hash='class');await page.locator('.class-tile').first().waitFor();start=performance.now();await page.evaluate(()=>appRoute.hash='tasks');await page.locator('.task-class-grid').waitFor();const warm={ms:Math.round(performance.now()-start),requests:requests.length-before};
+ await page.getByRole('button',{name:'Create task',exact:true}).click();await page.locator('#quest-editor-form').waitFor();
+ await page.locator('#task-title').fill('QA configured evidence');await page.locator('#task-description').fill('Reflect on the assigned chapter.');await page.locator('#task-evidence-instructions').fill('Submit the two proofs.');
+ await page.locator('[name=task-evidence-mode][value=both]').check();await page.getByRole('button',{name:'All my classes',exact:true}).click();
+ assert.equal(await page.locator('[name=task-section]:checked').count(),2);
+ await page.screenshot({path:'.openai/task-refinement/editor-1440.png',fullPage:true});
+ for(const width of [375,768]){await page.setViewportSize({width,height:900});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:`.openai/task-refinement/editor-${width}.png`});}
+ await page.setViewportSize({width:1440,height:1000});await page.getByRole('button',{name:'Publish to 2 classes',exact:true}).click();
+ const confirmation=page.getByRole('button',{name:'Publish to 2 classes',exact:true}).last();await confirmation.click();
+ await page.waitForFunction(()=>!document.querySelector('#quest-editor-form'));
+ const data=await (await page.request.get('http://127.0.0.1:8876/api/teacher/quests?sectionId=1')).json();assert.equal(data.quests.find(q=>q.title==='QA configured evidence').evidence_policy.mode,'both');
+ const configured=data.quests.find(q=>q.title==='QA configured evidence');
+ const student=await browser.newPage({viewport:{width:390,height:900},reducedMotion:'reduce'});
+ await student.goto('http://127.0.0.1:8876/?portal=student&learner=student-1-1#quests');await student.locator('.quest-ball-tile').first().waitFor();
+ await student.locator(`[data-quest-id="${configured.id}"]`).click();await student.locator('#policy-proof-link').waitFor();
+ await student.locator('#policy-proof-link').fill('https://example.org/qa-proof');
+ await student.locator('#evidence-image').setInputFiles({name:'proof.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')});
+ await student.screenshot({path:'.openai/task-refinement/student-evidence-390.png'});
+ await student.getByRole('button',{name:'Submit for review',exact:true}).click();await student.waitForFunction(id=>state.student.quests.find(q=>q.id===id)?.submission?.status==='submitted',configured.id);
+ const submitted=await student.evaluate(id=>state.student.quests.find(q=>q.id===id).submission,configured.id);
+ await student.close();
+ const review=await (await page.request.get('http://127.0.0.1:8876/api/teacher/submissions/'+submitted.id)).json();assert.equal(review.submission.proof_link,'https://example.org/qa-proof');
+ await page.goto('http://127.0.0.1:8876/reviews/my-classes/1');await page.getByRole('button',{name:'By submission',exact:true}).click();await page.locator('#review-search').fill('QA configured evidence');await page.locator('.faculty-review-table tbody tr').filter({hasText:'QA configured evidence'}).getByRole('button',{name:'Review',exact:true}).click();await page.locator('.proof-image').waitFor();assert.equal(await page.locator('.evidence-link').getAttribute('href'),'https://example.org/qa-proof');await page.screenshot({path:'.openai/task-refinement/faculty-evidence-1440.png'});
+ await page.getByRole('button',{name:'Mark completed',exact:true}).click();await page.getByRole('button',{name:'Mark completed',exact:true}).click();await page.waitForFunction(()=>!document.querySelector('#modal'));
+ await page.getByRole('button',{name:'Collapse sidebar',exact:true}).click();assert.equal(await page.evaluate(()=>state.sidebarCollapsed),true);
+ await page.goto('http://127.0.0.1:8876/#class?scope=shared&faculty=faculty-2&section=3');await page.locator('.class-roster-table').waitFor();assert.match(new URL(page.url()).pathname,/\/classes\/shared-classes\/faculty-2\/3/);await page.reload();await page.locator('.class-roster-table').waitFor();
+ await page.goto('http://127.0.0.1:8876/reviews/my-classes/1/student/student-1-1');await page.locator('.quest-board').waitFor();assert.equal(new URL(page.url()).hash,'');
+ await page.goBack();await page.locator('.class-roster-table').waitFor();await page.goForward();await page.locator('.quest-board').waitFor();assert.equal(await page.evaluate(()=>state.sidebarCollapsed),true);
+ assert.deepEqual(errors,[]);const results={cold,warm,scope:'Isolated loopback fixture; not Supabase timings',errors};await writeFile('.openai/task-refinement/results.json',JSON.stringify(results,null,2));console.log(JSON.stringify(results));
+}finally{await browser.close();}

@@ -31,9 +31,9 @@ function classFlowUrl({page='class',scope='owned',faculty,section,student,global
 }
 
 function classFlowLocation(){
-  const [requested,query]=location.hash.slice(1).split('?');
+  const [requested,query]=appRoute.hash.slice(1).split('?');
   const params=new URLSearchParams(query);
-  const page=['overview','class','reviews'].includes(requested)?requested:state.page==='overview'?'overview':'class';
+  const page=['overview','class','reviews','tasks'].includes(requested)?requested:state.page==='overview'?'overview':'class';
   const scope=params.get('scope')==='shared'?'shared':'owned';
   const sections=state.sections.filter(section=>scope==='owned'?section.owned:!section.owned);
   const facultyId=scope==='shared'?params.get('faculty'):null;
@@ -60,7 +60,7 @@ function classScopeLinks(view){
 }
 
 function classTrail(view,studentName){
-  const roots=[[view.page==='reviews'?'Reviews':'Classes','#'+view.page]];
+  const roots=[[view.page==='reviews'?'Reviews':view.page==='tasks'?'Tasks':'Classes','#'+view.page]];
   if(view.explicitScope||view.sectionId||view.faculty)roots.push([view.scope==='shared'?'Shared classes':'My classes',classFlowUrl({page:view.page,scope:view.scope})]);
   const teacherName=view.facultyName||view.sections.find(section=>section.teacher_id===view.faculty)?.teacher_name;
   if(teacherName)roots.push([teacherName,classFlowLink(view)]);
@@ -104,7 +104,7 @@ function classTeacherCards(view,search,faculty,limit=Infinity){
   const heading=view.page==='overview'?'h3':'h2';
   return `<div class="class-faculty-list">${matches.slice(0,limit).map(teacher=>`<a class="class-tile class-faculty-tile" href="${escapeHtml(classFlowUrl({page:view.page,scope:'shared',faculty:teacher.id}))}">
     <div class="class-tile-identity">${avatarMarkup(teacher,'default')}<div><${heading}>${escapeHtml(teacher.name)}</${heading}><p>${formatCount(teacher.classes)} shared ${teacher.classes===1?'class':'classes'}</p></div></div>
-    ${view.page==='class'?'':classPendingBadge(teacher.pending)}<span class="class-tile-arrow" aria-hidden="true">${icons.chevron}</span></a>`).join('')}</div>${moreClassPickerResults(matches.length,limit,'faculty members')}`;
+    ${['class','tasks'].includes(view.page)?'':classPendingBadge(teacher.pending)}<span class="class-tile-arrow" aria-hidden="true">${icons.chevron}</span></a>`).join('')}</div>${moreClassPickerResults(matches.length,limit,'faculty members')}`;
 }
 
 function classPendingBadge(count){
@@ -179,7 +179,7 @@ function classPickerBody(view,{overview=false}={}){
 
 function renderClassPicker(routeView){
   const view=classPickerContext(routeView),reviews=view.page==='reviews';
-  const title=view.facultyName||(view.faculty?'Faculty directory':reviews?'Submission reviews':'Classes');
+  const title=view.facultyName||(view.faculty?'Faculty directory':reviews?'Submission reviews':view.page==='tasks'?'Course tasks':'Classes');
   classFlowShell(view,title,`<section class="scholar-panel class-flow-panel">${classPickerBody(view)}</section>`,null,
     {description:reviews&&!view.faculty?'Review quest submissions, provide feedback, and track review progress across your classes.':''});
 }
@@ -195,7 +195,7 @@ function filterClassPickerTerm(term){
   paintClassPicker(view,settings);
 }
 
-function paintClassPicker(view,settings){
+function paintClassPicker(view,settings){if(view.page==='tasks'){renderTaskWorkspace();return;}
   document.getElementById('class-picker-results').innerHTML=classPickerResults(view,settings);
 }
 
@@ -215,9 +215,9 @@ function scheduleClassFlowSearch(input,event){
   if(!roster)settings.limit=12;
   clearTimeout(classFlowSearchTimer);
   if(event?.isComposing)return;
-  const hash=location.hash;
+  const hash=appRoute.hash;
   classFlowSearchTimer=setTimeout(()=>{
-    if(location.hash!==hash||!input.isConnected)return;
+    if(appRoute.hash!==hash||!input.isConnected)return;
     if(roster)return paintClassRoster();
     paintClassPicker(classPickerContext(view),settings);
   },150);
@@ -236,21 +236,21 @@ function classFlowEntry(key,load){
   const prefix=`class-flow:${state.user.id}:${channel}`;
   const cached=state.facultyPages[cacheKey];
   if(cached){
-    cached.hash=location.hash;
+    cached.hash=appRoute.hash;
     return cached;
   }
   classFlowRequests.get(channel)?.abort();
   for(const id of Object.keys(state.facultyPages))if(id===prefix||id.startsWith(prefix+':'))delete state.facultyPages[id];
   const controller=new AbortController();
   classFlowRequests.set(channel,controller);
-  const entry={loading:true,hash:location.hash};
+  const entry={loading:true,hash:appRoute.hash};
   state.facultyPages[cacheKey]=entry;
   load(controller.signal).then(data=>{entry.data=data;}).catch(error=>{
     if(!controller.signal.aborted)entry.error=error.message;
   }).finally(()=>{
     if(classFlowRequests.get(channel)===controller)classFlowRequests.delete(channel);
     entry.loading=false;
-    if(!controller.signal.aborted&&state.facultyPages[cacheKey]===entry&&location.hash===entry.hash)route();
+    if(!controller.signal.aborted&&state.facultyPages[cacheKey]===entry&&appRoute.hash===entry.hash)route();
   });
   return entry;
 }
@@ -448,7 +448,7 @@ function renderClassStudent(view){
     return QuestCard(activeClassQuestCard);
   },'Loading Quest Card');
   classFlowShell(view,'Student reviews',`<a class="button secondary" href="${escapeHtml(classFlowUrl({scope:view.scope,faculty:view.faculty,section:view.section.id}))}">Back to Class</a>${body}`,entry.data?.student.name);
-  if(entry.data&&nextClassPendingStudent===location.hash){
+  if(entry.data&&nextClassPendingStudent===appRoute.hash){
     nextClassPendingStudent=null;
     queueMicrotask(()=>openFirstClassPending());
   }
@@ -476,17 +476,17 @@ function openFirstClassPending(after=0){
 
 async function nextClassPending(button,after=0){
   if(openFirstClassPending(after)||button.disabled)return;
-  const view=classFlowLocation(),hash=location.hash;
+  const view=classFlowLocation(),hash=appRoute.hash;
   const restore=beginButtonAction(button,'Finding next…');
   try{
     const roster=await fetchClassRoster(view);
-    if(location.hash!==hash||!button.isConnected)return;
+    if(appRoute.hash!==hash||!button.isConnected)return;
     const next=filteredClassRoster(roster,{search:'',sort:'pending',filter:'pending'}).find(student=>student.id!==view.student);
     if(next){
       nextClassPendingStudent=classFlowLink(view,view.section,next.id);
-      location.hash=nextClassPendingStudent;
+      appRoute.hash=nextClassPendingStudent;
     }else{
-      location.hash=classFlowLink(view,view.section);
+      appRoute.hash=classFlowLink(view,view.section);
       showToast('No more submissions to review in this class.');
     }
   }catch(error){if(button.isConnected)showToast(error.message,'error');}

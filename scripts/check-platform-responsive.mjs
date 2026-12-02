@@ -18,7 +18,7 @@ try{
   for(const [width,height] of [[1920,1080],[1536,864],[1440,900],[1366,768],[1280,720],[1024,768],[768,1024],[430,932],[390,844],[375,667],[360,640],[320,568],[844,390]]){
    await page.setViewportSize({width,height});
    for(const screen of role==='student'?['overview','quests','submissions','class']:['overview','reviews','class','tasks']){
-    await page.evaluate(async screen=>{if(screen==='tasks')await changeFacultySection(1);location.hash=screen==='reviews'?classFlowUrl({page:'reviews',section:1}):screen;route()},screen);
+    await page.evaluate(async screen=>{if(screen==='tasks')await changeFacultySection(1);appRoute.hash=screen==='reviews'?classFlowUrl({page:'reviews',section:1}):screen;route()},screen);
     await page.locator('main.content').waitFor();
     if(role==='teacher'&&screen==='reviews')await page.locator('.student-review-table,.review-empty').first().waitFor();
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),`${role} ${screen} ${width}: document overflow`);
@@ -32,7 +32,7 @@ try{
     if(width===390||width===1366)await page.screenshot({path:resolve(output,`${role}-${screen}-${width}.png`),fullPage:true});
    }
    if(role==='student'){
-    await page.evaluate(()=>{location.hash='quests';state.selectedQuestId=state.student.quests[2].id;route()});
+    await page.evaluate(()=>{appRoute.hash='quests';state.selectedQuestId=state.student.quests[2].id;route()});
     await page.locator('.quest-detail-page').waitFor();
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),JSON.stringify(await page.evaluate(()=>({width:innerWidth,overflow:[...document.querySelectorAll('main.content *')].filter(el=>el.getBoundingClientRect().right>innerWidth+1).slice(0,8).map(el=>[el.tagName,el.outerHTML.slice(0,180),el.getBoundingClientRect().width])}))));
     await page.locator('.quest-submit-form').waitFor();

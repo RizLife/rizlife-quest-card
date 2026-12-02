@@ -357,7 +357,7 @@ try {
     if(pathname==='/api/student/classes')return route.fulfill({json:{classes:[]}});
     if(pathname==='/api/profile')return route.fulfill({json:{profile:{name:'QA Student',email:'qa@student.apc.edu.ph',role:'student'}}});
     if(pathname.startsWith('/api/'))return route.fulfill({status:401,json:{error:'Sign in required.'}});
-    const file=pathname==='/'?'/index.html':pathname;
+    const file=pathname==='/'||/^\/(?:overview|tasks|reviews|classes|quests|submissions)(?:\/|$)/.test(pathname)?'/index.html':pathname;
     const contentTypes={'.html':'text/html','.js':'text/javascript','.css':'text/css','.webp':'image/webp','.png':'image/png'};
     const contentType=contentTypes[extname(file)];
     if(!contentType)return route.abort();

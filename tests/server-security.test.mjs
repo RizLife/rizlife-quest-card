@@ -54,7 +54,7 @@ test('student evidence is ownership-scoped and image uploads are signature check
   assert.match(server, /requireUser\(req, 'student'\)/);
   assert.match(server, /eq\('student_id',user\.id\)/);
   assert.match(server, /matchesImageSignature\(buffer, mimeType\)/);
-  assert.match(server, /buffer\.length > 5 \* 1024 \* 1024/);
+  assert.match(server, /buffer\.length > 2 \* 1024 \* 1024/);
   assert.match(server, /upsert:false/);
 });
 

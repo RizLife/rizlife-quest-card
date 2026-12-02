@@ -1,3 +1,4 @@
+import {evidencePolicy,validateEvidence} from './evidence-policy.mjs';
 import { readFile } from 'node:fs/promises';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { extname, isAbsolute, join, normalize, relative } from 'node:path';
@@ -235,7 +236,7 @@ async function studentCard(studentId, allowedSectionIds=null) {
     sectionIds = enrollments.map(row=>row.section_id);
   }
   if (!sectionIds.length) return [];
-  const {data:quests,error:questError}=await admin.from('quests').select('id,title,description,requirement,section_id,quest_slot').in('section_id',sectionIds).eq('active', true).order('section_id').order('quest_slot');
+  const {data:quests,error:questError}=await admin.from('quests').select('*').in('section_id',sectionIds).eq('active', true).order('section_id').order('quest_slot');
   if (questError) throw questError;
   const submissions=await latestSubmissions(studentId,quests.map(q=>q.id));
   const byQuest = new Map(submissions.map(row => [Number(row.quest_id), row]));
@@ -591,13 +592,14 @@ async function handleApi(req, res, url) {
   if (req.method === 'POST' && submitMatch) {
     const user = await requireUser(req, 'student');
     const questId = Number(submitMatch[1]);
-    const { data:quest } = await admin.from('quests').select('id,section_id').eq('id',questId).eq('active',true).maybeSingle();
+    const { data:quest } = await admin.from('quests').select('*').eq('id',questId).eq('active',true).maybeSingle();
     if (!quest) throw new HttpError(404, 'Task not found.');
     const { data:enrollment } = await admin.from('section_students').select('student_id').eq('section_id',quest.section_id).eq('student_id',user.id).maybeSingle();
     if (!enrollment) throw new HttpError(403, 'You are not enrolled in this task’s class.');
-    const current = (await latestSubmissions(user.id)).find(row=>Number(row.quest_id)===questId);
+    const {data:current,error:currentError}=await admin.from('submissions').select('id,status').eq('student_id',user.id).eq('quest_id',questId).order('id',{ascending:false}).limit(1).maybeSingle();if(currentError)throw currentError;
     if (current && current.status !== 'rejected') throw new HttpError(409, 'This task already has an active submission.');
     const body = await parseBody(req);
+    validateEvidence(quest.evidence_policy,body);
     const evidenceType = String(body.type || '');
     if (!['link','text','image'].includes(evidenceType)) throw new HttpError(400, 'Choose a valid evidence type.');
     let evidence;
@@ -610,7 +612,7 @@ async function handleApi(req, res, url) {
       const encoded = String(image.data || '').replace(/^data:[^;]+;base64,/, '');
       let buffer;
       try { buffer = Buffer.from(encoded, 'base64'); } catch { throw new HttpError(400, 'The image could not be read.'); }
-      if (!buffer.length || buffer.length > 5 * 1024 * 1024) throw new HttpError(400, 'The image must be 5 MB or smaller.');
+      if (!buffer.length || buffer.length > 2 * 1024 * 1024) throw new HttpError(400, 'The image must be 2 MB or smaller.');
       if (!matchesImageSignature(buffer, mimeType)) throw new HttpError(400, 'The uploaded file does not match its image type.');
       uploadedPath = `${user.id}/${questId}/${randomUUID()}.${extension}`;
       const { error:uploadError } = await admin.storage.from(evidenceBucket).upload(uploadedPath, buffer, {
@@ -623,7 +625,7 @@ async function handleApi(req, res, url) {
       evidence = assertText(body.evidence, 'Evidence');
       if (evidenceType === 'link') httpUrl(evidence);
     }
-    const { data:submission, error } = await admin.from('submissions').insert({ student_id:user.id, quest_id:questId, evidence_type:evidenceType, evidence }).select('*').single();
+    const { data:submission, error } = await admin.from('submissions').insert({ student_id:user.id, quest_id:questId, evidence_type:evidenceType, evidence, ...(body.proofLink?{proof_link:httpUrl(body.proofLink)}:{}) }).select('*').single();
     if (error) {
       if (uploadedPath) await admin.storage.from(evidenceBucket).remove([uploadedPath]);
       if (error.code === '23505') throw new HttpError(409, 'This quest already has pending or completed work. Refresh your Quest Card.');
@@ -924,7 +926,7 @@ async function handleApi(req, res, url) {
     const {data:submission,error:submissionError} = await admin.from('submissions').select('*').eq('id',Number(reviewMatch[1])).maybeSingle();
     if (submissionError) throw submissionError;
     if (!submission) throw new HttpError(404,'Submission not found.');
-    const {data:quest,error:questError} = await admin.from('quests').select('id,title,description,requirement,section_id').eq('id',submission.quest_id).maybeSingle();
+    const {data:quest,error:questError} = await admin.from('quests').select('*').eq('id',submission.quest_id).maybeSingle();
     if (questError) throw questError;
     if (!quest) throw new HttpError(404,'Quest not found.');
     const reviewSection=await access.requireSection(teacher.id,quest.section_id);
@@ -986,6 +988,11 @@ async function handleApi(req, res, url) {
     return send(res, 200, { quests:data.map(quest=>({...quest,pending_count:pendingByQuest.get(Number(quest.id))||0,submission_count:submittedByQuest.get(Number(quest.id))||0,completed_count:completedByQuest.get(Number(quest.id))||0,student_count:studentIds.length})) });
   }
 
+  if(req.method==='GET'&&path==='/api/teacher/task-classes'){
+    const teacher=await requireUser(req,'teacher'),sections=await access.sections(teacher.id);
+    const rows=await rowsByIds(ids=>admin.from('quests').select('id,section_id,quest_slot,active,draft').in('section_id',ids).order('id'),sections.map(s=>s.id));
+    return send(res,200,{classes:sections.map(s=>({id:s.id,occupiedSlots:rows.filter(q=>q.section_id===s.id).map(q=>Number(q.quest_slot)),assigned:rows.filter(q=>q.section_id===s.id).length,published:rows.filter(q=>q.section_id===s.id&&q.active).length,drafts:rows.filter(q=>q.section_id===s.id&&q.draft).length}))});
+  }
   if (req.method === 'POST' && path === '/api/teacher/quests') {
     const teacher = await requireUser(req, 'teacher');
     const body = await parseBody(req);
@@ -1000,6 +1007,19 @@ async function handleApi(req, res, url) {
       created_by:teacher.id,
       section_id:section.id
     };
+    if(Array.isArray(body.sectionIds)){
+      if(!record.evidence_policy)throw new HttpError(400,'Configure evidence requirements before publishing to classes.');
+      const ids=[...body.sectionIds].map(Number).sort((a,b)=>a-b);
+      if(!ids.length||ids.length>100||new Set(ids).size!==ids.length||ids.some(id=>!Number.isSafeInteger(id)||id<1))throw new HttpError(400,'Choose distinct owned classes.');
+      if(!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(body.requestId||''))throw new HttpError(400,'A publishing request ID is required.');
+      const {section_id,created_by,...definition}=record;
+      const {data,error}=await admin.rpc('publish_task',{p_actor:teacher.id,p_request:body.requestId,p_sections:ids,p_definition:definition});
+      if(['PGRST202','42883'].includes(error?.code))throw new HttpError(503,'The task publishing database update must be installed.');
+      if(error?.code==='23505')throw new HttpError(409,'The selected slot is already assigned in at least one class. No tasks were published.');
+      if(error?.code==='42501')throw new HttpError(403,'Only owned active classes can receive tasks.');
+      if(error?.code==='22023')throw new HttpError(400,'Check the publishing selection and retry.');
+      if(error)throw error;return send(res,201,{quest:data.find(q=>Number(q.section_id)===section.id)||data[0],quests:data});
+    }
     const { data, error } = await admin.from('quests').insert(record).select('*').single();
     if (error?.code==='23505') throw new HttpError(409,'That Quest Card slot is already assigned in this class.');
     if (error) throw error;
@@ -1054,7 +1074,7 @@ export async function handleRequest(req,res) {
     setSecurityHeaders(res);
     const url = new URL(req.url, 'http://localhost');
     if (url.pathname.startsWith('/api/')) return await handleApi(req,res,url);
-    const filePath = normalize(join(root, ['/', '/accept-invite'].includes(url.pathname) ? 'index.html' : url.pathname.slice(1)));
+    const filePath = normalize(join(root, (/^\/(?:overview|tasks|reviews|classes|quests|submissions)(?:\/|$)/.test(url.pathname)||['/', '/accept-invite'].includes(url.pathname)) ? 'index.html' : url.pathname.slice(1)));
     const pathFromRoot = relative(root, filePath);
     if (pathFromRoot.startsWith('..') || isAbsolute(pathFromRoot)) throw new HttpError(403, 'Forbidden.');
     const file = await readFile(filePath);

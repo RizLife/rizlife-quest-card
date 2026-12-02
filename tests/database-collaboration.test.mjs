@@ -21,6 +21,8 @@ test('PostgreSQL migration, academic scale, role policies and transactional revi
     const workspaceMigration=readFileSync(new URL('../supabase/faculty-workspace-migration.sql',import.meta.url),'utf8');
     await db.exec(workspaceMigration);
     await db.exec(workspaceMigration);
+    const taskMigration=readFileSync(new URL('../supabase/task-publishing-migration.sql',import.meta.url),'utf8');
+    await db.exec(taskMigration);await db.exec(taskMigration);
     const studentReviewMigration=readFileSync(new URL('../supabase/student-review-workspace-migration.sql',import.meta.url),'utf8');
     await db.exec(studentReviewMigration);
     await db.exec(studentReviewMigration);
@@ -57,6 +59,32 @@ test('PostgreSQL migration, academic scale, role policies and transactional revi
       assert.equal((await scalar('select count(*)::int n from quests')).n,480);
       assert.equal((await scalar('select count(*)::int n from submissions')).n,14400);
       assert.equal((await scalar("select count(*)::int n from submissions where status='submitted'")).n,4800);
+    });
+    await t.test('multi-class publishing is transactional, idempotent and owner-only with separate evidence records',async()=>{
+      const classes=(await db.query("insert into sections(teacher_id,name) values($1,'QA-Publish-A'),($1,'QA-Publish-B') returning id",[owner])).rows.map(s=>s.id);
+      const definition={title:'Evidence task',description:'Read and reflect',requirement:'Supply both types',draft:false,quest_slot:1,evidence_policy:{types:['image','link'],mode:'both',instructions:'Include the page number.'}};
+      const request='11111111-1111-4111-8111-111111111111';
+      const publish=(actor,key=request)=>db.query('select publish_task($1,$2,$3,$4) tasks',[actor,key,classes,definition]);
+      const first=(await publish(owner)).rows[0].tasks;
+      assert.equal(first.length,2);assert.notEqual(first[0].id,first[1].id);
+      assert.deepEqual(first[0].evidence_policy,first[1].evidence_policy);
+      assert.equal((await publish(owner)).rows[0].tasks.length,2);
+      await db.query('update quests set title=$1 where id=$2',['Changed only in class A',first[0].id]);
+      assert.equal((await db.query('select title from quests where id=$1',[first[1].id])).rows[0].title,'Evidence task');
+      await assert.rejects(db.query('update quests set section_id=3 where id=$1',[first[0].id]),/belong/);
+      await assert.rejects(publish(reviewer),/owned active classes/);
+      await assert.rejects(publish(owner,'22222222-2222-4222-8222-222222222222'),/duplicate key/);
+      assert.equal((await db.query('select count(*)::int n from task_publications')).rows[0].n,1);
+      await db.query('insert into section_students(section_id,student_id) select unnest($1::bigint[]),$2',[classes,learner]);
+      const submit=(quest,path,link)=>db.query("insert into submissions(student_id,quest_id,evidence_type,evidence,proof_link) values($1,$2,'image',$3,$4) returning id",[learner,quest,path,link]);
+      await assert.rejects(submit(first[0].id,`${learner}/${first[0].id}/qa.jpg`,null),/requirements/);
+      await assert.rejects(submit(first[0].id,'another-student/image.jpg','https://example.org/proof'),/belong/);
+      await assert.rejects(submit(first[0].id,`${learner}/${first[0].id}/qa.jpg`,'javascript:alert(1)'),/valid proof URL/);
+      await submit(first[0].id,`${learner}/${first[0].id}/qa.jpg`,'https://example.org/proof');
+      await submit(first[1].id,`${learner}/${first[1].id}/qa.jpg`,'https://example.org/proof');
+      assert.equal((await db.query('select count(*)::int n from submissions where quest_id=any($1)',[first.map(q=>q.id)])).rows[0].n,2);
+      await db.query('delete from submissions where quest_id=any($1)',[first.map(q=>q.id)]);
+      await db.query('delete from sections where id=any($1)',[classes]);
     });
     await t.test('reviewers can read granted classes but cannot edit quests or impersonate an RPC actor',async()=>{
       await asUser('authenticated',reviewer,async()=>{

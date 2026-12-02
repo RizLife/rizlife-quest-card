@@ -455,7 +455,7 @@ function invitationPasswordPage(){
   const sections=state.user.sectionNames?.length?' You will join '+state.user.sectionNames.map(escapeHtml).join(', ')+'.':'';
   authLayout(`<form class="auth-card" onsubmit="finishInvitation(event)"><span class="auth-label dark">Account setup</span><h1 class="auth-title">Welcome, ${escapeHtml(state.user.name.split(' ')[0])}</h1><p class="form-intro">Create your password to activate your student account.${sections}</p>${passwordControl('invite-password','New password','new-password','minlength="10" maxlength="200" aria-describedby="invite-password-help invite-password-error"')}<p id="invite-password-help" class="form-intro">Use at least 10 characters with uppercase, lowercase, and a number.</p>${passwordControl('invite-password-confirm','Confirm password','new-password','minlength="10" maxlength="200"')}<p class="form-error" id="invite-error" role="alert"></p><button class="button primary full" id="invite-submit">Activate account</button></form>`);
 }
-async function finishInvitation(event){event.preventDefault();const password=document.querySelector('#invite-password').value,confirmPassword=document.querySelector('#invite-password-confirm').value,error=document.querySelector('#invite-error'),button=document.querySelector('#invite-submit');if(password!==confirmPassword){error.textContent='The passwords do not match.';return}button.disabled=true;button.innerHTML='<span class="button-spinner"></span>Activating account';error.textContent='';try{await api('/invitations/password',{method:'POST',body:JSON.stringify({password})});showToast('Your student account is ready.');history.replaceState(null,'','/#overview');await loadData()}catch(e){error.textContent=e.message;button.disabled=false;button.textContent='Activate account'}}
+async function finishInvitation(event){event.preventDefault();const password=document.querySelector('#invite-password').value,confirmPassword=document.querySelector('#invite-password-confirm').value,error=document.querySelector('#invite-error'),button=document.querySelector('#invite-submit');if(password!==confirmPassword){error.textContent='The passwords do not match.';return}button.disabled=true;button.innerHTML='<span class="button-spinner"></span>Activating account';error.textContent='';try{await api('/invitations/password',{method:'POST',body:JSON.stringify({password})});showToast('Your student account is ready.');history.replaceState(null,'','/overview');await loadData()}catch(e){error.textContent=e.message;button.disabled=false;button.textContent='Activate account'}}
 
 async function signIn(event) {
   event.preventDefault();
@@ -479,7 +479,7 @@ async function signIn(event) {
   try {
     const result = await api('/login',{method:'POST',signal:AbortSignal.timeout(25000),body:JSON.stringify({email:email.value,password:password.value})});
     state.user = result.user;
-    location.hash = 'overview';
+    appRoute.hash = 'overview';
     await loadData();
   } catch (failure) {
     error.textContent = authRequestError(failure);
@@ -582,11 +582,11 @@ function patchShell(content){
   next.inert=Boolean(state.assistantOpen&&assistantCompactQuery.matches);
   next.innerHTML=content;
   reconcileView(main,next);
-  for(const link of existing.querySelectorAll('.sidebar nav a[href^="#"], .student-bottom-nav a[href^="#"]')){
-    const active=link.getAttribute('href')===`#${state.page}`;
+  for(const link of existing.querySelectorAll('.sidebar nav a, .student-bottom-nav a')){
+    const active=(link.dataset.appRoute||link.getAttribute('href'))===`#${state.page}`;
     link.classList.toggle('active',active);
     if(active)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');
-    if(link.closest('.sidebar')&&link.getAttribute('href')==='#reviews'){
+    if(link.closest('.sidebar')&&(link.dataset.appRoute||link.getAttribute('href'))==='#reviews'){
       const count=state.teacher?.summary?.pending??state.teacher?.queue?.length??0;
       link.querySelector('em')?.remove();
       if(count)link.insertAdjacentHTML('beforeend',reviewNavigationBadge(count));
@@ -605,7 +605,7 @@ function shell(content){
   if(patchShell(content))return;
   const nav=navigation(),student=state.user.role==='student',collapsed=state.sidebarCollapsed?'sidebar-collapsed':'',roleLabel=student?'Student account':'Faculty account';
   const profileTrigger=`<button type="button" class="sidebar-user sidebar-profile-trigger" onclick="toggleProfileMenu(this,event)" onkeydown="profileTriggerKeydown(event,this)" title="Open profile menu" aria-haspopup="menu" aria-expanded="false"><span class="sr-only">Open profile menu for </span>${avatarMarkup(state.user,'sidebar')}<span class="sidebar-user-copy"><b>${escapeHtml(state.user.name)}</b><span>${roleLabel}</span></span></button>`;
-  app.innerHTML=`<div class="app-shell ${student?'student-shell':'teacher-shell'} ${collapsed}"><a class="skip-link" href="#workspace-content" onclick="event.preventDefault();document.getElementById('workspace-content').focus()">Skip to content</a><button type="button" class="sidebar-scrim" tabindex="-1" onclick="closeMobileNav()" aria-label="Close navigation"></button><aside class="sidebar" id="workspace-sidebar" onkeydown="workspaceNavKeydown(event,this)"><div class="sidebar-brand"><img class="apc-logo" src="assets/apc-seal.webp" alt="Asia Pacific College seal"><div class="sidebar-brand-copy"><b>Asia Pacific College</b><span>RizLife Workspace</span></div><button class="sidebar-collapse-button" onclick="toggleSidebar()" aria-label="${state.sidebarCollapsed?'Expand':'Collapse'} sidebar" aria-expanded="${!state.sidebarCollapsed}" aria-controls="workspace-sidebar">${icons.menu}</button></div><div class="nav-context"><span>Workspace</span><b>${student?'Student Portal':'Faculty Portal'}</b></div><nav aria-label="${student?'Student':'Teacher'} workspace">${nav.map(([id,label,icon])=>`<a href="#${id}" class="nav-link ${state.page===id?'active':''}" title="${escapeHtml(label)}" ${state.page===id?'aria-current="page"':''} onclick="prepareNavigation('${id}')">${icons[icon]}<span>${label}</span>${id==='reviews'&&(state.teacher?.summary?.pending??state.teacher?.queue?.length)?reviewNavigationBadge(state.teacher?.summary?.pending??state.teacher.queue.length):''}</a>`).join('')}</nav><div class="sidebar-course"><span>COURSE WORKSPACE</span><b>RizLife</b><small>Life and Works of Rizal</small></div>${profileTrigger}</aside><div class="main-column"><header class="workspace-header"><button class="icon-btn workspace-menu" onclick="toggleSidebar()" aria-label="Open navigation" aria-expanded="false" aria-controls="workspace-sidebar">${icons.menu}</button><div class="mobile-logo"><img class="apc-logo" src="assets/apc-seal.webp" alt="Asia Pacific College seal"><div><b>Asia Pacific College</b><span>RizLife · ${student?'Student':'Faculty'} Portal</span></div></div><button class="profile-avatar-button" onclick="toggleProfileMenu(this,event)" onkeydown="profileTriggerKeydown(event,this)" aria-label="Open profile menu · ${escapeHtml(initials(state.user.name))}" aria-haspopup="menu" aria-expanded="false">${avatarMarkup(state.user,'header')}</button></header><main class="content" id="workspace-content" tabindex="-1">${content}</main>${assistantWidget(student)}${student?`<nav class="student-bottom-nav" aria-label="Student navigation">${nav.map(([id,label,icon])=>`<a href="#${id}" class="${state.page===id?'active':''}" ${state.page===id?'aria-current="page"':''} onclick="prepareNavigation('${id}')">${icons[icon]}<span>${label}</span></a>`).join('')}</nav>`:''}</div></div>`;
+  app.innerHTML=`<div class="app-shell ${student?'student-shell':'teacher-shell'} ${collapsed}"><a class="skip-link" href="#workspace-content" onclick="event.preventDefault();document.getElementById('workspace-content').focus()">Skip to content</a><button type="button" class="sidebar-scrim" tabindex="-1" onclick="closeMobileNav()" aria-label="Close navigation"></button><aside class="sidebar" id="workspace-sidebar" onkeydown="workspaceNavKeydown(event,this)"><div class="sidebar-brand"><img class="apc-logo" src="assets/apc-seal.webp" alt="Asia Pacific College seal"><div class="sidebar-brand-copy"><b>Asia Pacific College</b><span>RizLife Workspace</span></div><button class="sidebar-collapse-button" onclick="toggleSidebar()" aria-label="${state.sidebarCollapsed?'Expand':'Collapse'} sidebar" aria-expanded="${!state.sidebarCollapsed}" aria-controls="workspace-sidebar" title="${state.sidebarCollapsed?'Expand':'Collapse'} sidebar"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16m7-11-3 3 3 3"/></svg></button></div><div class="nav-context"><span>Workspace</span><b>${student?'Student Portal':'Faculty Portal'}</b></div><nav aria-label="${student?'Student':'Teacher'} workspace">${nav.map(([id,label,icon])=>`<a href="#${id}" class="nav-link ${state.page===id?'active':''}" title="${escapeHtml(label)}" ${state.page===id?'aria-current="page"':''} onclick="prepareNavigation('${id}')">${icons[icon]}<span>${label}</span>${id==='reviews'&&(state.teacher?.summary?.pending??state.teacher?.queue?.length)?reviewNavigationBadge(state.teacher?.summary?.pending??state.teacher.queue.length):''}</a>`).join('')}</nav><div class="sidebar-course"><span>COURSE WORKSPACE</span><b>RizLife</b><small>Life and Works of Rizal</small></div>${profileTrigger}</aside><div class="main-column"><header class="workspace-header"><button class="icon-btn workspace-menu" onclick="toggleSidebar()" aria-label="Open navigation" aria-expanded="false" aria-controls="workspace-sidebar">${icons.menu}</button><div class="mobile-logo"><img class="apc-logo" src="assets/apc-seal.webp" alt="Asia Pacific College seal"><div><b>Asia Pacific College</b><span>RizLife · ${student?'Student':'Faculty'} Portal</span></div></div><button class="profile-avatar-button" onclick="toggleProfileMenu(this,event)" onkeydown="profileTriggerKeydown(event,this)" aria-label="Open profile menu · ${escapeHtml(initials(state.user.name))}" aria-haspopup="menu" aria-expanded="false">${avatarMarkup(state.user,'header')}</button></header><main class="content" id="workspace-content" tabindex="-1">${content}</main>${assistantWidget(student)}${student?`<nav class="student-bottom-nav" aria-label="Student navigation">${nav.map(([id,label,icon])=>`<a href="#${id}" class="${state.page===id?'active':''}" ${state.page===id?'aria-current="page"':''} onclick="prepareNavigation('${id}')">${icons[icon]}<span>${label}</span></a>`).join('')}</nav>`:''}</div></div>`;
 }
 function closeProfileMenu({restoreFocus=false}={}){const trigger=document.querySelector('[aria-haspopup="menu"][aria-expanded="true"]');document.querySelector('#profile-dropdown')?.remove();trigger?.setAttribute('aria-expanded','false');document.removeEventListener('click',closeProfileMenu);document.removeEventListener('keydown',profileMenuKeydown);if(restoreFocus)trigger?.focus()}
 function profileTriggerKeydown(event,button){if(['ArrowDown','Enter',' '].includes(event.key)){event.preventDefault();if(!document.querySelector('#profile-dropdown'))toggleProfileMenu(button,event);queueMicrotask(()=>document.querySelector('#profile-dropdown [role="menuitem"]')?.focus())}}
@@ -632,7 +632,7 @@ function toggleSidebar(){
   try{localStorage.setItem('rizlife-sidebar',state.sidebarCollapsed?'collapsed':'expanded');}catch{}
   const button=document.querySelector('.sidebar-collapse-button');
   button?.setAttribute('aria-expanded',String(!state.sidebarCollapsed));
-  button?.setAttribute('aria-label',`${state.sidebarCollapsed?'Expand':'Collapse'} sidebar`);
+  button?.setAttribute('aria-label',`${state.sidebarCollapsed?'Expand':'Collapse'} sidebar`);button?.setAttribute('title',`${state.sidebarCollapsed?'Expand':'Collapse'} sidebar`);
 }
 function closeMobileNav({restoreFocus=false}={}){
   const shell=document.querySelector('.app-shell');
@@ -688,7 +688,7 @@ async function loadData(){
 }
 function route(){
   if(!state.user||(state.user.role==='student'?!state.student||!state.studentClasses:!state.teacher))return;
-  const allowed=navigation().map(x=>x[0]),requested=location.hash.slice(1).split('?')[0];
+  const allowed=navigation().map(x=>x[0]),requested=appRoute.hash.slice(1).split('?')[0];
   state.page=allowed.includes(requested)?requested:'overview';
   if(state.user.role==='student')renderStudent();else{renderTeacher();queueMicrotask(enhanceTeacherPage)}
 }
@@ -696,7 +696,7 @@ window.addEventListener('hashchange',()=>{
   if(document.querySelector('.quest-evidence-layer'))closeModal({force:true});
   if(!state.user)return;
   if(state.user.role==='teacher'&&document.querySelector('.class-flow #review-search')&&document.querySelector('#modal'))closeModal({force:true});
-  if(state.user.role==='teacher'&&/^#reviews(?:\?|$)/.test(location.hash)){
+  if(state.user.role==='teacher'&&/^#reviews(?:\?|$)/.test(appRoute.hash)){
     state.reviewPage=1;
     state.studentReview=null;
   }
@@ -721,7 +721,7 @@ function myClassesPage(){
   }).join('');
   shell(`<div class="journey-page student-list-page"><header class="journey-heading"><span class="journey-eyebrow">Learning community</span><h1>My classes</h1><p>See your completed progress and the classmates learning alongside you.</p></header>${classes.length?`<div class="my-classes-list">${cards}</div>`:`<section class="journey-empty">${emptyState('No classes yet','Enter an invitation code below to join your first class.')}</section>`}${joinClassForm()}</div>`);
 }
-async function redeemJoinCode(event){event.preventDefault();const button=event.submitter,error=document.querySelector('#join-code-error');button.disabled=true;button.textContent='Joining class';error.textContent='';try{const result=await api('/join-codes/redeem',{method:'POST',body:JSON.stringify({code:document.querySelector('#student-join-code').value})});showToast(`You joined ${result.section.name}.`);location.hash='class';await loadData()}catch(e){error.textContent=e.message;button.disabled=false;button.textContent='Join class'}}
+async function redeemJoinCode(event){event.preventDefault();const button=event.submitter,error=document.querySelector('#join-code-error');button.disabled=true;button.textContent='Joining class';error.textContent='';try{const result=await api('/join-codes/redeem',{method:'POST',body:JSON.stringify({code:document.querySelector('#student-join-code').value})});showToast(`You joined ${result.section.name}.`);appRoute.hash='class';await loadData()}catch(e){error.textContent=e.message;button.disabled=false;button.textContent='Join class'}}
 function questAction(q){const status=q.submission?.status||'pending';return status==='rejected'?'View feedback':status==='pending'?'Begin quest':status==='submitted'?'View submission':'View completed quest'}
 function journeyItem(q,index,nextId){const status=q.submission?.status||'pending',number=String(Number(q.quest_slot)||index+1).padStart(2,'0');return `<li class="journey-item ${status} ${q.id===nextId?'current':''}"><span class="journey-node" aria-hidden="true">${status==='verified'?icons.check:number}</span><article class="journey-card"><div class="journey-card-meta"><span>Quest ${number}</span>${statusPill(status)}</div><h3>${escapeHtml(q.title)}</h3><p>${escapeHtml(q.description)}</p><button class="journey-link" onclick="openQuest(${q.id})">${questAction(q)}</button></article></li>`}
 function studentOverview(quests){const c=counts(quests),total=quests.length,previewQuests=quests.slice(0,4),firstName=escapeHtml(state.user.name.split(' ')[0]),next=quests.find(q=>q.submission?.status==='rejected')||quests.find(q=>!q.submission),pct=total?Math.round(c.verified/total*100):0;const message=next?(next.submission?'Your teacher has left feedback. Revise this quest to continue.':'Your next quest is ready when you are.'):(c.submitted?'Your work is with your teacher. Check back for a decision.':total?'Every quest is completed. Your journey is complete.':'Your teacher has not published any quests yet.');shell(`<div class="journey-page"><header class="journey-heading"><span class="journey-eyebrow">Rizal Life · Student journey</span><h1>Good to see you, ${firstName}.</h1><p>${escapeHtml(message)}</p></header><section class="journey-hero"><div class="journey-hero-copy"><span class="journey-eyebrow">Your learning journey</span><h2>${next?'The next chapter awaits.':total&&c.verified===total?'A journey completed.':'Explore your course, one quest at a time.'}</h2><p>${next?escapeHtml(next.title):total?'Your teacher-approved progress is shown here.':'New quests will appear here when your teacher publishes them.'}</p>${next?`<button class="button journey-primary" onclick="openQuest(${next.id})">${next.submission?'View feedback':'Begin quest'}</button>`:total&&c.submitted?`<a class="button journey-primary" href="#submissions">View submissions</a>`:''}</div><div class="journey-portrait"><img class="rizal-frame rizal-frame-rest" src="assets/jose-rizal-resting-v5.png" alt="José Rizal facing forward, greeting the student"><img class="rizal-frame rizal-frame-raised" src="assets/jose-rizal-waving-v3.png" alt="" aria-hidden="true"><img class="rizal-frame rizal-frame-wave" src="assets/jose-rizal-waving-v4.png" alt="" aria-hidden="true"></div></section><section class="journey-progress" aria-label="Completed course progress"><div><span class="journey-eyebrow">Course progress</span><h2>${c.verified} <small>of ${total} quests completed</small></h2><p>Only teacher-approved work counts toward completion.</p></div><div class="journey-progress-bar"><strong>${pct}%</strong><div class="progress-track"><i style="width:${pct}%"></i></div></div></section>${total?`<section class="journey-section"><div class="journey-section-head"><div><span class="journey-eyebrow">The path ahead</span><h2>Your quests</h2><p>Showing ${previewQuests.length} of ${total} quests. Open the full list whenever you need it.</p></div><a href="#quests">View all quests</a></div><ol class="journey-list">${previewQuests.map((q,i)=>journeyItem(q,i,next?.id)).join('')}</ol></section><section class="journey-milestone"><span class="milestone-icon">${icons.check}</span><div><span class="journey-eyebrow">Milestone</span><h2>${total>0&&c.verified===total?'Published quests completed':c.verified?'Your first completed quest':'Your first milestone'}</h2><p>${c.verified===total?'Every published quest is completed.':c.verified?'Your teacher approved your work. Keep going.':'Complete a quest and receive teacher approval to earn your first milestone.'}</p></div><span class="milestone-state">${c.verified?'Earned':'To earn'}</span></section>`:`<section class="journey-empty">${emptyState('No quests yet','Your teacher will publish course activities here.')}</section>`}</div>`)}
@@ -742,9 +742,9 @@ function searchQuests(input,event){state.questSearch=input.value;if(event?.isCom
 function sortQuests(value){state.questSort=value;studentQuests(state.student.quests)}
 function studentQuestRow(q){const status=q.submission?.status||'pending',number=String(questNumber(q)).padStart(2,'0'),due=questDueDate(q);return `<button type="button" class="quest-assignment-row ${status}" onclick="openQuest(${q.id})" aria-label="Open Quest ${number}: ${escapeHtml(q.title)}"><span class="quest-row-number">Quest ${number}</span><span class="quest-row-copy"><strong>${escapeHtml(q.title)}</strong><span>${escapeHtml(questPreview(q.description))}</span></span><span class="quest-row-meta">${due?`<time datetime="${escapeHtml(due)}">Due ${formatDate(due)}</time>`:''}${statusPill(status)}</span><svg class="quest-row-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>`}
 function studentSubmissions(quests){const submissions=quests.filter(q=>q.submission).sort((a,b)=>b.submission.id-a.submission.id);shell(`<div class="journey-page student-list-page"><header class="journey-heading"><span class="journey-eyebrow">Your work and feedback</span><h1>My submissions</h1><p>See what your teacher has reviewed and what needs your attention.</p></header>${submissions.length?`<section class="submission-cards">${submissions.map(q=>`<article class="submission-card ${q.submission.status}"><div class="submission-card-head"><span class="quest-chapter">Quest ${String(questNumber(q)).padStart(2,'0')}</span>${statusPill(q.submission.status)}</div><h2>${escapeHtml(q.title)}</h2><p>Submitted ${formatDate(q.submission.submitted_at)} · ${escapeHtml(q.submission.evidence_type)} evidence</p>${q.submission.feedback?`<div class="submission-feedback"><strong>Teacher feedback</strong><span>${escapeHtml(q.submission.feedback)}</span></div>`:''}<button class="journey-link" onclick="openQuest(${q.id})">${q.submission.status==='rejected'?'Revise quest':'View submission'}</button></article>`).join('')}</section>`:`<section class="journey-empty">${emptyState('No submissions yet','Open a quest to submit your first piece of evidence.') }<a class="button primary" href="#quests">Explore quests</a></section>`}</div>`)}
-function evidenceDisplay(submission){if(submission.evidence_type==='image')return submission.evidence_url?`<a class="proof-image-link" href="${escapeHtml(submission.evidence_url)}" target="_blank" rel="noopener"><img class="proof-image" src="${escapeHtml(submission.evidence_url)}" alt="Submitted proof image"><span>Open full image ↗</span></a>`:'<p class="evidence-unavailable">Image preview is temporarily unavailable.</p>';if(submission.evidence_type==='link')return `<a class="evidence-link" href="${escapeHtml(submission.evidence)}" target="_blank" rel="noopener">${escapeHtml(submission.evidence)} ↗</a>`;return `<p class="preserve-lines">${escapeHtml(submission.evidence)}</p>`}
+function evidenceDisplay(submission){if(submission.proof_link){const {proof_link,...image}=submission;return evidenceDisplay({evidence_type:'link',evidence:proof_link})+evidenceDisplay(image);}if(submission.evidence_type==='image')return submission.evidence_url?`<a class="proof-image-link" href="${escapeHtml(submission.evidence_url)}" target="_blank" rel="noopener"><img class="proof-image" src="${escapeHtml(submission.evidence_url)}" alt="Submitted proof image"><span>Open full image ↗</span></a>`:'<p class="evidence-unavailable">Image preview is temporarily unavailable.</p>';if(submission.evidence_type==='link')return `<a class="evidence-link" href="${escapeHtml(submission.evidence)}" target="_blank" rel="noopener">${escapeHtml(submission.evidence)} ↗</a>`;return `<p class="preserve-lines">${escapeHtml(submission.evidence)}</p>`}
 function setEvidenceType(type){const text=document.querySelector('#evidence-text-wrap'),image=document.querySelector('#evidence-image-wrap'),field=document.querySelector('#evidence-value');text.hidden=type==='image';image.hidden=type!=='image';field.required=type!=='image';const label=document.getElementById('evidence-value-label');if(label)label.textContent=type==='text'?'Text response':'Evidence link';field.placeholder=type==='text'?'Enter your response':'Paste a shareable link';}
-function previewEvidenceImage(input){const file=input.files[0],preview=document.querySelector('#image-preview'),remove=document.querySelector('#remove-image');if(!file){preview.removeAttribute('src');preview.hidden=true;remove.hidden=true;return}if(!['image/jpeg','image/png','image/webp'].includes(file.type)){input.value='';showToast('Choose a JPG, PNG, or WebP image.','error');return}if(file.size>5*1024*1024){input.value='';showToast('The image must be 5 MB or smaller.','error');return}preview.src=URL.createObjectURL(file);preview.hidden=false;remove.hidden=false;}
+function previewEvidenceImage(input){const file=input.files[0],preview=document.querySelector('#image-preview'),remove=document.querySelector('#remove-image');if(!file){preview.removeAttribute('src');preview.hidden=true;remove.hidden=true;return}if(!['image/jpeg','image/png','image/webp'].includes(file.type)){input.value='';showToast('Choose a JPG, PNG, or WebP image.','error');return}if(file.size>2*1024*1024){input.value='';showToast('The image must be 2 MB or smaller.','error');return}preview.src=URL.createObjectURL(file);preview.hidden=false;remove.hidden=false;}
 function removeEvidenceImage(){const input=document.querySelector('#evidence-image'),preview=document.querySelector('#image-preview'),remove=document.querySelector('#remove-image');input.value='';preview.removeAttribute('src');preview.hidden=true;remove.hidden=true;}
 function readImage(file){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error('The image could not be read.'));reader.readAsDataURL(file)})}
 async function openProfile(mode='view') {
@@ -796,9 +796,9 @@ async function saveProfile(event,role) {
 }
 async function removeProfilePicture(button){button.disabled=true;button.textContent='Removing…';try{await api('/profile/avatar',{method:'DELETE'});state.user.avatarUrl=null;updateOwnClassmateProfile();closeModal();route();showToast('Profile picture removed.')}catch(e){showToast(e.message,'error');button.disabled=false;button.textContent='Remove profile picture'}}
 function questInstructions(text){return String(text||'').split(/\n{2,}/).map(block=>`<p>${escapeHtml(block).replace(/\n/g,'<br>')}</p>`).join('')}
-function questSubmissionForm(q){return `<form class="quest-submit-form" data-confirm-discard onsubmit="submitQuest(event,${q.id})"><div class="form-field"><span>Evidence type</span><div class="segmented"><label><input type="radio" name="evidence-type" value="link" checked onchange="setEvidenceType(this.value)"><span>Link</span></label><label><input type="radio" name="evidence-type" value="text" onchange="setEvidenceType(this.value)"><span>Text response</span></label><label><input type="radio" name="evidence-type" value="image" onchange="setEvidenceType(this.value)"><span>Upload image</span></label></div></div><label class="form-field" id="evidence-text-wrap"><span id="evidence-value-label">Evidence link</span><textarea id="evidence-value" rows="6" required placeholder="Paste a shareable link"></textarea></label><div class="form-field upload-field" id="evidence-image-wrap" hidden><span>Proof image</span><label class="upload-drop"><input id="evidence-image" type="file" accept="image/jpeg,image/png,image/webp" onchange="previewEvidenceImage(this)"><b>Choose an image</b><small>JPG, PNG, or WebP · maximum 5 MB</small></label><img id="image-preview" class="image-preview" alt="Selected proof preview" hidden><button id="remove-image" type="button" class="text-button danger-link" onclick="removeEvidenceImage()" hidden>Remove image</button></div><p class="form-error" data-evidence-error role="alert" tabindex="-1"></p><div class="quest-submit-actions"><button class="button primary">Submit for review</button><small>Your teacher will be notified when your evidence is submitted.</small></div></form>`}
+function questSubmissionForm(q){if(q.evidence_policy)return policySubmissionForm(q);return `<form class="quest-submit-form" data-confirm-discard onsubmit="submitQuest(event,${q.id})"><div class="form-field"><span>Evidence type</span><div class="segmented"><label><input type="radio" name="evidence-type" value="link" checked onchange="setEvidenceType(this.value)"><span>Link</span></label><label><input type="radio" name="evidence-type" value="text" onchange="setEvidenceType(this.value)"><span>Text response</span></label><label><input type="radio" name="evidence-type" value="image" onchange="setEvidenceType(this.value)"><span>Upload image</span></label></div></div><label class="form-field" id="evidence-text-wrap"><span id="evidence-value-label">Evidence link</span><textarea id="evidence-value" rows="6" required placeholder="Paste a shareable link"></textarea></label><div class="form-field upload-field" id="evidence-image-wrap" hidden><span>Proof image</span><label class="upload-drop"><input id="evidence-image" type="file" accept="image/jpeg,image/png,image/webp" onchange="previewEvidenceImage(this)"><b>Choose an image</b><small>JPG, PNG, or WebP · maximum 2 MB</small></label><img id="image-preview" class="image-preview" alt="Selected proof preview" hidden><button id="remove-image" type="button" class="text-button danger-link" onclick="removeEvidenceImage()" hidden>Remove image</button></div><p class="form-error" data-evidence-error role="alert" tabindex="-1"></p><div class="quest-submit-actions"><button class="button primary">Submit for review</button><small>Your teacher will be notified when your evidence is submitted.</small></div></form>`}
 function studentQuestDetail(id){const q=state.student.quests.find(item=>Number(item.id)===Number(id));if(!q){state.selectedQuestId=null;return studentQuests(state.student.quests)}const s=q.submission,status=s?.status||'pending',canSubmit=!s||status==='rejected',number=String(questNumber(q)).padStart(2,'0'),due=questDueDate(q);shell(`<article class="quest-detail-page" tabindex="-1"><button class="quest-back-button" onclick="backToQuests()">${icons.tasks}<span>Back to quests</span></button><header class="quest-detail-header"><div><span class="journey-eyebrow">Quest ${number}</span><h1>${escapeHtml(q.title)}</h1><div class="quest-detail-meta">${statusPill(status)}${due?`<time datetime="${escapeHtml(due)}">Due ${formatDate(due)}</time>`:''}</div></div></header><div class="quest-detail-layout"><div class="quest-detail-main"><section class="quest-detail-section"><span class="quest-detail-label">Instructions</span><div class="quest-instructions">${questInstructions(q.description)}</div></section><section class="quest-detail-section"><span class="quest-detail-label">Submission</span><h2>Evidence requirement</h2><p class="quest-requirement">${escapeHtml(q.requirement)}</p>${s?`<div class="quest-existing-submission"><div><strong>Your submission</strong><span>Submitted ${formatDate(s.submitted_at)} · ${escapeHtml(s.evidence_type)} evidence</span></div>${evidenceDisplay(s)}</div>`:''}${canSubmit?questSubmissionForm(q):`<p class="quest-locked-note">This submission is currently ${status==='submitted'?'waiting for teacher review':'completed'}.</p>`}</section></div><aside class="quest-feedback-panel"><span class="quest-detail-label">Teacher feedback</span>${s?.feedback?`<div class="quest-feedback-status">${statusPill(status)}${s.reviewed_at?`<time>Reviewed ${formatDate(s.reviewed_at)}</time><small>Reviewed by ${escapeHtml(s.reviewer_name||'Faculty')}</small>`:''}</div><p>${escapeHtml(s.feedback)}</p>`:`<div class="quest-feedback-empty">${s&&status==='submitted'?'Your work is awaiting review. Teacher remarks will appear here.':'No teacher feedback yet.'}</div>`}</aside></div></article>`)}
-function openQuest(id){state.selectedQuestId=Number(id);if(state.page!=='quests'){location.hash='quests';return}studentQuestDetail(id);requestAnimationFrame(()=>document.querySelector('.quest-detail-page')?.focus?.())}
+function openQuest(id){state.selectedQuestId=Number(id);if(state.page!=='quests'){appRoute.hash='quests';return}studentQuestDetail(id);requestAnimationFrame(()=>document.querySelector('.quest-detail-page')?.focus?.())}
 function backToQuests(){state.selectedQuestId=null;studentQuests(state.student.quests);requestAnimationFrame(()=>document.querySelector('.quest-list-page')?.focus())}
 async function submitQuest(event,id){
   event.preventDefault();
@@ -812,7 +812,7 @@ async function submitQuest(event,id){
   button.textContent='Uploading…';
   try{
     const type=document.querySelector('input[name="evidence-type"]:checked').value;
-    const payload={type};
+    const payload={type};if(document.getElementById?.('policy-proof-link'))payload.proofLink=document.getElementById('policy-proof-link').value;
     if(type==='image'){
       const file=document.querySelector('#evidence-image').files[0];
       if(!file)throw new Error('Choose an image to upload.');
@@ -874,6 +874,7 @@ function recentDecisions(items=[]){if(!items.length)return emptyState('No decisi
 function studentProgressRows(items){if(!items.length)return emptyState('No students need attention','Students with returned work will appear here.');return `<div class="progress-rows">${items.map(s=>{const tasks=s.taskCount??state.teacher.taskCount,pct=tasks?Math.round(Number(s.verified)/tasks*100):0;return `<button onclick="openStudent('${s.id}',${s.section_id||state.sectionId})"><span class="avatar">${initials(s.name)}</span><span class="student-name"><b>${escapeHtml(s.name)}</b><small>${escapeHtml(s.section_name||'Student')}</small></span><span class="progress-cell"><span><i style="width:${pct}%"></i></span><small>${s.verified}/${tasks} verified</small></span><strong>${pct}%</strong></button>`}).join('')}</div>`}
 function courseTaskPage(content, canCreate = false) {
   const paged = state.teacher?.serverPaged;
+  if(paged){const view=classFlowLocation();return classFlowShell(view,view.section?.name||'Course tasks',content,null,{description:'Quest Card and task management',action:canCreate?'<button type="button" class="button primary" onclick="openTaskForm()">Create task</button>':''});}
   const sections = paged ? facultySections() : state.sections;
   const select = sections.length ? `<label class="course-task-field" for="course-task-section">
     <span>Class section</span><select id="course-task-section" onchange="selectCourseTaskSection(this.value)">
@@ -895,7 +896,8 @@ async function selectCourseTaskSection(id) {
 }
 
 let courseTaskRequest = 0;
-async function teacherTasks() {
+async function teacherTasks(){if(state.teacher?.serverPaged)return renderTaskWorkspace();return renderSelectedCourseTasks();}
+async function renderSelectedCourseTasks() {
   const section = state.sections.find(item => String(item.id) === String(state.sectionId));
   if (!section) return courseTaskPage(emptyState('Select a section', 'Choose a class section to view its Quest Card.'));
   if (!section.owned && !state.teacher?.serverPaged) {
@@ -1003,7 +1005,7 @@ function openTaskForm(id = null, preferredSlot = null) {
   const selected = available.includes(preferredSlot) ? preferredSlot : Number(quest?.quest_slot || available[0]);
   const options = slots.map(slot => `<option value="${slot}" ${slot === selected ? 'selected' : ''} ${used.has(slot) ? 'disabled' : ''}>Quest ${String(slot).padStart(2, '0')}${used.has(slot) ? ' · Assigned' : ''}</option>`).join('');
   const status = questStatus(quest);
-  const title = quest ? 'Edit quest' : 'Create quest';
+  const title = quest ? 'Edit task' : 'Create task';
   const saveAction = quest ? 'Save changes' : 'Save draft';
   const footer = `<button class="button secondary" type="button" onclick="closeModal()">Cancel</button>
     <button class="button ${status === 'published' || status === 'archived' ? 'primary course-task-primary' : 'secondary'}" type="submit" value="${quest ? 'save' : 'draft'}">${saveAction}</button>
@@ -1017,14 +1019,12 @@ function openTaskForm(id = null, preferredSlot = null) {
     </header>
     <div class="quest-editor-fields">
       <section aria-labelledby="quest-editor-details"><h3 id="quest-editor-details">Quest details</h3>
-        <label class="course-task-field" for="task-slot"><span>Quest slot</span><select id="task-slot" required aria-describedby="task-slot-help" onchange="document.getElementById('quest-editor-slot-number').textContent=this.selectedOptions[0].textContent">${options}</select><small id="task-slot-help">Each slot can hold one quest in this class.</small></label>
+        <label class="course-task-field" for="task-slot"><span>Quest slot</span><select id="task-slot" required aria-describedby="task-slot-help" onchange="document.getElementById('quest-editor-slot-number').textContent=this.selectedOptions[0].textContent;updateAssignmentEligibility()">${options}</select><small id="task-slot-help">Each slot can hold one quest in this class.</small></label>
         <label class="course-task-field" for="task-title"><span>Quest title</span><input id="task-title" required minlength="2" maxlength="120" placeholder="e.g. Reflect on Rizal’s education" value="${escapeHtml(quest?.title || '')}"></label>
         <label class="course-task-field" for="task-description"><span>Instructions</span><textarea id="task-description" rows="5" required minlength="5" maxlength="2000" placeholder="Describe what students should do.">${escapeHtml(quest?.description || '')}</textarea></label>
       </section>
-      <section aria-labelledby="quest-editor-evidence"><h3 id="quest-editor-evidence">Submission</h3>
-        <label class="course-task-field" for="task-requirement"><span>Evidence requirement</span><textarea id="task-requirement" rows="3" required minlength="2" maxlength="500" aria-describedby="task-evidence-help" placeholder="e.g. A written reflection with two references">${escapeHtml(quest?.requirement || '')}</textarea><small id="task-evidence-help">State what students should submit, such as text or a link.</small></label>
-      </section>
-      ${status === 'published' ? `<button type="button" value="archive" class="button quest-unpublish" onclick="saveTask(event,${quest.id})">Unpublish quest</button>` : ''}
+      <input type="hidden" id="task-requirement" value="${escapeHtml(quest?.requirement||'Provide the configured evidence.')}">
+      ${evidenceEditor(quest?.evidence_policy)}${assignmentEditor(id,section.id)}${status === 'published' ? `<button type="button" value="archive" class="button quest-unpublish" onclick="saveTask(event,${quest.id})">Unpublish quest</button>` : ''}
     </div>
     <footer class="quest-editor-footer">
       <p id="quest-editor-error" class="quest-editor-error" role="alert" tabindex="-1" hidden></p>
@@ -1040,6 +1040,7 @@ function openTaskForm(id = null, preferredSlot = null) {
   dialog.setAttribute('aria-labelledby', 'quest-editor-title');
   dialog.setAttribute('aria-describedby', 'quest-editor-description');
   const form = layer.querySelector('form');
+  updateEvidenceEditor();if(!id){updateAssignmentCount();void loadAssignmentEligibility(layer.querySelector('form'));}
   form.dataset.initial = JSON.stringify(questEditorFields());
   window.addEventListener('beforeunload', warnUnsavedQuest);
   window.visualViewport?.addEventListener('resize', syncQuestEditorViewport);
@@ -1065,7 +1066,9 @@ function questEditorFields() {
     questSlot:Number(document.querySelector('#task-slot').value),
     title:document.querySelector('#task-title').value,
     description:document.querySelector('#task-description').value,
-    requirement:document.querySelector('#task-requirement').value
+    requirement:document.querySelector('#task-requirement').value,
+    ...(document.getElementById('task-evidence-instructions')?{evidencePolicy:readEvidencePolicy()}:{}),
+    ...(document.querySelector('[name=task-section]')?{sectionIds:[...document.querySelectorAll('[name=task-section]:checked')].map(input=>Number(input.value))}:{})
   };
 }
 
@@ -1114,6 +1117,8 @@ async function saveTask(event, id) {
   if (!archive && (action !== 'save' || status !== 'archived')) {
     payload.draft = action === 'draft' || (action === 'save' && status === 'draft');
   }
+  if(!id&&!archive&&Array.isArray(payload.sectionIds)){if(!payload.sectionIds.length){errorMessage.hidden=false;errorMessage.textContent='Select at least one class.';return;}form.dataset.publishRequest ||= crypto.randomUUID();payload.requestId=form.dataset.publishRequest;if(action==='publish'&&!await confirmAction('Publish task?',payload.sectionIds.map(id=>state.sections.find(s=>Number(s.id)===id)?.name).join(', '),'Publish to '+payload.sectionIds.length+' classes'))return;}
+  if(!archive&&payload.evidencePolicy&&!payload.evidencePolicy.types.length){errorMessage.hidden=false;errorMessage.textContent='Select at least one evidence type.';return;}
   const path = archive ? `/teacher/quests/${id}/status` : id ? `/teacher/quests/${id}` : '/teacher/quests';
   const method = archive ? 'PATCH' : id ? 'PUT' : 'POST';
   const controls = [...form.querySelectorAll('button:not(:disabled), select:not(:disabled), input:not(:disabled), textarea:not(:disabled)')];
@@ -1126,7 +1131,8 @@ async function saveTask(event, id) {
   controls.forEach(control => { control.disabled = true; });
   try {
     const {quest} = await api(path, {method, body:JSON.stringify(payload)});
-    const inCurrentClass = String(state.sectionId) === String(sectionId);
+    if(typeof invalidateFacultyPages==='function')invalidateFacultyPages();
+    const inCurrentClass = String(state.sectionId) === String(sectionId) && (!quest.section_id||String(quest.section_id)===String(sectionId));
     if (inCurrentClass) applySavedTask(quest);
     closeModal({force:true});
     if (inCurrentClass && state.page === 'tasks') {
@@ -1345,7 +1351,7 @@ async function saveSection(event,id) {
     closeModal({force:true});
     showToast(id?'Class updated.':'Class created.');
     await loadData();
-    location.hash=state.teacher?.serverPaged?classFlowUrl({section:section.id}):'class';
+    appRoute.hash=state.teacher?.serverPaged?classFlowUrl({section:section.id}):'class';
   } catch(failure) {
     restore();
     error.textContent=failure.message;
@@ -1385,7 +1391,7 @@ async function confirmClassDeletion(event,id){
     state.tasks=null;
     try{localStorage.removeItem('rizlife-section');}catch{}
     closeModal({force:true});
-    location.hash='class';
+    appRoute.hash='class';
     showToast(result.cleanupPending?'Class deleted. Some private evidence files still need cleanup.':'Class deleted.',result.cleanupPending?'error':'success');
     await loadData();
   }catch(failure){
@@ -1645,5 +1651,5 @@ function enhanceStudentProgress(){const progress=app.querySelector('.journey-pro
 function enhanceProgressMoments(){enhanceTeacherProgress();enhanceStudentProgress()}
 const progressObserver=new MutationObserver(enhanceProgressMoments);progressObserver.observe(app,{childList:true,subtree:true});
 
-async function start(){const query=new URLSearchParams(location.search),confirmationUrl=query.get('confirmation_url'),hash=new URLSearchParams(location.hash.slice(1)),invitePath=location.pathname==='/accept-invite';if(confirmationUrl)return invitationLandingPage(confirmationUrl);if(hash.get('type')==='invite'&&hash.get('access_token')&&hash.get('refresh_token'))return acceptInvitation(hash);if(invitePath)return errorScreen('This invitation link is incomplete, invalid, or has expired. Open the latest invitation sent by your teacher.');try{state.user=(await api('/me')).user;await loadData();}catch(error){if(error.status===401)loginPage();else errorScreen(error.message)}}
+async function start(){const query=new URLSearchParams(location.search),confirmationUrl=query.get('confirmation_url'),hash=new URLSearchParams(appRoute.hash.slice(1)),invitePath=location.pathname==='/accept-invite';if(confirmationUrl)return invitationLandingPage(confirmationUrl);if(hash.get('type')==='invite'&&hash.get('access_token')&&hash.get('refresh_token'))return acceptInvitation(hash);if(invitePath)return errorScreen('This invitation link is incomplete, invalid, or has expired. Open the latest invitation sent by your teacher.');try{state.user=(await api('/me')).user;await loadData();}catch(error){if(error.status===401)loginPage();else errorScreen(error.message)}}
 start();

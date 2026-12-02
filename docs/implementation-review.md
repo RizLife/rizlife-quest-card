@@ -769,3 +769,161 @@ breadcrumbs, and 375/768/1440px containment. Screenshots are local fixtures unde
 `.openai/classes-refinement/`. The broader faculty browser harness was adjusted for
 the removed roster controls but was not rerun end to end for this refinement.
 Live Supabase sessions remain unverified. No commit, push or deployment performed.
+
+## Clean routing, class-based Tasks and configurable proof — 2 December 2026
+
+### Routing and navigation
+
+`public/router.js` adapts the existing vanilla-JavaScript view dispatcher to the
+History API. Internal links expose clean paths, clicks push history, Popstate
+restores the corresponding view, and query filters remain in the URL. The previous
+view hash representation is internal only. Old view hashes upgrade via replaceState
+without an extra Back entry; non-view hashes, including Supabase invitation tokens,
+remain intact for the existing invitation/session workflow. The app entrypoint has
+a root base URL so CSS, scripts and assets load on nested routes.
+
+Examples: `/overview`, `/tasks`, `/classes`, `/classes/my-classes/1`,
+`/classes/shared-classes/<faculty-id>/2`, `/tasks/my-classes/1`,
+`/reviews/my-classes/1/student/<student-id>`. The Node request handler serves the
+entrypoint for these route families, while API handling and missing-asset errors
+stay separate. Vercel has explicit route-family rewrites after the API rewrite.
+Direct access, refresh and Back/Forward are tested locally; deployed Vercel behavior
+is not claimed verified without an authorized deployment.
+
+The sidebar retains its established appearance and persistence. Its desktop
+hamburger becomes a compact panel-left collapse control, with Collapse/Expand
+labels/tooltips, focus/hover feedback and directional change in collapsed state.
+The existing mobile navigation drawer remains in use.
+
+### Tasks and evidence workflow
+
+Tasks now browses My classes or shared faculty/classes using the existing class
+flow. Class cards show published/draft counts from a batched metadata endpoint,
+without enrollment/progress duplication. Selecting a class opens its Quest Card.
+The large filter bar and primary section dropdown are bypassed for the current
+paged faculty workspace. Shared classes remain read-only for task management.
+
+Create task provides search, owned-class checkboxes, All my classes, Clear selection,
+a selected count and an explicit publishing confirmation. Eligibility reflects the
+chosen Quest Card slot: occupied or unavailable assignments are disabled. The
+server revalidates ownership and slot uniqueness transactionally. The same evidence
+policy is supplied to every selected class. Existing unsupported fields—points,
+deadlines and scheduled publishing—are not invented or displayed as fake counts.
+
+Evidence requirements have two checkboxes: Proof link and Image upload. With both
+enabled, radios choose either accepted type or both required. Additional instructions
+are optional. The student form reflects those rules, uses native URL/file validation,
+and preserves the existing submission/revision lifecycle. Faculty quest/review panels
+show the policy and instructions. Evidence rendering handles a clickable proof link
+and an image preview together; previews still load through the authorized review
+endpoint. Legacy quests with a null policy retain link/text/image submissions.
+
+### Database changes and security
+
+`supabase/task-publishing-migration.sql` is a required staging-first update for the
+new publishing/evidence capabilities. It adds nullable quest `evidence_policy` and
+`publication_id`, nullable attempt `proof_link`, and `task_publications`. The latter
+stores the immutable original definition, actor, selected classes and idempotency
+request ID. Existing section-specific quest rows remain the assignment model because
+student attempts and the 24-slot constraint already reference them. Definition fields
+are materialized into those rows for backward compatibility; this avoids rewriting
+the academic submission model. Editing explicitly changes only that class's row,
+leaving other assignments and the publication receipt intact.
+
+The service-only `publish_task` RPC checks an active teacher and owned active
+classes, locks the request, and inserts every assignment in one transaction. A slot
+collision rolls everything back. Repeating the same actor/request/body returns the
+existing assignments; reusing the key for another body is rejected. Ownership is
+rechecked on retries. Assignment guards/FKs prevent attaching an unrelated class
+to a publication, and a unique publication/class index prevents duplicate assignment.
+No shared-review right is converted into an editing/publishing right.
+
+Policy shape and direct submission type requirements are checked in PostgreSQL as
+well as the HTTP layer. Configured image evidence must use that student's quest
+storage prefix. Proof URLs must use HTTP(S), including when submitted directly.
+The HTTP upload flow retains enrollment checks, pending/latest-attempt protection,
+JPEG/PNG/WebP signature validation, private storage, non-overwriting random paths,
+orphan cleanup on failed insertion and short-lived signed URLs. New image requests
+are capped at 2 MB in the application; old stored images are unaffected. Private
+Storage behavior is reused, not replaced by a second upload system. Actual Supabase
+Storage policies/URL delivery still require staging verification.
+
+The new RPC does not become a boot prerequisite. An absent publishing RPC gives
+a task-operation-specific 503. Missing evidence columns also produce an installation
+message rather than an opaque database response. Apply after the collaborative
+review migration in a backed-up staging project; the new migration is transactional
+and rerunnable. No live migration or production academic write was performed.
+
+### Loading and measured performance
+
+Review filter labels stay visible with no fabricated zero or dash counts. Loading
+uses small row-shaped skeletons. Existing query deduplication, abort/stale-response
+checks, per-user caches and permission-change invalidation remain in place. Changed
+or revoked scopes discard cached results; no new cross-user cache was introduced.
+Unchanged cached views are reused, while changed data may show a brief refresh state.
+
+Tasks class changes now fetch quests directly instead of first waiting for an unused
+dashboard summary. Class counts/occupied slots are aggregated in one batched query
+and returned as small per-class summaries. Publishing ownership is checked inside
+the transaction rather than through one HTTP-layer query per selected class.
+Submission duplicate detection now reads only the latest ID/status for that student
+and quest, replacing the old full-history enrichment and evidence-signing path.
+
+Measured browser comparison used an unchanged **d6486fa** checkout and the working
+version on separate loopback fixture servers, identical browser/viewport and no
+artificial app delay. Switching Tasks from class 1 to class 2:
+
+| Version | API requests | Elapsed in the measured sample |
+| --- | --- | --- |
+| Committed baseline | dashboard + quests (2) | 82 ms |
+| Working refinement | quests only (1) | 67 ms |
+
+That sample removes one request/serial dependency; the timing is not a statistically
+established production speedup. A separate focused run measured a cold Tasks view at
+240 ms / 4 API calls and a cached return at 10 ms / 0 additional calls. Raw fixture
+results are in `.openai/task-refinement/`. Live Supabase latency, PostgREST query
+plans, Storage delivery and production Vercel timings remain unmeasured.
+
+### Verification, files and limits
+
+Full application regression: **136 passed, 0 failed**. New PostgreSQL tests execute
+the migration twice, publish to two classes, reject unauthorized owners, retry
+idempotently, roll back duplicate-slot publishing, isolate edits and submissions,
+enforce proof combinations and reject forged storage prefixes/URLs. Existing review
+concurrency, attribution, enrollment and permission tests remain green. Router tests
+cover route conversion, invitation token preservation and rewrite configuration.
+The real Node handler is tested on nested paths and missing assets.
+
+The focused browser workflow passes multi-class creation, slot-aware selection,
+required-both student submission, faculty proof-link/image display and verification,
+legacy deep links, clean URL refresh, Back/Forward, persistent sidebar collapse and
+375/768/1440px editor containment, with no page errors. Authentication browser QA
+passes **38 grouped checks**, including registration, password visibility alignment,
+logout, focus and responsive cases. Browser records are synthetic; PostgreSQL is
+disposable. No claim of live Supabase integration is made. The older broad faculty
+browser script still targets the previous hash/dropdown UI and needs adaptation
+before it can replace the focused new-feature browser checks.
+The existing platform-wide responsive script also passed **26 checks** covering
+both roles across its desktop, tablet, mobile and landscape viewport matrix.
+
+Created: `public/router.js`, `public/task-workspace.js`, `public/task-evidence.js`,
+`public/task-evidence.css`, `src/server/evidence-policy.mjs`,
+`supabase/task-publishing-migration.sql`, `tests/evidence-policy.test.mjs`,
+`tests/router.test.mjs`, `tests/clean-route-serving.test.mjs`,
+`scripts/check-task-refinement.mjs`, and `scripts/measure-task-navigation.mjs`.
+Updated: application entrypoint/HTML, class flow, faculty/review/Quest Card helpers,
+notification routing, HTTP handlers, Vercel config, isolated fixtures, authentication
+browser fixture, affected unit harnesses, package checks, README and this report.
+
+Screenshots under `docs/screenshots/tasks-evidence/` show fixture records only.
+
+- [Tasks desktop](screenshots/tasks-evidence/tasks-desktop.png)
+- [Task editor desktop](screenshots/tasks-evidence/editor-desktop.png)
+- [Task editor mobile](screenshots/tasks-evidence/editor-mobile.png)
+- [Student link-and-image form](screenshots/tasks-evidence/student-proof-mobile.png)
+- [Faculty evidence review](screenshots/tasks-evidence/faculty-proof-desktop.png)
+
+Remaining release work: provision authorized staging accounts, apply the migration
+there, verify private uploads and retries through actual Supabase/PostgREST, then
+validate deployed deep links when deployment is authorized. No commit, push or
+deployment has been made for this request.

@@ -46,7 +46,7 @@ async function openNotificationReview(id) {
   state.reviewStatus = review.status === 'submitted' ? 'pending' : review.status === 'rejected' ? 'returned' : 'verified';
   state.reviewSearch = '';
   state.reviewPage = 1;
-  location.hash = 'reviews';
+  appRoute.hash = 'reviews';
   route();
   openReview(id);
 }

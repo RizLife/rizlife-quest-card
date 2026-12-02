@@ -54,7 +54,7 @@ test('Quest Card is responsive and exposes accessible status text', () => {
 });
 
 test('student queries return only active quests from enrolled classes with stable slots', () => {
-  assert.match(server, /select\('id,title,description,requirement,section_id,quest_slot'\)/);
+  assert.match(server, /select\('\*'\)\.in\('section_id',sectionIds\)/);
   assert.match(server, /\.in\('section_id',sectionIds\)\.eq\('active', true\)/);
   assert.match(server, /section_students.*student_id/s);
 });

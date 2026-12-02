@@ -135,7 +135,7 @@ function showQuestEvidence(panel,focus=false){
   dialog.innerHTML=`${questPanelHeader(`Quest ${quest.quest_slot}`,quest.title)}
     <p class="quest-panel-status ${status}">${questCardIcon(status)}${questCardStates[status]?.label||'Not started'}</p>
     <div class="detail-block"><span>Instructions</span><div class="quest-instructions">${questInstructions(quest.description)}</div></div>
-    <div class="detail-block"><span>Evidence requirement</span><p>${escapeHtml(quest.requirement||'')}</p></div>
+    <div class="detail-block"><span>Evidence requirement</span>${evidenceRequirementDescription(quest)}</div>
     ${submission?`<div class="detail-block"><span>Submitted evidence</span><p><time datetime="${escapeHtml(submission.submitted_at)}">${formatDate(submission.submitted_at)}</time></p>${evidenceDisplay(submission)}</div>`:'<p>No evidence submitted yet.</p>'}
     ${verification}${notes}${mode==='reviewer'&&submission?reviewHistory(submission):''}
     ${canSubmit?questSubmissionForm(quest):''}

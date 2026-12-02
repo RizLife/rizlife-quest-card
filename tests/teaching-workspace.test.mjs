@@ -15,8 +15,8 @@ const sections=[
 function workspace(selection={}) {
   const state={facultyScope:'owned',academicTerm:'all',assignedFacultyId:'all',sectionId:'all',user:{id:'a'},sections,...selection};
   const context=vm.createContext({state,URLSearchParams,Map,AbortController,icons:{tasks:'',people:'',check:''},initials:name=>name.split(' ').map(n=>n[0]).join(''),escapeHtml:value=>String(value).replaceAll('<','&lt;').replaceAll('"','&quot;')});
-  vm.runInContext(readFileSync(new URL('../public/teaching-workspace.js',import.meta.url),'utf8'),context);
-  const run=expression=>JSON.parse(JSON.stringify(vm.runInContext(expression,context)));
+  runClient(readFileSync(new URL('../public/teaching-workspace.js',import.meta.url),'utf8'),context);
+  const run=expression=>JSON.parse(JSON.stringify(runClient(expression,context)));
   return {state,context,run};
 }
 test('teaching state validates term, faculty and dependent section as a single selection',()=>{
@@ -49,7 +49,7 @@ test('section options and summary follow assigned faculty and preserve aggregate
 });
 test('global review search overrides queries explicitly without overwriting teaching selection',()=>{
   const {context,state,run}=workspace({facultyScope:'shared',academicTerm:'Term A',assignedFacultyId:'b',sectionId:3,reviewGlobal:true,reviewSearch:'Student',reviewStatus:'pending',reviewSort:'oldest',reviewPage:1,reviewTeacher:'all',reviewFrom:'',reviewTo:''});
-  vm.runInContext(readFileSync(new URL('../public/faculty-pages.js',import.meta.url),'utf8'),context);
+  runClient(readFileSync(new URL('../public/faculty-pages.js',import.meta.url),'utf8'),context);
   const params=new URLSearchParams(run("facultyPagePath('reviews')").split('?')[1]);
   assert.equal(params.get('access'),'all');assert.equal(params.get('sectionId'),'all');assert.equal(params.get('facultyId'),'all');assert.equal(params.get('term'),'all');
   assert.equal(state.sectionId,3);assert.equal(state.assignedFacultyId,'b');assert.equal(state.academicTerm,'Term A');
@@ -64,7 +64,7 @@ test('review URLs scope queries independently of the teaching toolbar and never 
   const {context,state,run}=workspace({page:'reviews',sectionId:1,facultyScope:'owned',academicTerm:'Term B'});
   context.location={hash:'#reviews?scope=shared&faculty=b&section=3'};
   for(const file of ['class-flow.js','faculty-pages.js']){
-    vm.runInContext(readFileSync(new URL(`../public/${file}`,import.meta.url),'utf8'),context);
+    runClient(readFileSync(new URL(`../public/${file}`,import.meta.url),'utf8'),context);
   }
   const params=()=>new URLSearchParams(run("facultyPagePath('reviews')").split('?')[1]);
   assert.equal(run('classFlowLocation().section.name'),'Section 3');
@@ -81,3 +81,5 @@ test('review URLs scope queries independently of the teaching toolbar and never 
   assert.equal(state.sectionId,1);
   assert.equal(state.academicTerm,'Term B');
 });
+
+function runClient(code,context,...options){context.appRoute=context.location||context.appRoute||{hash:''};return vm.runInContext(code,context,...options);}

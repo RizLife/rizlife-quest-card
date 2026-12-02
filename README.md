@@ -247,6 +247,41 @@ See `docs/implementation-review.md` for validation results and remaining limits.
 
 ## Project structure
 
+### Clean routes, task publishing and evidence configuration
+
+Faculty pages now use History API routes such as `/tasks`,
+`/classes/my-classes/1`, `/classes/shared-classes/<faculty-id>/2`, and
+`/reviews/my-classes/1/student/<student-id>`. Existing view hashes upgrade to clean
+URLs; invitation token hashes remain available for the existing session exchange.
+The Node handler and Vercel rewrites serve the app on direct route refreshes.
+
+Tasks uses the same My/Shared class browsing pattern. Create task supports a
+searchable, slot-aware selection of owned classes and individual or multi-class
+publishing. Shared review access does not grant publishing rights. Each assignment
+keeps its own quest ID, student attempts and review history; editing changes only
+the selected class assignment. Scheduled publishing, points and deadlines are not
+added because this schema does not currently support those fields.
+
+Apply `supabase/task-publishing-migration.sql` to a backed-up staging project after
+the collaborative-review migration before enabling these publishing/evidence
+features. The migration is transactional and rerunnable. It adds an immutable
+publication definition/request record, class-assignment linkage, optional evidence
+policies and optional proof links on attempts. Legacy quests retain their old
+evidence behavior. Missing new schema reports an operation-specific update error;
+it does not make workspace startup depend on the new publishing RPC.
+
+Configured quests allow proof links, image uploads, either type, or both required.
+Additional proof instructions are optional. New image submissions use the existing
+private bucket and signed URL path, with JPEG/PNG/WebP signatures and a **2 MB**
+application limit to keep base64 JSON requests bounded. Existing stored images are
+still readable. Production Storage integration was not verified in this checkout.
+
+`npm run test:task-refinement` runs the isolated task/evidence browser workflow.
+Start the loopback fixture first and configure the installed Playwright module and
+browser as for the other browser checks. `scripts/measure-task-navigation.mjs`
+compares an unchanged committed fixture on port 8875 with the working fixture on
+8876; it reports fixture timings and API requests, not production performance.
+
 ```text
 public/               Browser interface served by Node
 src/server/           HTTP server, routes, auth, and utilities

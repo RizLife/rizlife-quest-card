@@ -46,11 +46,11 @@ test('unassigned Overview never announces completion and draft editor exposes pu
     document.querySelector=()=>null;
     questEditorFields=()=>({questSlot:3});
     openModal=content=>{globalThis.html=content;return {classList:{add(){}}, querySelector:selector=>selector==='form'?form:dialog}};
-    state.sectionId=1;state.tasks={quests:[{id:42,quest_slot:1}]};openTaskForm(null,3);
+    evidenceEditor=()=>'<input type="checkbox" name="task-evidence-type">';assignmentEditor=()=>'<input type="checkbox" name="task-section">';updateEvidenceEditor=()=>{};updateAssignmentCount=()=>{};loadAssignmentEligibility=async()=>{};state.sectionId=1;state.tasks={quests:[{id:42,quest_slot:1}]};openTaskForm(null,3);
   `,c);
   assert.match(c.html,/<option value="3" selected/);
   assert.match(c.html,/<option value="1"\s+disabled/);
   assert.match(c.html,/value="draft">Save draft/);
   assert.match(c.html,/value="publish">Publish quest/);
-  assert.doesNotMatch(c.html,/type="checkbox"/);
+  assert.match(c.html,/type="checkbox"/);
 });
