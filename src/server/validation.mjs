@@ -22,3 +22,25 @@ export function emailAddress(value, label = 'Email address') {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new HttpError(400, `Enter a valid ${label.toLowerCase()}.`);
   return email;
 }
+
+export function manualEnrollmentFields(body) {
+  const part=(value,label,optional=false)=>{
+    if(optional&&(value==null||value===''))return '';
+    if(typeof value!=='string')throw new HttpError(400,`Enter a valid ${label.toLowerCase()}.`);
+    if(optional&&!value.trim())return '';
+    const name=requiredText(value,label,100).normalize('NFC').replace(/\s+/gu,' ');
+    if(!/^[\p{L}\p{M} .’'ʼ\p{Pd}]+$/u.test(name)||!/\p{L}/u.test(name))
+      throw new HttpError(400,`Enter a valid ${label.toLowerCase()}.`);
+    return name;
+  };
+  const name=requiredText([
+    part(body.firstName,'First name'),
+    part(body.middleName,'Middle name',true),
+    part(body.lastName,'Last name')
+  ].filter(Boolean).join(' '),'Full name',100);
+  if(typeof body.studentNumber!=='string')throw new HttpError(400,'Student ID is required.');
+  const studentNumber=requiredText(body.studentNumber,'Student ID',100);
+  const email=emailAddress(body.email,'School email');
+  if(!email.endsWith('@student.apc.edu.ph'))throw new HttpError(400,'Use the student’s official @student.apc.edu.ph email address.');
+  return {name,studentNumber,email};
+}

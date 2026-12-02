@@ -224,5 +224,59 @@ test('PostgreSQL migration, academic scale, role policies and transactional revi
       assert.equal((await db.query('select reviewer_name from review_events where id=$1',[before.id])).rows[0].reviewer_name,before.reviewer_name);
       assert.notEqual(before.reviewer_name,'Dr. María-José Reyes');
     });
+    await t.test('campus access includes ungranted classes and keeps decisions atomic and attributed',async()=>{
+      const campus=readFileSync(new URL('../supabase/campus-faculty-review-migration.sql',import.meta.url),'utf8');
+      await db.exec(campus);
+      await db.exec(campus);
+      const scope=(await db.query('select faculty_review_catalog($1) data',[stranger])).rows[0].data;
+      assert.ok(scope.some(section=>Number(section.id)===1));
+      await assert.rejects(db.query('select faculty_review_catalog($1)',[learner]),{code:'42501'});
+      await asUser('authenticated',stranger,async()=>{
+        assert.equal((await scalar('select count(*)::int n from sections where id=1')).n,1);
+        assert.equal((await scalar('select count(*)::int n from section_students where section_id=1')).n,30);
+        await assert.rejects(db.query('delete from sections where id=1'),{code:'42501'});
+        await assert.rejects(db.query('select faculty_review_catalog($1)',[owner]),{code:'42501'});
+      });
+      await asUser('authenticated',learner,async()=>{
+        assert.equal((await scalar('select count(*)::int n from sections where id=20')).n,0);
+      });
+      const scoped=(await db.query("select faculty_workspace($1,1,'shared',null,'sections') data",[stranger])).rows[0].data;
+      assert.equal(scoped.sections[0].owned,false);
+      const attempt=(await db.query("select s.id from submissions s join quests q on q.id=s.quest_id where q.section_id=20 and s.status='submitted' limit 1")).rows[0];
+      const sectionOwner=await teacher(10);
+      const decisions=await Promise.allSettled([stranger,sectionOwner].map(actor=>db.query("select review_submission($1,$2,20,'verified','Checked.')",[actor,attempt.id])));
+      assert.equal(decisions.filter(result=>result.status==='fulfilled').length,1);
+      assert.equal(decisions.find(result=>result.status==='rejected').reason.code,'40001');
+      const {rows}=await db.query('select reviewer_id,owner_id from review_events where submission_id=$1',[attempt.id]);
+      assert.equal(rows.length,1);
+      assert.equal(rows[0].owner_id,sectionOwner);
+      assert.ok([stranger,sectionOwner].includes(rows[0].reviewer_id));
+      await db.query('update profiles set active=false where id=$1',[stranger]);
+      await assert.rejects(db.query('select faculty_review_catalog($1)',[stranger]),{code:'42501'});
+      await asUser('authenticated',stranger,async()=>assert.equal((await scalar('select count(*)::int n from sections where id=20')).n,0));
+    });
+    await t.test('class deletion blocks pending registrations and keeps accounts and review snapshots',async()=>{
+      const sectionOwner=await teacher(10),enrolledStudent=await student(600);
+      await assert.rejects(db.query('select delete_owned_class($1,20)',[owner]),{code:'P0002'});
+      await db.query("insert into pending_student_requests(section_id,student_id,name,email,student_number) values(20,$1,'Pending student','pending@student.apc.edu.ph','QA-123')",[learner]);
+      await assert.rejects(db.query('select delete_owned_class($1,20)',[sectionOwner]),{code:'55000'});
+      await db.query('delete from pending_student_requests where section_id=20');
+      const eventCount=(await scalar('select count(*)::int n from review_events where section_id=20')).n;
+      await db.query('select delete_owned_class($1,20)',[sectionOwner]);
+      assert.equal((await scalar('select count(*)::int n from quests where section_id=20')).n,0);
+      assert.equal((await scalar('select count(*)::int n from section_students where section_id=20')).n,0);
+      assert.equal((await scalar('select count(*)::int n from review_events where section_id=20')).n,eventCount);
+      assert.equal((await db.query('select active from profiles where id=$1',[enrolledStudent])).rows[0].active,true);
+      assert.equal((await db.query('select count(*)::int n from auth.users where id=$1',[enrolledStudent])).rows[0].n,1);
+    });
+    await t.test('replace code is owner-only and a failed replacement leaves the current code active',async()=>{
+      const first='RZ-ABC123-DEF456',second='RZ-ABC456-DEF789',hash='a'.repeat(64);
+      await assert.rejects(db.query('select replace_owned_class_code($1,1,$2,$3)',[reviewer,first,hash]),{code:'P0002'});
+      await db.query('select replace_owned_class_code($1,1,$2,$3)',[owner,first,hash]);
+      await assert.rejects(db.query('select replace_owned_class_code($1,1,$2,$3)',[owner,second,hash]),{code:'23505'});
+      assert.equal((await scalar('select code from section_join_codes where section_id=1 and revoked_at is null')).code,first);
+      await db.query('select replace_owned_class_code($1,1,$2,$3)',[owner,second,'b'.repeat(64)]);
+      assert.equal((await scalar('select code from section_join_codes where section_id=1 and revoked_at is null')).code,second);
+    });
   } finally {await db.close()}
 });

@@ -52,7 +52,7 @@ Each invitation records the teacher-selected section in both the student enrollm
 
 ### Bulk student import
 
-Teachers can preview and import CSV or Excel rosters from the Students page. Required columns are `Student Name` and `Student Email`; `Student ID` and `Section` are optional. Before enabling this feature on an existing database, run `supabase/student-number-migration.sql` once in the Supabase SQL Editor. Imports are limited to 500 rows and 2.5 MB, are validated again on the server, and only target sections owned by the signed-in teacher.
+Faculty enroll students individually from **Class settings ? Enroll student**. First and last name, Student ID, and the official @student.apc.edu.ph email are required. The existing profile display name stores the submitted name parts together. Existing student names are preserved.
 
 Teachers can also use **Add student** for manual, one-at-a-time enrollment. The manual form accepts the same name, email, and optional Student ID fields. Existing accounts are linked to the selected section; new accounts receive a prepared Outlook invitation.
 
@@ -142,31 +142,21 @@ decision snapshots, owner notifications, and transactional verification.
 Existing decisions with recorded faculty and review timestamps are backfilled;
 missing historical attribution is not invented.
 
-In **Classes**, select an owned section and open **Review access** to grant or
-revoke another active faculty member. **Shared sections** shows classes explicitly
-shared with the signed-in faculty member. Shared access allows student search,
-evidence review, approval, and return for revision. It never grants quest editing,
-roster management, invitation code access, or class deletion. Cross-faculty
-decisions appear under **Notifications → Library verification updates**.
+After the collaborative-review, faculty-workspace, and student-review-workspace migrations, apply
+`supabase/campus-faculty-review-migration.sql` in Supabase. Test in staging first.
+It replaces individual reviewer grants with academic read and review access to active classes for
+active, administrator-provisioned faculty. Existing grant rows and review snapshots are preserved.
+If the new migration has not been applied, the app retains its previous review limits and class deletion requires the migration.
 
-In the Phase 2 class directory, **Review access**, invitation codes, editing and
-deletion are grouped under **Class settings** for the selected owned class.
-Other authorized faculty can inspect its Quest Card and review student work,
-while administrative controls remain owner-only. The navy-and-gold **Teaching
-workspace** is shared across Overview, Tasks, Reviews and Classes. **My sections**
-offers academic term and owned-section selection; **Shared sections** adds a
-searchable assigned-faculty picker followed by that faculty's authorized sections.
-Each hierarchy includes aggregate viewing, and changing a parent selection resets
-the dependent section. Terms come from recorded class data; unspecified and
-historical terms are preserved. Faculty names use the existing verified-title
-formatter, and picker counts represent accessible sections and student enrollments.
+**Shared classes** lists other faculty and their active classes. Faculty can inspect enrolled
+students and review submissions. Only the class owner can edit or delete a class, manage enrollment
+or invitation codes, and modify quests. Cross-faculty reviews retain the reviewer and class owner
+in the audit trail and notify the owner. Reviews still supports search across authorized classes.
 
-Reviews also provides **Search all authorized sections**. This searches owned and
-explicitly shared sections across recorded terms without changing the retained
-workspace selection. The review desk states when this broader search is active.
-The server validates assigned-faculty filters against explicit grants before reading
-students, summaries or reviews. This selector redesign requires no new migration,
-RPC signature, environment variable, dependency or database table.
+Class deletion requires a typed confirmation and blocks while registrations are pending.
+Student accounts and decision snapshots are preserved. Private evidence files are removed after
+the database transaction; the app reports any storage cleanup failure.
+
 
 ### Student-centered review desk (Phase 3)
 

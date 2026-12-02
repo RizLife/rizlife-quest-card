@@ -1,7 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { extname, isAbsolute, join, normalize, relative } from 'node:path';
-import ExcelJS from 'exceljs';
 import { admin, config, createAuthClient } from './config.mjs';
 import { allRows, latestAttempts, rowsByIds } from './data.mjs';
 import { facultyAccess, listActiveFaculty } from './faculty.mjs';
@@ -11,7 +10,7 @@ import {optionalMetadata,optionalMetadataByIds,latestQuestMetadata} from './work
 import { facultyDisplayName } from './faculty-name.mjs';
 import { createAuthorizer } from './auth.mjs';
 import { HttpError, getCookies, parseJsonBody as parseBody, sendJson as send } from './http.mjs';
-import { emailAddress, httpUrl, requiredText as assertText } from './validation.mjs';
+import { emailAddress, httpUrl, requiredText as assertText, manualEnrollmentFields } from './validation.mjs';
 
 const root = config.publicDirectory;
 const access = facultyAccess(admin);
@@ -285,11 +284,23 @@ function studentRegistrationName(body) {
 }
 
 async function createStoredJoinCode(sectionId, teacherId) {
+  let useLegacy=false;
   for (let attempt=0;attempt<3;attempt++) {
     const code=createJoinCode();
+    const hash=hashJoinCode(normalizeJoinCode(code));
+    if(!useLegacy){
+      const {error}=await admin.rpc('replace_owned_class_code',{p_actor:teacherId,p_section:sectionId,p_code:code,p_hash:hash});
+      if(!error)return {code};
+      if(error.code==='23505'&&attempt<2)continue;
+      if(!['PGRST202','42883'].includes(error.code))throw error;
+      // Compatibility until the campus migration is installed.
+      useLegacy=true;
+      const revoked=await admin.from('section_join_codes').update({revoked_at:new Date().toISOString()}).eq('section_id',sectionId).is('revoked_at',null);
+      if(revoked.error)throw revoked.error;
+    }
     // Keep a far-future value for databases created with the original required
     // expires_at column. Join-code validity is controlled only by revocation.
-    const { error }=await admin.from('section_join_codes').insert({section_id:sectionId,code,code_hash:hashJoinCode(normalizeJoinCode(code)),created_by:teacherId,expires_at:'9999-12-31T23:59:59.999Z'});
+    const { error }=await admin.from('section_join_codes').insert({section_id:sectionId,code,code_hash:hash,created_by:teacherId,expires_at:'9999-12-31T23:59:59.999Z'});
     if (!error) return {code};
     if (error.code!=='23505' || attempt===2) throw error;
   }
@@ -326,65 +337,25 @@ async function inviteStudentAccount(email, name, sectionIds, studentNumber=null)
   const { data:created,error:createError } = await admin.auth.admin.generateLink({type:'invite',email,options:{
     data:{name,role:'student',section_names:sectionNames.join(', ')},redirectTo:`${config.appUrl}/accept-invite`
   }});
+  if (createError?.code==='email_exists'||createError?.code==='user_already_exists')
+    throw new HttpError(409,'This school email already has an account.');
   if (createError) throw new HttpError(400,createError.message);
+  let profileCreated=false;
   try {
     const { error:profileError } = await admin.from('profiles').insert({id:created.user.id,name,role:'student',student_number:studentNumber||null});
     if (profileError) throw profileError;
+    profileCreated=true;
     const enrollments = uniqueSectionIds.map(sectionId=>({section_id:sectionId,student_id:created.user.id}));
     const { error:enrollmentError } = await admin.from('section_students').insert(enrollments);
     if (enrollmentError) throw enrollmentError;
   } catch(error) {
-    await admin.auth.admin.deleteUser(created.user.id);
+    if(profileCreated)await admin.auth.admin.deleteUser(created.user.id);
+    if(error.code==='23505')throw new HttpError(409,'This student ID or school email is already in use.');
     throw error;
   }
   const actionLink=created.properties?.action_link;
   if(!actionLink)throw new HttpError(500,'The secure invitation link could not be generated.');
   return {...created.user,invitationUrl:`${config.appUrl}/accept-invite?confirmation_url=${encodeURIComponent(actionLink)}`,sectionNames};
-}
-
-const rosterAliases={name:['student name','full name','name','student_name'],email:['student email','email address','email','student_email'],studentNumber:['student id','student number','student no','student_id','id number'],section:['section','class','class section','assigned section']};
-const normalizeHeader=value=>String(value||'').trim().toLowerCase().replace(/[_-]+/g,' ').replace(/\s+/g,' ');
-function mapRosterRows(rawRows,sections,defaultSectionId){
-  if(!rawRows.length)throw new HttpError(400,'The roster file is empty.');
-  const headers=Object.keys(rawRows[0]).map(key=>[key,normalizeHeader(key)]),mapping={};
-  for(const [field,aliases] of Object.entries(rosterAliases)){const found=headers.find(([,header])=>aliases.includes(header));if(found)mapping[field]=found[0]}
-  if(!mapping.name||!mapping.email)throw new HttpError(400,'The file must include Student Name and Student Email columns.');
-  const sectionsByName=new Map();
-  for(const section of sections){const key=normalizeHeader(section.name);if(!sectionsByName.has(key))sectionsByName.set(key,[]);sectionsByName.get(key).push(section)}
-  const sectionById=new Map(sections.map(section=>[Number(section.id),section]));
-  const seenEmails=new Set(),seenNumbers=new Set();
-  return rawRows.slice(0,500).map((raw,index)=>{
-    const name=String(raw[mapping.name]||'').trim(),email=String(raw[mapping.email]||'').trim().toLowerCase(),studentNumber=String(mapping.studentNumber?raw[mapping.studentNumber]||'':'').trim();
-    const sectionValue=String(mapping.section?raw[mapping.section]||'':'').trim();
-    const matches=sectionsByName.get(normalizeHeader(sectionValue))||[];
-    const defaultSection=sectionById.get(Number(defaultSectionId));
-    const section=sectionValue?(matches.length===1?matches[0]:matches.find(item=>item.id===defaultSection?.id)):defaultSection;
-    const errors=[];
-    if(sectionValue&&matches.length>1&&!section)errors.push('This class name exists in multiple terms. Select its term-specific default section.');
-    if(name.length<2||name.length>100)errors.push('Enter a student name between 2 and 100 characters.');
-    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>200)errors.push('Enter a valid student email address.');
-    if(!section)errors.push(sectionValue?'Section is not assigned to you.':'Choose a section or include a Section column.');
-    if(seenEmails.has(email))errors.push('Duplicate email in this file.');else if(email)seenEmails.add(email);
-    if(studentNumber&&seenNumbers.has(studentNumber.toLowerCase()))errors.push('Duplicate student ID in this file.');else if(studentNumber)seenNumbers.add(studentNumber.toLowerCase());
-    return {row:index+2,name,email,studentNumber,sectionId:section?.id||null,sectionName:section?.name||sectionValue,status:errors.length?'invalid':'valid',errors};
-  });
-}
-async function parseRosterFile(file){
-  const filename=assertText(file?.name,'File name',180),extension=extname(filename).toLowerCase();
-  if(!['.csv','.xlsx'].includes(extension))throw new HttpError(400,'Upload a .csv or .xlsx roster file.');
-  const encoded=assertText(file?.data,'Roster file',4_000_000),buffer=Buffer.from(encoded,'base64');
-  if(!buffer.length||buffer.length>2_500_000)throw new HttpError(413,'Roster files must be 2.5 MB or smaller.');
-  if(extension==='.csv'){
-    const text=buffer.toString('utf8').replace(/^\uFEFF/,'');
-    const lines=text.split(/\r?\n/).filter(line=>line.trim());
-    const parseLine=line=>{const result=[];let value='',quoted=false;for(let i=0;i<line.length;i++){const char=line[i];if(char==='"'&&quoted&&line[i+1]==='"'){value+='"';i++}else if(char==='"')quoted=!quoted;else if(char===','&&!quoted){result.push(value.trim());value=''}else value+=char}result.push(value.trim());return result};
-    const headers=parseLine(lines.shift()||'');return lines.map(line=>Object.fromEntries(headers.map((header,index)=>[header,parseLine(line)[index]||''])));
-  }
-  const workbook=new ExcelJS.Workbook();await workbook.xlsx.load(buffer);const sheet=workbook.worksheets[0];
-  if(!sheet)throw new HttpError(400,'The workbook does not contain a worksheet.');
-  const headers=sheet.getRow(1).values.slice(1).map(value=>String(value||'').trim());const rows=[];
-  sheet.eachRow((row,rowNumber)=>{if(rowNumber===1)return;const values=row.values.slice(1);if(values.some(value=>String(value??'').trim()))rows.push(Object.fromEntries(headers.map((header,index)=>[header,String(values[index]??'').trim()]))) });
-  return rows;
 }
 
 async function handleApi(req, res, url) {
@@ -676,34 +647,6 @@ async function handleApi(req, res, url) {
     return send(res,200,{faculty:await listActiveFaculty(admin,teacher.id)});
   }
 
-  const reviewersMatch = path.match(/^\/api\/teacher\/sections\/(\d+)\/reviewers$/);
-  if (reviewersMatch) {
-    const teacher = await requireUser(req, 'teacher');
-    const section = await requireOwnedSection(teacher.id, reviewersMatch[1]);
-    if (req.method === 'GET') {
-      const [faculty, grants] = await Promise.all([
-        listActiveFaculty(admin,teacher.id),
-        allRows(() => admin.from('section_reviewers').select('teacher_id,created_at').eq('section_id',section.id).order('teacher_id')),
-      ]);
-      return send(res,200,{faculty,grants});
-    }
-    if (['POST','DELETE'].includes(req.method)) {
-      const body = await parseBody(req);
-      const facultyId = String(body.teacherId || '');
-      if (facultyId === teacher.id) throw new HttpError(400, 'You already own this class.');
-      if (req.method === 'POST') {
-        const {data:faculty,error:facultyError} = await admin.from('profiles').select('id').eq('id',facultyId).eq('role','teacher').eq('active',true).maybeSingle();
-        if (facultyError || !faculty) throw new HttpError(400,'Choose an active faculty member.');
-        const {error} = await admin.from('section_reviewers').insert({section_id:section.id,teacher_id:facultyId,granted_by:teacher.id});
-        if (error && error.code !== '23505') throw error;
-      } else {
-        const {error} = await admin.from('section_reviewers').delete().eq('section_id',section.id).eq('teacher_id',facultyId);
-        if (error) throw error;
-      }
-      return send(res,200,{ok:true});
-    }
-  }
-
   if (req.method === 'GET' && path === '/api/teacher/review-notifications') {
     const teacher = await requireUser(req,'teacher');
     const {data,error} = await admin.from('faculty_notifications').select('id,read_at,created_at,event:review_events(*)').eq('recipient_id',teacher.id).order('id',{ascending:false}).limit(50);
@@ -717,42 +660,6 @@ async function handleApi(req, res, url) {
     const {error} = await admin.from('faculty_notifications').update({read_at:new Date().toISOString()}).eq('recipient_id',teacher.id).in('id',ids);
     if (error) throw error;
     return send(res,200,{ok:true});
-  }
-
-  if (req.method === 'POST' && path === '/api/teacher/students/import/preview') {
-    const teacher=await requireUser(req,'teacher'),body=await parseBody(req);
-    const {data:sections,error:sectionError}=await admin.from('sections').select('id,name,academic_term').eq('teacher_id',teacher.id).eq('active',true).order('name');
-    if(sectionError)throw sectionError;
-    const rawRows=await parseRosterFile(body.file),rows=mapRosterRows(rawRows,sections,body.defaultSectionId);
-    const {data:users,error:userError}=await allAuthUsers();if(userError)throw userError;
-    const authByEmail=new Map(users.users.map(user=>[user.email?.toLowerCase(),user]));
-    const existingIds=[...new Set(rows.map(row=>authByEmail.get(row.email)?.id).filter(Boolean))];
-    const [{data:profiles,error:profileError},{data:enrollments,error:enrollmentError}]=await Promise.all([
-      existingIds.length?admin.from('profiles').select('id,role,active,student_number').in('id',existingIds):Promise.resolve({data:[],error:null}),
-      existingIds.length?admin.from('section_students').select('section_id,student_id').in('student_id',existingIds):Promise.resolve({data:[],error:null})
-    ]);if(profileError||enrollmentError)throw profileError||enrollmentError;
-    const profileById=new Map(profiles.map(profile=>[profile.id,profile])),membership=new Set(enrollments.map(row=>`${row.student_id}:${row.section_id}`));
-    for(const row of rows){if(row.status==='invalid')continue;const authUser=authByEmail.get(row.email);if(!authUser){row.action='invite';continue}const profile=profileById.get(authUser.id);if(!profile||profile.role!=='student'||!profile.active){row.status='invalid';row.errors.push('This email belongs to an unavailable or non-student account.');continue}if(row.studentNumber&&profile.student_number&&row.studentNumber.toLowerCase()!==profile.student_number.toLowerCase()){row.status='invalid';row.errors.push('Student ID does not match the existing account.');continue}row.action=membership.has(`${authUser.id}:${row.sectionId}`)?'skip':'enroll';row.status=row.action==='skip'?'duplicate':'valid'}
-    return send(res,200,{rows,summary:{total:rows.length,valid:rows.filter(row=>row.status==='valid').length,duplicates:rows.filter(row=>row.status==='duplicate').length,invalid:rows.filter(row=>row.status==='invalid').length}});
-  }
-
-  if (req.method === 'POST' && path === '/api/teacher/students/import') {
-    const teacher=await requireUser(req,'teacher'),body=await parseBody(req),inputRows=Array.isArray(body.rows)?body.rows:[];
-    if(!inputRows.length||inputRows.length>500)throw new HttpError(400,'Import between 1 and 500 student records at a time.');
-    const {data:sections,error:sectionError}=await admin.from('sections').select('id,name,academic_term').eq('teacher_id',teacher.id).eq('active',true);if(sectionError)throw sectionError;
-    const sectionById=new Map(sections.map(section=>[Number(section.id),section]));
-    const {data:users,error:userError}=await allAuthUsers();if(userError)throw userError;
-    const authByEmail=new Map(users.users.map(user=>[user.email?.toLowerCase(),user]));const results=[];
-    for(const [index,input] of inputRows.entries()){
-      try{
-        const name=assertText(input.name,'Student name',100),email=emailAddress(input.email,'Student email'),studentNumber=String(input.studentNumber||'').trim().slice(0,100),section=sectionById.get(Number(input.sectionId));
-        if(!section)throw new HttpError(403,'You cannot import students into this section.');
-        const authUser=authByEmail.get(email);
-        if(authUser){const {data:profile}=await admin.from('profiles').select('id,role,active,student_number').eq('id',authUser.id).maybeSingle();if(!profile||profile.role!=='student'||!profile.active)throw new HttpError(409,'Email belongs to an unavailable or non-student account.');const {data:membership}=await admin.from('section_students').select('student_id').eq('section_id',section.id).eq('student_id',authUser.id).maybeSingle();if(membership){results.push({row:input.row||index+2,email,status:'skipped',message:'Already enrolled.'});continue}if(studentNumber&&!profile.student_number){const {error:updateError}=await admin.from('profiles').update({student_number:studentNumber}).eq('id',profile.id);if(updateError)throw updateError}const {error:enrollError}=await admin.from('section_students').insert({section_id:section.id,student_id:authUser.id});if(enrollError)throw enrollError;results.push({row:input.row||index+2,email,status:'enrolled',message:`Added to ${section.name}.`});continue}
-        const invited=await inviteStudentAccount(email,name,[section.id],studentNumber);authByEmail.set(email,invited);results.push({row:input.row||index+2,email,name,status:'invited',sectionName:section.name,invitationUrl:invited.invitationUrl,message:`Outlook invitation prepared for ${section.name}.`});
-      }catch(error){results.push({row:input.row||index+2,email:String(input.email||''),status:'failed',message:error instanceof HttpError?error.message:'The student could not be imported.'})}
-    }
-    return send(res,200,{results,summary:{enrolled:results.filter(row=>row.status==='enrolled').length,invited:results.filter(row=>row.status==='invited').length,skipped:results.filter(row=>row.status==='skipped').length,failed:results.filter(row=>row.status==='failed').length}});
   }
 
   if (req.method === 'POST' && path === '/api/teacher/sections') {
@@ -780,9 +687,22 @@ async function handleApi(req, res, url) {
   if (req.method === 'DELETE' && sectionMatch) {
     const teacher = await requireUser(req,'teacher');
     const section = await requireOwnedSection(teacher.id,sectionMatch[1]);
-    const { error } = await admin.from('sections').delete().eq('id',section.id).eq('teacher_id',teacher.id);
+    const body=await parseBody(req);
+    if(body.confirmation!=='CONFIRM')throw new HttpError(400,'Type CONFIRM to delete this class.');
+    const {data:paths,error}=await admin.rpc('delete_owned_class',{p_actor:teacher.id,p_section:section.id});
+    if(error?.code==='55000')throw new HttpError(409,'Resolve pending registrations before deleting this class.');
+    if(error?.code==='P0002')throw new HttpError(404,'Class not found.');
+    if(error?.code==='42501')throw new HttpError(403,'Active faculty access is required.');
+    if(['PGRST202','42883'].includes(error?.code))throw new HttpError(503,'Class deletion requires the latest RizLife database migration.');
     if (error) throw error;
-    return send(res,200,{ok:true});
+    let cleanupPending=false;
+    for(let offset=0;offset<paths.length;offset+=100){
+      try{
+        const result=await admin.storage.from(evidenceBucket).remove(paths.slice(offset,offset+100));
+        cleanupPending ||= Boolean(result.error);
+      }catch{cleanupPending=true;}
+    }
+    return send(res,200,{ok:true,cleanupPending});
   }
 
   const teacherJoinCodeMatch = path.match(/^\/api\/teacher\/sections\/(\d+)\/join-code$/);
@@ -790,14 +710,13 @@ async function handleApi(req, res, url) {
     const teacher = await requireUser(req, 'teacher');
     const section = await requireOwnedSection(teacher.id, teacherJoinCodeMatch[1]);
     if (req.method === 'GET') {
-      const { data, error } = await admin.from('section_join_codes').select('code,created_at').eq('section_id',section.id).is('revoked_at',null).maybeSingle();
+      const { data, error } = await admin.from('section_join_codes').select('code,created_at,revoked_at').eq('section_id',section.id)
+        .order('revoked_at',{ascending:false,nullsFirst:true}).order('created_at',{ascending:false}).limit(1).maybeSingle();
       if (error) throw error;
-      const active=Boolean(data);
-      return send(res,200,{active,code:active?data.code||null:null,recoverable:Boolean(active&&data?.code),createdAt:data?.created_at||null});
+      const active=Boolean(data&&!data.revoked_at);
+      return send(res,200,{active,revoked:Boolean(data?.revoked_at),code:active?data.code||null:null,recoverable:Boolean(active&&data?.code),createdAt:data?.created_at||null});
     }
     if (req.method === 'POST') {
-      const { error:revokeError } = await admin.from('section_join_codes').update({revoked_at:new Date().toISOString()}).eq('section_id',section.id).is('revoked_at',null);
-      if (revokeError) throw revokeError;
       const {code}=await createStoredJoinCode(section.id,teacher.id);
       return send(res,201,{code,sectionName:section.name});
     }
@@ -854,39 +773,41 @@ async function handleApi(req, res, url) {
     const teacher = await requireUser(req,'teacher');
     const section = await requireOwnedSection(teacher.id,sectionStudentMatch[1]);
     const body = await parseBody(req);
-    const email = emailAddress(body.email,'Student email');
-    const name = assertText(body.name,'Student name',100);
-    const studentNumber = String(body.studentNumber || '').trim();
-    if (studentNumber.length > 100) throw new HttpError(400,'Student ID is too long.');
-    const { data:users, error:listError } = await allAuthUsers();
+    const {email,name,studentNumber}=manualEnrollmentFields(body);
+    const idPattern=studentNumber.replace(/[\\%_]/g,'\\$&');
+    const [{data:users,error:listError},matchingNumbers]=await Promise.all([
+      allAuthUsers(),
+      allRows(()=>admin.from('profiles').select('id,student_number').ilike('student_number',idPattern).order('id'))
+    ]);
     if (listError) throw listError;
     const existing = users.users.find(user=>user.email?.toLowerCase()===email);
-    if (studentNumber) {
-      const { data:matchingNumber, error:numberError } = await admin.from('profiles').select('id').eq('student_number',studentNumber).maybeSingle();
-      if (numberError) throw numberError;
-      if (matchingNumber && matchingNumber.id !== existing?.id) throw new HttpError(409,'This student ID is already assigned to another account.');
-    }
+    if(matchingNumbers.some(profile=>profile.id!==existing?.id&&profile.student_number.toLowerCase()===studentNumber.toLowerCase()))
+      throw new HttpError(409,'This student ID is already assigned to another account.');
     if (existing) {
-      const { data:profile } = await admin.from('profiles').select('id,name,role,active,student_number').eq('id',existing.id).maybeSingle();
+      const { data:profile,error:profileError } = await admin.from('profiles').select('id,name,role,active,student_number').eq('id',existing.id).maybeSingle();
+      if(profileError)throw profileError;
       if (!profile || profile.role !== 'student' || !profile.active) throw new HttpError(409,'This email already belongs to another account.');
-      if (studentNumber && profile.student_number && studentNumber.toLowerCase() !== profile.student_number.toLowerCase()) throw new HttpError(409,'The student ID does not match the existing account.');
+      if (profile.student_number && studentNumber.toLowerCase() !== profile.student_number.toLowerCase()) throw new HttpError(409,'The student ID does not match the existing account.');
+      const {data:membership,error:membershipError}=await admin.from('section_students').select('student_id').eq('section_id',section.id).eq('student_id',existing.id).maybeSingle();
+      if(membershipError)throw membershipError;
+      if(membership)throw new HttpError(409,'This student is already enrolled in the class.');
+      let invitationUrl;
       if (!existing.email_confirmed_at) {
-        const { data:enrollments,error:enrollmentReadError } = await admin.from('section_students').select('section_id').eq('student_id',existing.id);
-        if (enrollmentReadError) throw enrollmentReadError;
-        const sectionIds = [...enrollments.map(row=>row.section_id),section.id];
-        const { error:deleteError } = await admin.auth.admin.deleteUser(existing.id);
-        if (deleteError) throw deleteError;
-        const invited = await inviteStudentAccount(email,profile.name,sectionIds,studentNumber || profile.student_number);
-        return send(res,201,{id:invited.id,name:profile.name,email,invitationPrepared:true,invitationUrl:invited.invitationUrl,sectionName:section.name,existing:true});
+        const {data:invited,error:inviteError}=await admin.auth.admin.generateLink({type:'invite',email,options:{redirectTo:`${config.appUrl}/accept-invite`}});
+        if(inviteError||invited?.user?.id!==existing.id||!invited?.properties?.action_link)
+          throw new HttpError(409,'This student already has an invitation. Have them accept it before enrolling them in another class.');
+        invitationUrl=`${config.appUrl}/accept-invite?confirmation_url=${encodeURIComponent(invited.properties.action_link)}`;
       }
-      if (studentNumber && !profile.student_number) {
-        const { error:updateError } = await admin.from('profiles').update({student_number:studentNumber}).eq('id',profile.id);
+      if (!profile.student_number) {
+        const update=admin.from('profiles').update({student_number:studentNumber}).eq('id',profile.id);
+        const {data:updated,error:updateError}=await (profile.student_number===null?update.is('student_number',null):update.eq('student_number','')).select('id').maybeSingle();
+        if(updateError?.code==='23505'||(!updateError&&!updated))throw new HttpError(409,'The student ID was updated or is already in use. Check it and try again.');
         if (updateError) throw updateError;
       }
       const { error:enrollmentError } = await admin.from('section_students').insert({section_id:section.id,student_id:existing.id});
       if (enrollmentError?.code==='23505') throw new HttpError(409,'This student is already enrolled in the class.');
       if (enrollmentError) throw enrollmentError;
-      return send(res,201,{id:existing.id,name:profile.name,email,invitationSent:false,existing:true});
+      return send(res,201,{id:existing.id,name:profile.name,email,invitationPrepared:Boolean(invitationUrl),invitationUrl,sectionName:section.name,existing:true});
     }
     const invited = await inviteStudentAccount(email,name,[section.id],studentNumber);
     return send(res,201,{id:invited.id,name,email,invitationPrepared:true,invitationUrl:invited.invitationUrl,sectionName:section.name,existing:false});
@@ -897,16 +818,14 @@ async function handleApi(req, res, url) {
     const teacher = await requireUser(req,'teacher');
     const section = await requireOwnedSection(teacher.id,invitationMatch[1]);
     const studentId = invitationMatch[2];
-    const [{ data:membership }, { data:profile }, authResult, enrollmentResult] = await Promise.all([
+    const [{ data:membership }, { data:profile }, authResult] = await Promise.all([
       admin.from('section_students').select('student_id').eq('section_id',section.id).eq('student_id',studentId).maybeSingle(),
       admin.from('profiles').select('id,name,role,active').eq('id',studentId).maybeSingle(),
-      admin.auth.admin.getUserById(studentId),
-      admin.from('section_students').select('section_id').eq('student_id',studentId)
+      admin.auth.admin.getUserById(studentId)
     ]);
     if (!membership || !profile || profile.role!=='student') throw new HttpError(404,'Student invitation not found.');
     if (authResult.error || !authResult.data.user) throw new HttpError(404,'Student account not found.');
     if (authResult.data.user.email_confirmed_at) throw new HttpError(409,'This student has already accepted the invitation.');
-    if (enrollmentResult.error) throw enrollmentResult.error;
     const email = authResult.data.user.email;
     const {data:invited,error:inviteError} = await admin.auth.admin.generateLink({type:'invite',email,options:{redirectTo:`${config.appUrl}/accept-invite`}});
     if (inviteError || invited?.user?.id !== studentId || !invited?.properties?.action_link) throw new HttpError(409,'The invitation could not be renewed. Contact your administrator; the student account has been preserved.');

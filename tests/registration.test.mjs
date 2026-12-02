@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import vm from 'node:vm';
+import { manualEnrollmentFields } from '../src/server/validation.mjs';
 
 const server = readFileSync(new URL('../src/server/app.mjs', import.meta.url), 'utf8');
 const client = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
@@ -46,4 +47,12 @@ test('create account keeps teacher approval and all required enrollment fields',
   assert.match(markup, /hidden disabled/);
   vm.runInContext('registrationPendingPage("Rizal studies")',context);
   assert.match(context.app.innerHTML, /Pending teacher approval/);
+});
+test('manual enrollment requires a student ID and accepts legitimate Unicode names',()=>{
+  const fields={firstName:'María José',middleName:'Dela Cruz',lastName:'O’Neil-Santos',studentNumber:'2026-00001',email:'Name@Student.APC.edu.ph'};
+  assert.deepEqual(manualEnrollmentFields(fields),{name:'María José Dela Cruz O’Neil-Santos',studentNumber:'2026-00001',email:'name@student.apc.edu.ph'});
+  assert.equal(manualEnrollmentFields({...fields,middleName:''}).name,'María José O’Neil-Santos');
+  for(const [key,value] of [['firstName',''],['lastName','123'],['studentNumber',' '],['email','person@apc.edu.ph'],['email','person@student.apc.edu.ph.example']]){
+    assert.throws(()=>manualEnrollmentFields({...fields,[key]:value}),{status:400});
+  }
 });

@@ -9,7 +9,14 @@ export async function listActiveFaculty(admin, teacherId) {
 }
 
 export function facultyAccess(admin) {
-  async function sections(teacherId) {
+  async function catalog(teacherId) {
+    if(admin.rpc){
+      const {data,error}=await admin.rpc('faculty_review_catalog',{p_actor:teacherId});
+      if(!error)return data;
+      if(error.code==='42501')throw new HttpError(403,'Active faculty access is required.');
+      if(!['PGRST202','42883'].includes(error.code))throw error;
+    }
+    // Keep the existing restricted scope until the campus policy is installed.
     const [owned, grants] = await Promise.all([
       allRows(() => admin.from('sections').select('*').eq('teacher_id', teacherId).eq('active', true).order('id')),
       allRows(() => admin.from('section_reviewers').select('section_id').eq('teacher_id', teacherId).order('section_id')).catch(error=>{
@@ -19,7 +26,10 @@ export function facultyAccess(admin) {
       }),
     ]);
     const shared = grants.length ? await allRows(() => admin.from('sections').select('*').in('id', grants.map(row => row.section_id)).eq('active', true).order('id')) : [];
-    const unique = [...new Map([...owned, ...shared].map(section => [section.id, section])).values()];
+    return [...new Map([...owned, ...shared].map(section => [section.id, section])).values()];
+  }
+  async function sections(teacherId) {
+    const unique=await catalog(teacherId);
     const ownerIds = [...new Set(unique.map(section => section.teacher_id))];
     const owners = ownerIds.length ? await allRows(() => admin.from('profiles').select('*').in('id', ownerIds).order('id')) : [];
     const names = new Map(owners.map(row => [row.id, facultyDisplayName(row)]));

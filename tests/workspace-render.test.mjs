@@ -2,7 +2,6 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
-import ExcelJS from 'exceljs';
 
 function workspace() {
   const sandbox={console,URLSearchParams,URL,setTimeout:()=>{},clearTimeout:()=>{},requestAnimationFrame:()=>{},queueMicrotask:()=>{},
@@ -31,7 +30,7 @@ test('faculty pages render all-section and shared-class views without owner acti
   await vm.runInContext('teacherTasks()',c);
   assert.match(c.html,/shared for verification/);
   vm.runInContext('state.sectionId=1;state.teacher.section=state.sections[0];teacherSections()',c);
-  assert.match(c.html,/onclick="openReviewAccess\(\)"/);
+  assert.doesNotMatch(c.html,/openReviewAccess|openStudentImport/);
   assert.match(c.html,/onclick="openStudentForm\(\)"/);
 });
 
@@ -54,15 +53,4 @@ test('unassigned Overview never announces completion and draft editor exposes pu
   assert.match(c.html,/value="draft">Save draft/);
   assert.match(c.html,/value="publish">Publish quest/);
   assert.doesNotMatch(c.html,/type="checkbox"/);
-});
-
-test('ExcelJS still round-trips rosters after UUID security override',async()=>{
-  const workbook=new ExcelJS.Workbook(),sheet=workbook.addWorksheet('Students');
-  sheet.addRows([['Student Name','Student Email','Student ID'],['Ana Santos','ana@student.apc.edu.ph','2026-001']]);
-  // Conditional formatting also loads the ExcelJS module which consumes UUID v4.
-  sheet.addConditionalFormatting({ref:'C2',rules:[{type:'dataBar',minLength:0,maxLength:100,cfvo:[{type:'min'},{type:'max'}],color:{argb:'FF142654'}}]});
-  const saved=await workbook.xlsx.writeBuffer(),loaded=new ExcelJS.Workbook();
-  await loaded.xlsx.load(saved);
-  assert.equal(loaded.worksheets[0].getCell('A2').value,'Ana Santos');
-  assert.equal(loaded.worksheets[0].getCell('C2').value,'2026-001');
 });

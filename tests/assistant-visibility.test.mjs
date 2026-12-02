@@ -8,6 +8,7 @@ test('Ask Rizal is gated to faculty at the UI boundary', () => {
   assert.match(app, /\$\{assistantWidget\(student\)\}/);
   assert.match(app, /state\.user\?\.role!=='teacher'/);
   assert.match(app, /api\('\/assistant'/);
-  assert.doesNotMatch(app, /assistant-suggestions/);
-  assert.match(app, /title="Send message">\$\{icons\.send\}/);
+  assert.match(app, /assistant-suggestions/);
+  assert.match(app, /onclick="sendAssistantText\(this\.dataset\.question\)"/);
+  assert.match(app, /title="Send message" disabled>\$\{icons\.send\}/);
 });

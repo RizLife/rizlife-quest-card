@@ -4,10 +4,12 @@ let classFlowUi = {};
 let classFlowSearchTimer;
 let nextClassPendingStudent;
 let activeClassQuestCard;
+let classSettingsListeners;
 
 function resetClassFlow(){
   clearTimeout(classFlowSearchTimer);
   classFlowRequest?.abort();
+  classSettingsListeners?.abort();
   classFlowUi={};
   nextClassPendingStudent=null;
   activeClassQuestCard=null;
@@ -129,7 +131,7 @@ function renderClassPicker(view){
   const facultyName=sharedSection?.teacher_name||directory?.data?.faculty.find(person=>person.id===view.faculty)?.name;
   if(view.faculty&&!sharedSection){
     const body=classFlowBody(directory,()=>facultyName
-      ?emptyState('No classes shared with you','Ask this faculty member to grant review access from their class settings.')
+      ?emptyState('No classes available','This faculty member has no active classes available in your workspace.')
       :emptyState('Faculty unavailable','Choose an active faculty member.'),'Loading faculty');
     return classFlowShell({...view,facultyName},facultyName||'Faculty directory',body);
   }
@@ -291,18 +293,47 @@ function resetClassRosterFilters(){
 
 function classRosterManagement(view){
   if(!view.section.owned)return '';
-  const groups=[['General',[['edit','Edit class information']]],['Enrollment',[['invite','Manage invitation code'],['add','Manually enroll student'],['import','Import roster']]],['Permissions',[['access','Manage review access']]],['Danger zone',[['delete','Delete class']]]];
-  return `<details class="faculty-settings class-management-menu" id="class-settings-${view.section.id}" onkeydown="closeClassSettingsOnEscape(event)"><summary aria-label="Class settings">${icons.settings}<span>Settings</span></summary><div>
-    ${groups.map(([label,actions])=>`<div class="class-management-group"><strong>${label}</strong>${actions.map(([action,name])=>`<button type="button" class="text-button ${action==='delete'?'danger-link':''}" onclick="runClassAction('${action}',this)">${name}</button>`).join('')}</div>`).join('')}
+  const groups=[['',[['edit','Edit class information',icons.edit]]],
+    ['Enrollment',[['invite','Manage invitation code',icons.ticket],['add','Enroll student',icons.personAdd]]],
+    ['Danger zone',[['delete','Delete class',icons.trash]]]];
+  return `<details class="faculty-settings class-management-menu" id="class-settings-${view.section.id}" ontoggle="syncClassSettings(this)" onkeydown="classSettingsKeydown(event)"><summary aria-label="Class settings">${icons.settings}<span>Settings</span><span class="class-settings-caret">${icons.chevron}</span></summary><div>
+    ${groups.map(([label,actions])=>`<div class="class-management-group">${label?`<strong>${label}</strong>`:''}${actions.map(([action,name,icon])=>`<button type="button" class="text-button ${action==='delete'?'danger-link':''}" onclick="runClassAction('${action}',this)">${icon}${name}</button>`).join('')}</div>`).join('')}
     </div></details>`;
 }
 
-function closeClassSettingsOnEscape(event){
+function syncClassSettings(menu){
+  classSettingsListeners?.abort();
+  if(!menu.open)return;
+  const controller=new AbortController(),{signal}=controller;
+  classSettingsListeners=controller;
+  const place=()=>{
+    const trigger=menu.querySelector('summary').getBoundingClientRect(),panel=menu.lastElementChild;
+    const below=innerHeight-trigger.bottom-12,above=trigger.top-12;
+    menu.classList.toggle('opens-up',panel.scrollHeight>below&&above>below);
+    menu.style.setProperty('--class-settings-height',`${Math.max(0,menu.classList.contains('opens-up')?above:below)}px`);
+  };
+  const dismiss=event=>{if(!menu.contains(event.target))menu.open=false;};
+  document.addEventListener('pointerdown',dismiss,{signal});
+  document.addEventListener('focusin',dismiss,{signal});
+  window.addEventListener('resize',place,{signal});
+  window.addEventListener('scroll',place,{signal,passive:true});
+  place();
+}
+
+function classSettingsKeydown(event){
   const menu=event.currentTarget;
-  if(event.key!=='Escape'||!menu.open)return;
-  event.preventDefault();
-  menu.open=false;
-  menu.querySelector('summary').focus({preventScroll:true});
+  if(!menu.open)return;
+  if(event.key==='Escape'){
+    event.preventDefault();
+    menu.open=false;
+    menu.querySelector('summary').focus({preventScroll:true});
+  }else if(event.key==='ArrowDown'||event.key==='ArrowUp'){
+    event.preventDefault();
+    const actions=[...menu.querySelectorAll('button:enabled')],index=actions.indexOf(document.activeElement);
+    if(!actions.length)return;
+    const step=event.key==='ArrowDown'?1:-1;
+    actions[index<0?(step===1?0:actions.length-1):(index+step+actions.length)%actions.length].focus();
+  }
 }
 
 function classSummary(view,counts){
@@ -318,6 +349,11 @@ function classSummary(view,counts){
 async function runClassAction(action,button){
   const view=classFlowLocation(),section=view.section;
   if(!section?.owned||button.disabled)return;
+  const menu=button.closest('.class-management-menu');
+  if(menu){
+    menu.open=false;
+    menu.querySelector('summary').focus({preventScroll:true});
+  }
   const entry=classRosterEntry(view);
   const studentId=button.dataset.student,name=button.dataset.name;
   let management=entry.data?.management;
@@ -330,7 +366,7 @@ async function runClassAction(action,button){
     finally{button.disabled=false;}
   }
   Object.assign(state,{teacher:management,facultyScope:'owned',academicTerm:'all',assignedFacultyId:'all',sectionId:section.id,tasks:null});
-  const actions={add:openStudentForm,import:openStudentImport,access:openReviewAccess,invite:openJoinCodeManager,edit:()=>openSectionForm(section.id),delete:()=>deleteClass(section.id),remove:()=>removeStudent(studentId,name)};
+  const actions={add:()=>openStudentForm(section),invite:openJoinCodeManager,edit:()=>openSectionForm(section.id),delete:()=>deleteClass(section.id),remove:()=>removeStudent(studentId,name)};
   actions[action]?.();
 }
 

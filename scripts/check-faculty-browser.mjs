@@ -115,10 +115,10 @@ try {
     await page.evaluate(()=>teacherSections());
     assert.equal(await page.locator('#class-settings-1').evaluate(el=>el.open),true,'Background renders must preserve an open class menu');
     await page.getByRole('button',{name:'Manage invitation code',exact:true}).waitFor();
-    await page.getByRole('button',{name:'Manually enroll student',exact:true}).waitFor();
+    await page.getByRole('button',{name:'Enroll student',exact:true}).waitFor();
     await page.evaluate(()=>{location.hash=classFlowUrl({scope:'shared',faculty:'faculty-2',section:3});});
     await page.getByRole('heading',{name:'AB233 · Rizal',exact:true}).waitFor();
-    assert.equal(await page.getByRole('button',{name:'Manually enroll student',exact:true}).count(),0);
+    assert.equal(await page.getByRole('button',{name:'Enroll student',exact:true}).count(),0);
     assert.equal(await page.getByRole('button',{name:'View code',exact:true}).count(),0);
   });
   await check('navy, gold, secondary, destructive and disabled action pairs meet text contrast',async()=>{
@@ -218,7 +218,7 @@ try {
     await page.screenshot({path:resolve(output,'long-faculty-name-1440.png')});
     await page.keyboard.press('Escape');
     await page.evaluate(()=>{globalThis.qaSections=state.sections;state.sections=state.sections.filter(s=>s.owned);state.assignedFacultyId='all';state.sectionId='all';state.teacher={...state.teacher,sections:[],queue:[],activity:[],summary:{total:0,completed:0,returned:0,verified:0,possible:0,percent:null,pending:0,approved:0,activeSections:0}};teacherOverview();});
-    await page.getByText('No shared classes match this selection. A class owner can grant you review access.',{exact:true}).waitFor();
+    await page.getByText('No shared classes match this selection.',{exact:true}).waitFor();
     await page.screenshot({path:resolve(output,'empty-shared-1440.png')});
     await page.evaluate(async()=>{state.sections=globalThis.qaSections;delete globalThis.qaSections;await changeFacultySection('all');});
   });
@@ -360,6 +360,7 @@ try {
     const origin=fixtureOrigin;
     const capture=async name=>{
       await page.evaluate(()=>dismissToast());
+      await page.waitForFunction(()=>getComputedStyle(document.querySelector('#toast')).opacity==='0');
       await page.screenshot({path:resolve(output,`${name}.png`)});
     };
     await page.setViewportSize({width:1440,height:1000});
@@ -369,7 +370,7 @@ try {
     await page.getByRole('link',{name:'Shared classes',exact:true}).click();
     const unshared=page.getByRole('link',{name:/Jordan Cruz.*No shared access/});
     await unshared.click();
-    await page.getByRole('heading',{name:'No classes shared with you',exact:true}).waitFor();
+    await page.getByRole('heading',{name:'No classes available',exact:true}).waitFor();
     assert.equal(await page.locator('.faculty-class-directory .class-tile').count(),0);
     await page.getByRole('navigation',{name:'Breadcrumb'}).getByRole('link',{name:'Shared classes',exact:true}).click();
     await page.getByRole('link',{name:/Antonio Reyes/}).waitFor();
@@ -401,7 +402,7 @@ try {
     await page.getByRole('link',{name:'Shared classes',exact:true}).click();
     await page.getByRole('searchbox',{name:'Search teacher name'}).fill('Jordan');
     await page.getByRole('link',{name:/Jordan Cruz.*No shared access/}).click();
-    await page.getByRole('heading',{name:'No classes shared with you',exact:true}).waitFor();
+    await page.getByRole('heading',{name:'No classes available',exact:true}).waitFor();
     assert.equal(await page.locator('#review-search').count(),0);
     await page.goto(origin+'/#reviews?scope=shared&faculty=faculty-2&section=5');
     await page.getByRole('heading',{name:'Class unavailable',exact:true,level:1}).waitFor();
@@ -439,22 +440,33 @@ try {
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('.class-management-menu').evaluate(menu=>menu.open),false);
     const testCode='RZ-ABC123-DEF456';
-    let requests=0,active=false,copied='';
+    let requests=0,active=false,revoked=false,copied='';
     await page.exposeFunction('checkCopiedInvite',code=>{copied=code;});
     await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:window.checkCopiedInvite}}));
     await page.route('**/api/teacher/sections/1/join-code',route=>{
       requests++;
-      if(route.request().method()==='POST'){active=true;return route.fulfill({json:{code:testCode,sectionName:'AB231 · Rizal'}});}
-      return route.fulfill({json:{active,recoverable:active,code:active?testCode:null}});
+      if(route.request().method()==='POST'){active=true;revoked=false;return route.fulfill({json:{code:testCode,sectionName:'AB231 · Rizal'}});}
+      if(route.request().method()==='DELETE'){active=false;revoked=true;return route.fulfill({json:{ok:true}});}
+      return route.fulfill({json:{active,revoked,recoverable:active,code:active?testCode:null}});
     });
     await page.getByRole('button',{name:'View code'}).click();
     await page.getByRole('button',{name:'Create code',exact:true}).click();
     await page.getByText(testCode,{exact:true}).waitFor();
     await capture('invitation-code-desktop');
-    await page.getByRole('button',{name:'Copy code',exact:true}).click();
+    await page.getByRole('button',{name:'Copy invitation code',exact:true}).click();
     await page.getByRole('status').getByText('Invitation code copied.').waitFor();
     assert.equal(copied,testCode);
     assert.equal(requests,2);
+    await page.getByRole('button',{name:'Replace code',exact:true}).click();
+    await page.getByRole('dialog',{name:'Replace invitation code?'}).getByRole('button',{name:'Cancel'}).click();
+    assert.equal(requests,2);
+    await page.getByRole('button',{name:'Replace code',exact:true}).click();
+    await page.getByRole('dialog',{name:'Replace invitation code?'}).getByRole('button',{name:'Replace code'}).click();
+    await page.waitForFunction(()=>!document.querySelector('.class-editor-dialog[aria-busy]'));
+    await page.getByRole('button',{name:'Revoke code',exact:true}).click();
+    await page.getByRole('dialog',{name:'Revoke invitation code?'}).getByRole('button',{name:'Revoke code'}).click();
+    await page.getByText(/Invitation code revoked. Create a new code/).waitFor();
+    assert.equal(requests,4);
     await page.getByRole('button',{name:'Close',exact:true}).click();
 
     let createdClass, failRoster=true;
@@ -485,6 +497,132 @@ try {
     await page.setViewportSize({width:375,height:900});
     await capture('class-empty-mobile');
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+
+    const settings=page.getByLabel('Class settings',{exact:true});
+    for(const [width,height] of [[1920,1080],[1440,900],[1366,768],[1366,650],[1280,720],[768,1024],[430,932],[390,844],[360,640]]){
+      await page.setViewportSize({width,height});
+      await settings.click();
+      const menu=page.locator('.class-management-menu > div');
+      await menu.getByRole('button',{name:'Enroll student',exact:true}).waitFor();
+      const box=await menu.boundingBox();
+      assert.ok(box.x>=0&&box.x+box.width<=width+1&&box.y>=0&&box.y+box.height<=height+1,`Settings outside ${width} × ${height}`);
+      if(width>=768)assert.equal(await menu.evaluate(node=>node.scrollHeight<=node.clientHeight+1),true);
+      assert.equal(await menu.getByRole('button',{name:/Import roster|Manage review access/}).count(),0);
+      if(width===1366&&height===650)await capture('class-actions-settings-1366x650');
+      await page.keyboard.press('Escape');
+    }
+    await settings.click();
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await page.evaluate(()=>document.activeElement.textContent.trim()),'Edit class information');
+    await page.getByRole('heading',{name:'IT243 · Fixture class',exact:true}).click();
+    assert.equal(await page.locator('.class-management-menu').evaluate(menu=>menu.open),false);
+
+    let enrollmentRequests=0;
+    await page.route('**/api/teacher/sections/21/students',route=>{
+      enrollmentRequests++;
+      const payload=route.request().postDataJSON();
+      assert.equal(payload.firstName,'María José');
+      assert.equal(payload.lastName,'O’Neil-Santos');
+      assert.equal(payload.studentNumber,'QA-12345');
+      if(enrollmentRequests===1)return route.fulfill({status:409,json:{error:'This student ID is already assigned to another account.'}});
+      return route.fulfill({status:201,json:{existing:true}});
+    });
+    await settings.click();
+    await page.getByRole('button',{name:'Enroll student',exact:true}).click();
+    const enrollment=page.getByRole('dialog',{name:'Enroll student',exact:true});
+    await enrollment.waitFor();
+    assert.equal(await page.locator('.class-management-menu').evaluate(menu=>menu.open),false);
+    assert.equal(await enrollment.getByLabel('Student ID').getAttribute('placeholder'),null);
+    assert.equal(await enrollment.getByLabel('Student ID').getAttribute('required'),'');
+    assert.equal(await enrollment.getByLabel('Middle name').getAttribute('required'),null);
+    await capture('class-actions-enroll-360x640');
+    await enrollment.getByLabel('First name').fill('María José');
+    await enrollment.getByLabel('Last name').fill('O’Neil-Santos');
+    await enrollment.getByLabel('Student ID').fill('QA-12345');
+    await enrollment.getByLabel('School email').fill('learner@example.com');
+    await enrollment.getByRole('button',{name:'Enroll student'}).click();
+    await enrollment.getByRole('alert').filter({hasText:/official @student.apc.edu.ph/}).waitFor();
+    assert.equal(enrollmentRequests,0);
+    await enrollment.getByLabel('School email').fill('learner@student.apc.edu.ph');
+    await enrollment.getByRole('button',{name:'Enroll student'}).click();
+    await enrollment.getByRole('alert').filter({hasText:/already assigned/}).waitFor();
+    await enrollment.getByRole('button',{name:'Enroll student'}).click();
+    await enrollment.waitFor({state:'detached'});
+    assert.equal(enrollmentRequests,2);
+
+    let deletionRequests=0;
+    await page.route('**/api/teacher/sections/21',route=>{
+      deletionRequests++;
+      assert.equal(route.request().method(),'DELETE');
+      assert.equal(route.request().postDataJSON().confirmation,'CONFIRM');
+      if(deletionRequests===1)return route.fulfill({status:409,json:{error:'Resolve pending registrations before deleting this class.'}});
+      createdClass=null;
+      return route.fulfill({json:{ok:true}});
+    });
+    await settings.click();
+    await page.getByRole('button',{name:'Delete class',exact:true}).click();
+    const deletion=page.getByRole('dialog',{name:'Delete IT243 · Fixture class?',exact:true});
+    await deletion.waitFor();
+    await capture('class-actions-delete-360x640');
+    const deleteButton=deletion.getByRole('button',{name:'Delete class',exact:true});
+    assert.ok(await deleteButton.isDisabled());
+    await deletion.getByLabel('Type CONFIRM to continue').fill('confirm');
+    assert.ok(await deleteButton.isDisabled());
+    await deletion.getByLabel('Type CONFIRM to continue').fill('CONFIRM');
+    await deleteButton.click();
+    await deletion.getByRole('alert').filter({hasText:/Resolve pending registrations/}).waitFor();
+    await deleteButton.click();
+    await deletion.waitFor({state:'detached'});
+    await page.getByRole('heading',{name:'Classes',exact:true}).waitFor();
+    assert.equal(deletionRequests,2);
+  });
+
+  await check('Ask Rizal sends suggestions, formats replies, and handles errors and a shortened mobile viewport',async()=>{
+    await page.setViewportSize({width:1366,height:650});
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await page.goto(fixtureOrigin+'/#overview');
+    let requests=0,release;
+    const pending=new Promise(resolve=>release=resolve);
+    await page.route('**/api/assistant',async route=>{
+      requests++;
+      if(requests===1){
+        assert.match(route.request().postDataJSON().question,/class progress/i);
+        await pending;
+        return route.fulfill({json:{answer:'**Class progress**\n- 12 verified\n- 4 pending\n<script>raw text</script>'}});
+      }
+      assert.equal(route.request().postDataJSON().question,'First line\nSecond line');
+      return route.fulfill({status:503,json:{error:'Ask Rizal is temporarily unavailable.'}});
+    });
+    await page.getByRole('button',{name:'Open Ask Rizal'}).click();
+    const panel=page.locator('#rizal-assistant');
+    const composer=panel.getByRole('textbox',{name:'Ask Rizal a question'});
+    await page.screenshot({path:resolve(output,'ask-rizal-desktop.png')});
+    assert.ok(await panel.getByRole('button',{name:'Send message'}).isDisabled());
+    await panel.getByRole('button',{name:'Summarize class progress'}).click();
+    await panel.getByText('Rizal is preparing a response…').waitFor();
+    assert.notEqual(await panel.locator('.assistant-typing i').first().evaluate(node=>getComputedStyle(node).animationName),'none');
+    assert.ok(await panel.getByRole('button',{name:'Send message'}).isDisabled());
+    release();
+    await panel.getByText('Class progress',{exact:true}).waitFor();
+    assert.equal(await panel.locator('.assistant-bubble ul li').count(),2);
+    assert.equal(await panel.locator('.assistant-bubble script').count(),0);
+    assert.equal(await panel.locator('.assistant-typing').count(),0);
+    await composer.fill('First line');
+    await composer.press('Shift+Enter');
+    assert.equal(await composer.inputValue(),'First line\n');
+    await composer.fill('First line\nSecond line');
+    await composer.press('Enter');
+    await panel.getByRole('alert').filter({hasText:/temporarily unavailable/}).waitFor();
+    assert.equal(requests,2);
+    assert.equal(await composer.inputValue(),'First line\nSecond line');
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.setViewportSize({width:390,height:844});
+    await page.screenshot({path:resolve(output,'ask-rizal-mobile.png')});
+    await page.setViewportSize({width:390,height:420});
+    await page.waitForFunction(()=>document.querySelector('#rizal-assistant').getBoundingClientRect().height<=420);
+    assert.ok((await composer.boundingBox()).y+(await composer.boundingBox()).height<=420);
+    await panel.getByRole('button',{name:'Minimize Ask Rizal'}).click();
+    await panel.waitFor({state:'hidden'});
   });
   assert.deepEqual(errors,[]);
   await writeFile(resolve(output,'results.json'),JSON.stringify({checks:checks.length,results:checks,pageErrors:errors},null,2));

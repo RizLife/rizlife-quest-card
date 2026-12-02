@@ -116,20 +116,6 @@ test('review revision checks fetch workspace only after an authorized change',as
   assert.equal(refreshes,1);
 });
 
-test('roster imports require a selected term when class names are ambiguous',()=>{
-  const server=readFileSync(new URL('../src/server/app.mjs',import.meta.url),'utf8');
-  const context=vm.createContext({HttpError:Error});
-  vm.runInContext(server.slice(server.indexOf('const rosterAliases='),server.indexOf('async function parseRosterFile(')),context);
-  context.rows=[{'Student Name':'Ana Santos','Student Email':'ana@student.apc.edu.ph',Section:'AB231'}];
-  context.sections=[{id:1,name:'AB231',academic_term:'Term 1'},{id:2,name:'AB231',academic_term:'Term 2'}];
-  const ambiguous=vm.runInContext("mapRosterRows(rows,sections,null)",context);
-  assert.equal(ambiguous[0].status,'invalid');
-  assert.match(ambiguous[0].errors.join(' '),/multiple terms/);
-  const selected=vm.runInContext("mapRosterRows(rows,sections,2)",context);
-  assert.equal(selected[0].sectionId,2);
-  assert.equal(selected[0].status,'valid');
-});
-
 test('signing out clears data from both portals before another account signs in',async()=>{
   const state={user:{id:'a'},student:{quests:[]},studentClasses:{classes:[]},teacher:{students:[{name:'Private record'}]},sections:[{id:1}],tasks:{quests:[]},pendingReviewDecision:{id:1},assistantMessages:[{text:'Private question'}]};
   const transitions=[];

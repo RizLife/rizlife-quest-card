@@ -130,6 +130,14 @@ input:is([type="checkbox"],[type="radio"]) { accent-color:var(--primary-dark); }
 .teacher-notification-button[aria-haspopup="dialog"]:hover { background:var(--primary-soft); }
 .teacher-notification-button .teacher-notification-badge { font-variant-numeric:tabular-nums; }
 .dialog-actions { flex-wrap:wrap; }
+.confirmation-dialog {
+  width:min(420px,calc(100% - 32px)); max-height:calc(100dvh - 32px); padding:24px;
+  border:1px solid var(--border); border-radius:var(--radius); color:var(--text);
+  background:var(--surface); box-shadow:var(--shadow-overlay);
+}
+.confirmation-dialog::backdrop { background:rgb(15 23 42 / 48%); }
+.confirmation-dialog h2 { margin:0 0 8px; color:var(--primary-dark); font-size:1.25rem; }
+.confirmation-dialog p { margin:0; color:var(--muted); }
 @media(prefers-reduced-motion:reduce) { :is(.button,.teacher-primary,.journey-primary) { transition:none; } }
 
 .modal-layer.logout-layer {

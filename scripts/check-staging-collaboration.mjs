@@ -31,9 +31,13 @@ try {
   assert.ok(Number.isSafeInteger(shared)&&shared>0&&Number.isSafeInteger(privateSection)&&privateSection>0);
   const {data:access}=await call(reviewer.cookie,'/teacher/sections');
   const section=access.sections.find(s=>Number(s.id)===shared);
-  assert.ok(section&&!section.owned&&section.teacher_id===owner.user.id,'The dedicated shared section must already be explicitly granted by this owner.');
+  assert.ok(section&&!section.owned&&section.teacher_id===owner.user.id,'The dedicated active class must be visible to another faculty member.');
+  const admin=createClient(process.env.SUPABASE_URL,process.env.SUPABASE_SECRET_KEY,{auth:{persistSession:false,autoRefreshToken:false}});
+  const {data:catalog,error:catalogError}=await admin.rpc('faculty_review_catalog',{p_actor:reviewer.user.id});
+  if(catalogError)throw Error('Apply the campus faculty review migration in the designated QA database first.');
+  assert.ok(catalog.some(item=>Number(item.id)===shared));
   assert.ok(!access.sections.some(s=>Number(s.id)===privateSection));
-  results.push('Shared faculty and section metadata follows existing grants; private section is excluded.');
+  results.push('Faculty can discover other active classes; the inactive fixture is excluded.');
   const scope=`access=shared&facultyId=${owner.user.id}&sectionId=${shared}`;
   const {data:summary}=await call(reviewer.cookie,'/teacher/dashboard?'+scope);
   const {data:directory}=await call(reviewer.cookie,'/teacher/directory?'+scope);
@@ -52,13 +56,12 @@ try {
   await call(reviewer.cookie,`/teacher/dashboard?sectionId=${privateSection}`,{status:403});
   await call(reviewer.cookie,`/teacher/sections/${shared}/join-code`,{status:404});
   for(const path of ['/teacher/sections','/teacher/review-students','/teacher/quests?sectionId='+shared])await call(student.cookie,path,{status:403});
-  results.push('Private-section access, shared invitation-code access and student faculty-operation probes are denied.');
+  results.push('Inactive-class access, shared invitation-code access and student faculty-operation probes are denied.');
   const submissionId=Number(process.env.RIZLIFE_QA_SUBMISSION_ID||0);
   if(process.env.RIZLIFE_QA_WRITE==='review-dedicated-fixture') {
     assert.ok(Number.isSafeInteger(submissionId)&&submissionId>0,'A dedicated pending submission ID is required.');
     assert.match(section.name,/^QA-/,'Writes require a section explicitly labeled QA-.');
     assert.match(detail.student.student_number||'',/^QA-/,'Writes require a student ID explicitly labeled QA-.');
-    const admin=createClient(process.env.SUPABASE_URL,process.env.SUPABASE_SECRET_KEY,{auth:{persistSession:false,autoRefreshToken:false}});
     for(const account of [owner,reviewer,student]){const {data,error}=await admin.auth.admin.getUserById(account.user.id);if(error)throw Error('Cannot confirm dedicated QA account.');assert.equal(data.user?.app_metadata?.rizlife_qa,true,'Every account must already be marked as dedicated QA by an administrator.');}
     const pending=detail.quests.find(q=>Number(q.submission?.id)===submissionId);
     assert.equal(pending?.submission?.status,'submitted','Only the explicitly selected pending test attempt may change.');
