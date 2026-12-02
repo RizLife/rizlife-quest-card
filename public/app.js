@@ -97,7 +97,7 @@ function passwordControl(id, label, autocomplete, extra='') {
 function loginPage() {
   authLayout(`<form class="auth-card" id="login-form" onsubmit="signIn(event)" novalidate>
     <span class="auth-label dark">RizLife Academic Workspace</span><h1 class="auth-title" id="auth-title" tabindex="-1">Welcome back.</h1><p class="form-intro">Sign in to your RizLife account.</p>
-    <div class="form-field"><label for="login-email">Email address</label><input id="login-email" name="email" type="email" autocomplete="username" placeholder="name@apc.edu.ph" required maxlength="200" aria-describedby="login-email-error"><span class="field-error" id="login-email-error"></span></div>
+    <div class="form-field"><label for="login-email">Email address</label><input id="login-email" name="email" type="email" autocomplete="email" placeholder="name@apc.edu.ph" required maxlength="200" aria-describedby="login-email-error"><span class="field-error" id="login-email-error"></span></div>
     ${passwordControl('login-password','Password','current-password','aria-describedby="login-password-error"')}
     <p class="form-error" id="login-error" role="alert" aria-atomic="true"></p><button type="submit" class="button primary full" id="login-button">Sign in</button>
     <p class="auth-switch">New to RizLife? <button type="button" class="auth-link" onclick="registrationPage()">Create student account</button></p>
@@ -123,30 +123,38 @@ function registrationPage() {
   authLayout(`<form class="auth-card registration-card" id="registration-form" data-step="0" onsubmit="registerStudent(event)" novalidate>
     <span class="auth-label dark">Student registration</span><div id="registration-stepper">${registrationStepper()}</div>
     <fieldset id="registration-step-0" aria-labelledby="identity-title"><legend class="auth-sr-only">Student identity</legend>
-      <h1 class="auth-title" id="identity-title" tabindex="-1">Let's get to know you.</h1><p class="form-intro">Enter your details as they appear on your official APC student record.</p>
-      <div class="registration-name-grid">
-        <div class="form-field"><label for="register-first-name">First name</label><input id="register-first-name" name="firstName" maxlength="50" autocomplete="given-name" placeholder="Juan" required aria-describedby="register-first-name-error"><span class="field-error" id="register-first-name-error"></span></div>
-        <div class="form-field"><label for="register-last-name">Last name</label><input id="register-last-name" name="lastName" maxlength="50" autocomplete="family-name" placeholder="Dela Cruz" required aria-describedby="register-last-name-error"><span class="field-error" id="register-last-name-error"></span></div>
+      <div class="registration-step-content">
+        <h1 class="auth-title" id="identity-title" tabindex="-1">Let's get to know you.</h1><p class="form-intro">Enter your details as they appear on your official APC student record.</p>
+        <div class="registration-name-grid">
+          <div class="form-field"><label for="register-first-name">First name</label><input id="register-first-name" name="firstName" maxlength="50" autocomplete="given-name" placeholder="Juan" required aria-describedby="register-first-name-error"><span class="field-error" id="register-first-name-error"></span></div>
+          <div class="form-field middle-initial-field"><label for="register-middle-initial"><abbr title="Middle initial">M.I.</abbr> <span class="optional-label">(optional)</span></label><input id="register-middle-initial" name="middleInitial" maxlength="1" autocomplete="additional-name" autocapitalize="characters" placeholder="M." aria-describedby="register-middle-initial-error"><span class="field-error" id="register-middle-initial-error"></span></div>
+          <div class="form-field"><label for="register-last-name">Last name</label><input id="register-last-name" name="lastName" maxlength="50" autocomplete="family-name" placeholder="Dela Cruz" required aria-describedby="register-last-name-error"><span class="field-error" id="register-last-name-error"></span></div>
+        </div>
+        <div class="form-field"><label for="register-student-number">Student ID</label><input id="register-student-number" name="studentNumber" maxlength="100" autocomplete="off" placeholder="Your official Student ID" required aria-describedby="register-student-number-error"><span class="field-error" id="register-student-number-error"></span></div>
+        ${registrationActions(0)}
       </div>
-      <div class="form-field"><label for="register-middle-initial">Middle initial <span class="optional-label">(optional)</span></label><input id="register-middle-initial" name="middleInitial" maxlength="2" autocomplete="additional-name" placeholder="M" aria-describedby="register-middle-initial-error"><span class="field-error" id="register-middle-initial-error"></span></div>
-      <div class="form-field"><label for="register-student-number">Student ID</label><input id="register-student-number" name="studentNumber" maxlength="100" autocomplete="off" placeholder="Your official Student ID" required aria-describedby="register-student-number-error"><span class="field-error" id="register-student-number-error"></span></div>
-      ${registrationActions(0)}
     </fieldset>
     <fieldset id="registration-step-1" aria-labelledby="enrollment-title" hidden disabled><legend class="auth-sr-only">Class enrollment</legend>
-      <h1 class="auth-title" id="enrollment-title" tabindex="-1">Connect to your class.</h1><p class="form-intro">Enter your APC student email and the class code provided by your teacher.</p>
-      <div class="form-field"><label for="register-email">APC student email</label><input id="register-email" name="email" type="email" maxlength="200" autocomplete="email" placeholder="name@student.apc.edu.ph" required aria-describedby="register-email-error"><span class="field-error" id="register-email-error"></span></div>
-      <div class="form-field"><label for="register-code">Class join code</label><input id="register-code" name="code" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="RZ-ABC123-DEF456" required aria-describedby="register-code-help register-code-error"><small id="register-code-help">Your class will be verified when you submit registration.</small><span class="field-error" id="register-code-error"></span></div>
-      ${registrationActions(1)}
+      <div class="registration-step-content">
+        <h1 class="auth-title" id="enrollment-title" tabindex="-1">Connect to your class.</h1><p class="form-intro">Enter your APC student email and the class code provided by your teacher.</p>
+        <div class="form-field"><label for="register-email">APC student email</label><input id="register-email" name="email" type="email" maxlength="200" autocomplete="email" placeholder="name@student.apc.edu.ph" required aria-describedby="register-email-error"><span class="field-error" id="register-email-error"></span></div>
+        <div class="form-field"><label for="register-code">Class join code</label><input id="register-code" name="code" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="RZ-ABC123-DEF456" required aria-describedby="register-code-help register-code-error"><small id="register-code-help">Your class will be verified when you submit registration.</small><span class="field-error" id="register-code-error"></span></div>
+        ${registrationActions(1)}
+      </div>
     </fieldset>
     <fieldset id="registration-step-2" aria-labelledby="security-title" hidden disabled><legend class="auth-sr-only">Account security</legend>
       <h1 class="auth-title" id="security-title" tabindex="-1">Secure your account.</h1><p class="form-intro">Create a strong password to protect your RizLife account.</p>
-      ${passwordControl('register-password','Password','new-password','minlength="10" maxlength="200" aria-describedby="password-requirements password-space-help register-password-error"')}
-      <ul class="password-requirements" id="password-requirements" aria-label="Password requirements">${passwordRules.map(([key,label])=>`<li id="password-rule-${key}"><span class="requirement-icon" aria-hidden="true">○</span><span>${label}</span><span class="auth-sr-only requirement-status">: not met</span></li>`).join('')}</ul>
-      <p class="password-space-help" id="password-space-help"></p>
-      ${passwordControl('register-confirm','Confirm password','new-password','minlength="10" maxlength="200" aria-describedby="password-match register-confirm-error"')}
+      <div class="registration-passwords">
+        ${passwordControl('register-password','Password','new-password','minlength="10" maxlength="200" aria-describedby="password-requirements password-space-help register-password-error"')}
+        <ul class="password-requirements" id="password-requirements" aria-label="Password requirements">${passwordRules.map(([key,label])=>`<li id="password-rule-${key}"><span class="requirement-icon" aria-hidden="true">○</span><span>${label}</span><span class="auth-sr-only requirement-status">: not met</span></li>`).join('')}</ul>
+        <p class="password-space-help" id="password-space-help"></p>
+        ${passwordControl('register-confirm','Confirm password','new-password','minlength="10" maxlength="200" aria-describedby="password-match register-confirm-error"')}
+      </div>
       <p class="password-match" id="password-match" role="status" aria-live="polite"></p>
-      <section class="registration-review" aria-labelledby="review-title"><div class="registration-review-header"><h2 id="review-title">Review your details</h2></div><dl id="registration-review-details"></dl></section>
-      <aside class="approval-notice">${authSymbols.info}<div><h2>What happens next?</h2><p>Your teacher will review your registration before activating your RizLife account. You can access your class once your registration is approved.</p></div></aside>
+      <div class="registration-confirmation">
+        <section class="registration-review" aria-labelledby="review-title"><div class="registration-review-header"><h2 id="review-title">Review your details</h2></div><dl id="registration-review-details"></dl></section>
+        <aside class="approval-notice">${authSymbols.info}<div><h2>What happens next?</h2><p>Your teacher will review your registration before activating your RizLife account. You can access your class once your registration is approved.</p></div></aside>
+      </div>
       ${registrationActions(2)}
     </fieldset>
     <p class="form-error" id="register-error" role="alert" aria-atomic="true"></p>
