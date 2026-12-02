@@ -64,14 +64,17 @@ try {
   await check('review results use bounded pages and preserve filters through details',async()=>{
     await page.evaluate(async()=>{await changeFacultyScope('assignedFacultyId','faculty-2');await changeFacultySection(3);});
     await page.locator('.sidebar a[href="#reviews"]').click();
+    await page.getByRole('link',{name:'Shared classes',exact:true}).last().click();
+    await page.getByRole('link',{name:/Antonio Reyes/}).click();
+    await page.getByRole('link',{name:/AB233/}).click();
     await page.locator('.student-review-table tbody tr').first().waitFor();
     await page.getByRole('button',{name:'By submission',exact:true}).click();
     await page.locator('.faculty-review-table tbody tr').first().waitFor();
-    await page.getByRole('button',{name:'Search all authorized classes',exact:true}).click();
-    await page.waitForFunction(()=>state.reviewGlobal&&Object.values(state.facultyPages).some(e=>e.data?.total===4800));
+    await page.getByRole('link',{name:'Search all authorized classes',exact:true}).click();
+    await page.waitForFunction(()=>classFlowLocation().global&&Object.values(state.facultyPages).some(e=>e.data?.total===4800));
     assert.equal(await page.evaluate(()=>state.sectionId),3);
     assert.equal(await page.evaluate(()=>state.assignedFacultyId),'faculty-2');
-    assert.match(await page.locator('.teaching-review-reach').textContent(),/all authorized classes/);
+    await page.getByRole('heading',{name:'Search all authorized classes',exact:true}).waitFor();
     assert.equal(await page.locator('.faculty-review-table tbody tr').count(),20);
     await page.getByRole('button',{name:'Next',exact:true}).click();
     await page.waitForFunction(()=>state.reviewPage===2&&Object.values(state.facultyPages).some(e=>e.data?.page===2));
@@ -106,16 +109,16 @@ try {
   });
   await check('owned classes expose readable actions while shared classes hide administration',async()=>{
     await page.evaluate(()=>{location.hash=classFlowUrl({section:1});});
-    await page.getByRole('button',{name:'Add student',exact:true}).waitFor();
     await page.locator('.class-roster-table tbody tr').first().waitFor();
     await page.getByText('Class settings',{exact:true}).click();
     await page.evaluate(()=>teacherSections());
     assert.equal(await page.locator('#class-settings-1').evaluate(el=>el.open),true,'Background renders must preserve an open class menu');
-    await page.getByRole('button',{name:'Class invitation code',exact:true}).waitFor();
+    await page.getByRole('button',{name:'Manage invitation code',exact:true}).waitFor();
+    await page.getByRole('button',{name:'Manually enroll student',exact:true}).waitFor();
     await page.evaluate(()=>{location.hash=classFlowUrl({scope:'shared',faculty:'faculty-2',section:3});});
     await page.getByRole('heading',{name:'AB233 · Rizal',exact:true}).waitFor();
-    assert.equal(await page.getByRole('button',{name:'Add student',exact:true}).count(),0);
-    assert.equal(await page.getByRole('button',{name:'Class invitation code',exact:true}).count(),0);
+    assert.equal(await page.getByRole('button',{name:'Manually enroll student',exact:true}).count(),0);
+    assert.equal(await page.getByRole('button',{name:'View invitation code',exact:true}).count(),0);
   });
   await check('navy, gold, secondary, destructive and disabled action pairs meet text contrast',async()=>{
     const ratios=await page.evaluate(()=>{
@@ -138,7 +141,7 @@ try {
     assert.ok(teachingRatios.every(ratio=>ratio>=4.5),`Teaching toolbar contrast: ${JSON.stringify(teachingRatios)}`);
   });
   await check('cross-section decision displays the assigned and actual faculty separately',async()=>{
-    await page.evaluate(async()=>{await changeFacultyScope('facultyScope','owned');await changeFacultySection(1);state.reviewStatus='verified';location.hash='reviews';route();});
+    await page.evaluate(async()=>{await changeFacultyScope('facultyScope','owned');await changeFacultySection(1);state.reviewStatus='verified';location.hash=classFlowUrl({page:'reviews',section:1});route();});
     await page.getByRole('button',{name:'View decision',exact:true}).first().waitFor();
     await page.getByRole('button',{name:'View decision',exact:true}).first().click();
     await page.locator('.faculty-review-metadata').waitFor();
@@ -158,7 +161,7 @@ try {
   });
   await check('student grouping, page sizes, compact scope and sequential decisions work together',async()=>{
     await page.evaluate(async()=>{await changeFacultyScope('facultyScope','shared');await changeFacultyScope('assignedFacultyId','faculty-2');await changeFacultySection(3);});
-    await page.evaluate(()=>{state.reviewSearch='';state.reviewStatus='pending';setReviewMode('students');setGlobalFacultySearch(true);});
+    await page.evaluate(()=>{state.reviewSearch='';state.reviewStatus='pending';location.hash=classFlowUrl({page:'reviews',scope:'shared',global:true});setReviewMode('students');});
     await page.waitForFunction(()=>Object.values(state.facultyPages).some(e=>e.data?.recordType==='students'&&e.data.total===600));
     assert.equal(await page.locator('.student-review-table tbody tr').count(),20);
     const studentIds=await page.locator('.student-review-table button').evaluateAll(buttons=>buttons.map(button=>button.getAttribute('onclick')));
@@ -171,9 +174,7 @@ try {
     await page.locator('#review-search').fill('2026-3-1');
     await page.waitForFunction(()=>state.reviewSearch==='2026-3-1'&&Object.values(state.facultyPages).some(e=>e.data?.items[0]?.id==='student-3-1'));
     const scope=await page.evaluate(()=>JSON.stringify([state.facultyScope,state.assignedFacultyId,state.sectionId,state.academicTerm]));
-    await page.getByRole('button',{name:'Hide teaching workspace filters',exact:true}).click();
-    assert.ok((await page.locator('.teaching-workspace').boundingBox()).height<=100);
-    assert.equal(await page.locator('#teaching-workspace-body').isVisible(),false);
+    assert.equal(await page.locator('.teaching-workspace').count(),0);
     assert.equal(await page.evaluate(()=>JSON.stringify([state.facultyScope,state.assignedFacultyId,state.sectionId,state.academicTerm])),scope);
     await page.screenshot({path:resolve(output,'student-reviews-1440.png'),fullPage:true});
     await page.setViewportSize({width:375,height:900});
@@ -204,10 +205,11 @@ try {
     await page.getByRole('button',{name:'Return to student',exact:true}).click();
     await page.locator('#modal').getByRole('button',{name:'Close',exact:true}).first().click();
     assert.equal(await page.locator('#review-search').inputValue(),'2026-3-1');
-    await page.getByRole('button',{name:'Show teaching workspace filters',exact:true}).click();
     await page.evaluate(()=>{state.reviewSearch='';state.reviewPageSize=20;state.studentReview=null;invalidateFacultyPages();});
   });
   await check('long faculty names, full section menus and empty shared states remain contained',async()=>{
+    await page.locator('.sidebar a[href="#overview"]').click();
+    await page.locator('.teaching-workspace').waitFor();
     await page.evaluate(async()=>{await changeFacultyScope('facultyScope','shared');state.sections.find(s=>s.teacher_id==='faculty-3').teacher_name='Engr. Alexandria Mariella de los Santos Villanueva, Faculty';route();});
     const picker=page.getByRole('combobox',{name:'Assigned faculty',exact:true});await picker.fill('Alexandria');
     const long=page.getByRole('option',{name:/Engr. Alexandria/});await long.waitFor();
@@ -222,8 +224,8 @@ try {
   for(const width of [320,375,390,768,1024,1280,1366,1440,1920]) {
     await page.setViewportSize({width,height:900});
     for(const screen of ['overview','reviews','class','tasks']) {
-      await page.evaluate(async screen=>{const scope=screen==='tasks'?'owned':'shared';if(state.facultyScope!==scope)await changeFacultyScope('facultyScope',scope);if(state.assignedFacultyId!=='all')await changeFacultyScope('assignedFacultyId','all');const id=screen==='tasks'?1:'all';if(String(state.sectionId)!==String(id))await changeFacultySection(id);location.hash=screen;route();},screen);
-      await page.locator('.phase2-page').waitFor();
+      await page.evaluate(async screen=>{const scope=screen==='tasks'?'owned':'shared';if(state.facultyScope!==scope)await changeFacultyScope('facultyScope',scope);if(state.assignedFacultyId!=='all')await changeFacultyScope('assignedFacultyId','all');const id=screen==='tasks'?1:'all';if(String(state.sectionId)!==String(id))await changeFacultySection(id);location.hash=screen==='reviews'?classFlowUrl({page:'reviews',section:1}):screen;route();},screen);
+      await page.locator(screen==='tasks'?'.course-tasks':'.phase2-page').waitFor();
       if(screen==='reviews')await page.locator('.student-review-table').waitFor();
       if(screen==='class')await page.locator('.faculty-class-directory .class-tile').first().waitFor();
       if(screen==='tasks')await page.locator('.teacher-quest-card').waitFor();
@@ -259,21 +261,15 @@ try {
     await page.getByRole('searchbox',{name:'Search teacher name'}).fill('no matching teacher');
     await page.getByRole('heading',{name:'No teachers found'}).waitFor();
     await page.getByRole('button',{name:'Clear search'}).click();
-    await page.getByRole('button',{name:'Create class',exact:true}).click();
-    const editor=page.locator('.class-editor-dialog');
-    assert.equal((await editor.boundingBox()).width,343);
-    await editor.getByLabel('Academic term (optional)').waitFor();
-    await page.keyboard.press('Escape');
-    await editor.waitFor({state:'detached'});
     await page.getByRole('link',{name:/Antonio Reyes/}).click();
     await page.getByRole('link',{name:/AB233/}).click();
     await page.getByRole('table',{name:'Class roster'}).waitFor();
     assert.equal(await page.locator('.class-roster-table tbody tr').count(),30);
     assert.equal(await page.getByLabel('Sort students').inputValue(),'pending');
     assert.equal(await page.locator('.class-roster-table tbody tr').first().evaluate(node=>getComputedStyle(node).display),'grid');
-    await page.getByRole('button',{name:'Complete',exact:true}).click();
+    await page.getByRole('button',{name:'Completed',exact:true}).click();
     await page.getByRole('heading',{name:'No students found'}).waitFor();
-    await page.getByRole('button',{name:'Has pending'}).click();
+    await page.getByRole('button',{name:'Pending review',exact:true}).click();
     await page.getByRole('searchbox',{name:'Search students'}).fill('2026-3-30');
     await page.waitForFunction(()=>document.querySelectorAll('.class-roster-table tbody tr').length===1);
     await page.locator('.class-roster-table tbody a').click();
@@ -358,6 +354,102 @@ try {
     await page.goto('http://127.0.0.1:8876/#class?scope=shared&section=999999');
     await page.getByRole('heading',{name:'Class unavailable',exact:true,level:1}).waitFor();
     assert.equal(await page.locator('.quest-board').count(),0);
+  });
+  await check('faculty directories share navigation, and invitation management is owner-only',async()=>{
+    const origin='http://127.0.0.1:8876';
+    const capture=async name=>{
+      await page.evaluate(()=>dismissToast());
+      await page.screenshot({path:resolve(output,`${name}.png`)});
+    };
+    await page.setViewportSize({width:1440,height:1000});
+    await page.goto(origin+'/#class');
+    await page.getByRole('link',{name:/AB231/}).waitFor();
+    await capture('my-classes-desktop');
+    await page.getByRole('link',{name:'Shared classes',exact:true}).click();
+    await page.getByRole('link',{name:/Antonio Reyes/}).waitFor();
+    await capture('shared-faculty-desktop');
+    await page.getByRole('link',{name:/Antonio Reyes/}).click();
+    await page.locator('.faculty-class-directory .class-tile').first().waitFor();
+    assert.equal(await page.locator('.faculty-class-directory .class-tile').count(),2);
+    assert.equal(await page.getByRole('link',{name:/AB231/}).count(),0);
+    await capture('shared-class-cards-desktop');
+    await page.getByRole('link',{name:/AB233/}).click();
+    await page.getByRole('table',{name:'Class roster'}).waitFor();
+    assert.equal(await page.getByRole('button',{name:'View invitation code'}).count(),0);
+    await page.getByRole('link',{name:'Back to Antonio Reyes'}).click();
+    await page.getByRole('heading',{name:'Antonio Reyes',exact:true}).waitFor();
+
+    await page.goto(origin+'/#reviews');
+    await page.getByRole('link',{name:/AB231.*Open reviews/}).waitFor();
+    await capture('reviews-landing-desktop');
+    await page.getByRole('link',{name:/AB231.*Open reviews/}).click();
+    await page.locator('.review-desk').waitFor();
+    assert.match(await page.evaluate(()=>facultyPagePath('reviews')),/sectionId=1/);
+    await page.locator('.review-desk tbody tr').first().waitFor();
+    await capture('class-reviews-desktop');
+    await page.setViewportSize({width:375,height:900});
+    await capture('class-reviews-mobile');
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await page.goBack();
+    await page.getByRole('heading',{name:'Submission reviews',exact:true}).waitFor();
+    await page.goto(origin+'/#reviews?scope=shared&faculty=faculty-2&section=5');
+    await page.getByRole('heading',{name:'Class unavailable',exact:true,level:1}).waitFor();
+    assert.equal(await page.locator('#review-search').count(),0);
+
+    await page.setViewportSize({width:1440,height:1000});
+    await page.goto(origin+'/#class?scope=owned&section=1');
+    await page.getByRole('table',{name:'Class roster'}).waitFor();
+    await capture('class-roster-desktop');
+    await page.getByText('Class settings',{exact:true}).click();
+    await capture('class-settings-desktop');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('.class-management-menu').evaluate(menu=>menu.open),false);
+    const testCode='RZ-ABC123-DEF456';
+    let requests=0,active=false,copied='';
+    await page.exposeFunction('checkCopiedInvite',code=>{copied=code;});
+    await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:window.checkCopiedInvite}}));
+    await page.route('**/api/teacher/sections/1/join-code',route=>{
+      requests++;
+      if(route.request().method()==='POST'){active=true;return route.fulfill({json:{code:testCode,sectionName:'AB231 · Rizal'}});}
+      return route.fulfill({json:{active,recoverable:active,code:active?testCode:null}});
+    });
+    await page.getByRole('button',{name:'View invitation code'}).click();
+    await page.getByRole('button',{name:'Create code',exact:true}).click();
+    await page.getByText(testCode,{exact:true}).waitFor();
+    await capture('invitation-code-desktop');
+    await page.getByRole('button',{name:'Copy code',exact:true}).click();
+    await page.getByRole('status').getByText('Invitation code copied.').waitFor();
+    assert.equal(copied,testCode);
+    assert.equal(requests,2);
+    await page.getByRole('button',{name:'Close',exact:true}).click();
+
+    let createdClass, failRoster=true;
+    await page.route('**/api/teacher/sections',async route=>{
+      if(route.request().method()==='POST'){
+        const {name,academicTerm}=route.request().postDataJSON();
+        createdClass={id:21,name,academic_term:academicTerm,teacher_id:'faculty-1',teacher_name:'Dr. Maria Santos',owned:true,studentCount:0,pendingReviews:0};
+        return route.fulfill({status:201,json:createdClass});
+      }
+      const response=await route.fetch(),data=await response.json();
+      return route.fulfill({response,json:{sections:createdClass?[...data.sections,createdClass]:data.sections}});
+    });
+    await page.route(url=>url.pathname==='/api/teacher/directory'&&url.searchParams.get('sectionId')==='21',route=>
+      failRoster?route.fulfill({status:503,json:{error:'Roster temporarily unavailable.'}}):route.fulfill({json:{items:[],page:1,pageSize:25,total:0}}));
+    await page.goto(origin+'/#class');
+    await page.getByRole('button',{name:'Create class',exact:true}).click();
+    const editor=page.locator('.class-editor-dialog');
+    await editor.getByLabel('Class name').fill('IT243 · Fixture class');
+    await editor.getByLabel('Academic term (optional)').fill('Test semester');
+    await editor.getByRole('button',{name:'Create class',exact:true}).click();
+    await page.getByRole('heading',{name:'IT243 · Fixture class',exact:true}).waitFor();
+    await page.getByRole('alert').getByText('Roster temporarily unavailable.').waitFor();
+    failRoster=false;
+    await page.getByRole('button',{name:'Try again',exact:true}).click();
+    await page.getByRole('heading',{name:'No students enrolled yet',exact:true}).waitFor();
+    await capture('class-empty-desktop');
+    await page.setViewportSize({width:375,height:900});
+    await capture('class-empty-mobile');
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   });
   assert.deepEqual(errors,[]);
   await writeFile(resolve(output,'results.json'),JSON.stringify({checks:checks.length,results:checks,pageErrors:errors},null,2));

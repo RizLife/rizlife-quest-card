@@ -71,7 +71,7 @@ function openModal(content, wide=false){modalFocusOrigin=document.activeElement;
 function closeOnEscape(e){if(e.key==='Escape')closeModal()}
 function closeModal({force=false}={}){
   const layer=document.querySelector('#modal');
-  const busyDialog=layer?.querySelector(':is(.logout-dialog,.quest-evidence-dialog)[aria-busy="true"]');
+  const busyDialog=layer?.querySelector(':is(.logout-dialog,.quest-evidence-dialog,.class-editor-dialog)[aria-busy="true"]');
   if(!force&&busyDialog){
     busyDialog.focus({preventScroll:true});
     return;
@@ -544,8 +544,13 @@ function route(){
 window.addEventListener('hashchange',()=>{
   if(document.querySelector('.quest-evidence-layer'))closeModal({force:true});
   if(!state.user)return;
+  if(state.user.role==='teacher'&&document.querySelector('.class-flow #review-search')&&document.querySelector('#modal'))closeModal({force:true});
+  if(state.user.role==='teacher'&&/^#reviews(?:\?|$)/.test(location.hash)){
+    state.reviewPage=1;
+    state.studentReview=null;
+  }
   route();
-  if(state.page==='class'&&state.user.role==='teacher'){
+  if((state.page==='class'||state.page==='reviews')&&state.user.role==='teacher'){
     const heading=app.querySelector('.class-flow h1');
     heading?.setAttribute('tabindex','-1');
     heading?.focus({preventScroll:true});
@@ -665,7 +670,7 @@ function recentActivityList(items){
   }).join('')}</div>`;
 }
 function sectionComparison(items){return `<section class="scholar-panel section-comparison"><div class="scholar-panel-head"><div><span class="teacher-eyebrow">Section comparison</span><h2>Progress by section</h2><p>Completed task progress and pending workload.</p></div></div><div class="responsive-table"><table><thead><tr><th>Section</th><th>Students</th><th>Completed progress</th><th>Pending reviews</th></tr></thead><tbody>${items.map(s=>`<tr><td><button class="table-link" onclick="changeSection(${s.id})">${escapeHtml(s.name)}</button></td><td>${s.studentCount}</td><td><span class="mini-progress"><i style="width:${s.verifiedProgress??0}%"></i></span> ${s.verifiedProgress===null?"No assigned quests":`${s.verifiedProgress}%`}</td><td>${s.pendingReviews}</td></tr>`).join('')}</tbody></table></div></section>`}
-function teacherPageHeader(eyebrow,title,description,action=''){return `<header class="teacher-page-header"><div><span class="teacher-eyebrow">${escapeHtml(eyebrow)}</span><h1>${escapeHtml(title)}</h1>${description?`<p>${description}</p>`:''}</div><div class="teacher-header-action teacher-header-tools">${notificationBell()}${action}</div></header>`}
+function teacherPageHeader(eyebrow,title,description,action=''){return `<header class="teacher-page-header"><div>${eyebrow?`<span class="teacher-eyebrow">${escapeHtml(eyebrow)}</span>`:''}<h1>${escapeHtml(title)}</h1>${description?`<p>${description}</p>`:''}</div><div class="teacher-header-action teacher-header-tools">${notificationBell()}${action}</div></header>`}
 function teacherMetric(label,value,note,icon){return `<article class="teacher-metric"><span class="teacher-metric-icon">${icons[icon]}</span><div><span>${escapeHtml(label)}</span><strong>${typeof value==='number'?formatCount(value):value}</strong><small>${escapeHtml(note)}</small></div></article>`}
 function reviewQueue(items){if(!items.length)return emptyState('Review queue is clear','New student submissions will appear here.');return `<div class="queue-list">${items.map(s=>`<button onclick="openReview(${s.id})"><span class="avatar">${initials(s.student_name)}</span><span><b>${escapeHtml(s.student_name)}</b><small>${escapeHtml(s.title)}</small></span><time>${formatDate(s.submitted_at)}</time><strong>Review</strong></button>`).join('')}</div>`}
 function recentDecisions(items=[]){if(!items.length)return emptyState('No decisions recorded','Approved and returned submissions will appear here.');return `<div class="decision-list">${items.map(s=>`<div><span class="activity-dot ${s.status}">${s.status==='verified'?icons.check:'!'}</span><span><b>${escapeHtml(s.student_name)}</b><small>${statusLabel(s.status)} · ${escapeHtml(s.title)}</small></span><time>${formatDate(s.reviewed_at)}</time></div>`).join('')}</div>`}
@@ -1036,10 +1041,56 @@ async function decideSubmission(button){
 }
 function teacherSections(){if(state.teacher?.serverPaged)return renderFacultyDirectory();const selected=state.sections.find(s=>Number(s.id)===Number(state.sectionId));const term=state.studentSearch.toLowerCase();let students=state.teacher.students.filter(s=>(state.classScope==='all'||(state.classScope==='owned'?s.owned:!s.owned))&&`${s.name} ${s.email||''} ${s.student_number||''} ${s.section_name||''}`.toLowerCase().includes(term));if(state.studentStatus==='revision')students=students.filter(s=>s.rejected>0);if(state.studentStatus==='review')students=students.filter(s=>s.submitted>0);if(state.studentStatus==='complete')students=students.filter(s=>s.taskCount&&s.verified===s.taskCount);students.sort((a,b)=>state.studentSort==='progress'?(b.verified/Math.max(1,b.taskCount)-a.verified/Math.max(1,a.taskCount)):state.studentSort==='recent'?(new Date(b.recent_at||0)-new Date(a.recent_at||0)):a.name.localeCompare(b.name));const pageSize=25,totalPages=Math.max(1,Math.ceil(students.length/pageSize));state.studentPage=Math.min(state.studentPage,totalPages);const pageItems=students.slice((state.studentPage-1)*pageSize,state.studentPage*pageSize),scope=selected?.name||'All accessible classes';shell(`<div class="teacher-page">${teacherPageHeader('Learning community','Classes','Manage each class roster and enrollment.',`<div class="header-actions">${sectionSelector()}<button class="button primary" onclick="openSectionForm()">${icons.plus}Create class</button></div>`)}${classScopeControls()}<section class="section-grid compact-sections">${state.sections.filter(s=>state.classScope==='all'||(state.classScope==='owned'?s.owned:!s.owned)).map(s=>`<button class="section-card ${Number(s.id)===Number(state.sectionId)?'active':''}" onclick="changeSection(${s.id})"><span class="section-card-mark">${icons.people}</span><b>${escapeHtml(s.name)}</b><span>${s.studentCount} students · ${s.taskCount} quests</span><small>${s.owned?"My class":`Shared by ${escapeHtml(s.teacher_name)}`}${s.academic_term?` / ${escapeHtml(s.academic_term)}`:''}</small></button>`).join('')}</section><section class="scholar-panel class-list-panel"><div class="list-toolbar"><div><span class="teacher-eyebrow">Student directory</span><h2>${escapeHtml(scope)}</h2><p>Showing ${students.length} of ${state.teacher.students.length} enrollment records</p></div>${selected?.owned?`<div class="header-actions"><button class="button secondary" onclick="openStudentForm()">Add student</button><button class="button secondary" onclick="openStudentImport()">Import roster</button><button class="button secondary" onclick="openReviewAccess()">Review access</button><button class="button primary" onclick="openJoinCodeManager()">Class invitation code</button></div>`:''}</div><div class="directory-filters"><label class="search-box"><span aria-hidden="true">⌕</span><input id="student-search" value="${escapeHtml(state.studentSearch)}" oninput="searchStudents(this,event)" placeholder="Search name or email" aria-label="Search students"></label><select aria-label="Filter students" onchange="state.studentStatus=this.value;state.studentPage=1;teacherSections()"><option value="all">All statuses</option><option value="revision" ${state.studentStatus==='revision'?'selected':''}>Needs revision</option><option value="review" ${state.studentStatus==='review'?'selected':''}>Awaiting review</option><option value="complete" ${state.studentStatus==='complete'?'selected':''}>Journey complete</option></select><select aria-label="Sort students" onchange="state.studentSort=this.value;state.studentPage=1;teacherSections()"><option value="name">Alphabetical</option><option value="progress" ${state.studentSort==='progress'?'selected':''}>Progress</option><option value="recent" ${state.studentSort==='recent'?'selected':''}>Recent activity</option></select></div>${sectionStudentRows(pageItems)}${pagination('student',state.studentPage,totalPages,students.length)}${selected?.owned?`<div class="class-actions"><button class="button secondary" onclick="openSectionForm(${selected.id})">Edit section</button><button class="button danger-text" onclick="deleteClass(${selected.id})">Delete section</button></div>`:''}</section></div>`)}
 function searchStudents(input,event){if(state.teacher?.serverPaged)return facultySearch('student',input,event);state.studentSearch=input.value;state.studentPage=1;if(event?.isComposing)return;const start=input.selectionStart,end=input.selectionEnd;teacherSections();restoreSearchFocus('#student-search',start,end)}
-async function openJoinCodeManager(){openModal(modalSkeleton());try{const status=await api(`/teacher/sections/${state.sectionId}/join-code`),code=status.code?escapeHtml(status.code):'';state.latestJoinCode=status.code||null;const activeCode=status.recoverable?`<p class="dialog-description">Students use this permanent code after creating or signing in to their student account.</p><div class="join-code-display">${code}</div>`:status.active?`<div class="invite-notice">This is an older code created before code recovery was available. It still works for students, but its text cannot be displayed again. Replace it once to create a copyable code.</div>`:'<p class="dialog-description">No active join code exists for this class.</p>';document.querySelector('#modal .dialog').innerHTML=`${dialogHeader('Class join code',state.teacher.section.name)}<div class="invite-explainer"><span>${icons.people}</span><div><b>Invite students with one permanent code</b><p>Each section keeps one code until you deliberately replace or revoke it.</p></div></div>${activeCode}<div class="dialog-actions split">${status.active?'<button class="button danger-text" onclick="revokeJoinCode()">Revoke code</button>':'<span></span>'}<div>${status.recoverable?'<button class="button secondary" onclick="copyJoinCode()">Copy code</button>':''}<button class="button secondary" onclick="closeModal()">Done</button><button class="button primary" onclick="generateJoinCode()">${status.active?'Replace code':'Create join code'}</button></div></div>`}catch(e){closeModal();showToast(e.message,'error')}}
-async function copyJoinCode(){if(!state.latestJoinCode)return;try{await navigator.clipboard.writeText(state.latestJoinCode);showToast('Invitation code copied.')}catch{showToast('Copy was blocked. Select the code and copy it manually.','error')}}
-async function generateJoinCode(){const result=await api(`/teacher/sections/${state.sectionId}/join-code`,{method:'POST'}),code=escapeHtml(result.code);state.latestJoinCode=result.code;document.querySelector('#modal .dialog').innerHTML=`${dialogHeader('Share this join code',result.sectionName)}<p class="dialog-description">Students use this permanent code to create an account or join the section. It remains valid until you replace or revoke it.</p><div class="join-code-display" id="teacher-join-code">${code}</div><div class="dialog-actions"><button class="button secondary" onclick="copyJoinCode()">Copy code</button><button class="button primary" onclick="closeModal()">Done</button></div>`}
-async function revokeJoinCode(){try{await api(`/teacher/sections/${state.sectionId}/join-code`,{method:'DELETE'});showToast('The join code was revoked.');closeModal();openJoinCodeManager()}catch(e){showToast(e.message,'error')}}
+async function openJoinCodeManager(){
+  const section=state.sections.find(item=>item.owned&&String(item.id)===String(state.sectionId));
+  if(!section)return;
+  const layer=openModal(modalSkeleton()),dialog=layer.querySelector('.dialog');
+  dialog.classList.add('class-editor-dialog');
+  dialog.dataset.sectionId=section.id;
+  dialog.dataset.sectionName=section.name;
+  try{
+    const status=await api('/teacher/sections/'+section.id+'/join-code');
+    if(dialog.isConnected)renderJoinCodeManager(dialog,status);
+  }catch(error){if(dialog.isConnected){closeModal();showToast(error.message,'error');}}
+}
+function renderJoinCodeManager(dialog,{active,code,recoverable}){
+  const status=recoverable?`<div class="join-code-display" id="teacher-join-code">${escapeHtml(code)}</div>`:active?
+    '<p class="invite-notice">This older code still works, but cannot be displayed. Replace it to get a copyable code.</p>':
+    '<p class="dialog-description">Create a code to start accepting registrations for this class.</p>';
+  dialog.innerHTML=`${dialogHeader('Class invitation code',dialog.dataset.sectionName)}
+    <p class="dialog-description">Students enter this code when registering or joining from My classes. New registrations appear for your approval. The code remains valid until you replace or revoke it.</p>
+    ${status}<p class="form-error" id="join-manager-error" role="alert"></p>
+    <div class="dialog-actions">
+    ${active?`<button type="button" class="button danger-text" onclick="updateJoinCode(this,'DELETE')">Revoke code</button>`:''}
+    ${recoverable?'<button type="button" class="button primary" onclick="copyJoinCode(this)">Copy code</button>':''}
+    <button type="button" class="button ${recoverable?'secondary':'primary'}" onclick="updateJoinCode(this,'POST')">${active?'Replace code':'Create code'}</button></div>`;
+  dialog.querySelector('.icon-btn').focus({preventScroll:true});
+}
+async function copyJoinCode(button){
+  const code=button.closest('.dialog').querySelector('#teacher-join-code')?.textContent;
+  if(!code)return;
+  try{await navigator.clipboard.writeText(code);showToast('Invitation code copied.');}
+  catch{showToast('Copy was blocked. Select the code and copy it manually.','error');}
+}
+async function updateJoinCode(button,method){
+  const dialog=button.closest('.dialog');
+  if(button.disabled)return;
+  const existing=Boolean(dialog.querySelector('.danger-text'));
+  if(existing&&!confirm(method==='DELETE'?'Revoke this invitation code? Students will no longer be able to use it.':'Replace this invitation code? The current code will stop working.'))return;
+  const controls=dialog.querySelectorAll('button');
+  const error=dialog.querySelector('#join-manager-error');
+  error.textContent='';
+  controls.forEach(control=>control.disabled=true);
+  dialog.setAttribute('aria-busy','true');
+  dialog.focus({preventScroll:true});
+  const path='/teacher/sections/'+dialog.dataset.sectionId+'/join-code';
+  try{
+    const result=await api(path,{method});
+    if(dialog.isConnected)renderJoinCodeManager(dialog,{active:method==='POST',code:result.code,recoverable:Boolean(result.code)});
+    showToast(method==='DELETE'?'Invitation code revoked.':'Invitation code ready.');
+  }catch(failure){if(dialog.isConnected){error.textContent=failure.message;controls.forEach(control=>control.disabled=false);button.focus();}}
+  finally{dialog.removeAttribute('aria-busy');}
+}
 function enhanceTeacherPage(){
   if(state.page!=='class')return;
   const toolbar=document.querySelector('.class-list-panel .list-toolbar');
@@ -1073,7 +1124,7 @@ function openSectionForm(id=null){
       <div class="dialog-actions"><button type="button" class="button secondary" onclick="closeModal()">Cancel</button><button class="button primary">${current?'Save changes':'Create class'}</button></div></form>`);
   layer.querySelector('.dialog').classList.add('class-editor-dialog');
 }
-async function saveSection(event,id){event.preventDefault();const button=event.submitter;if(button.disabled)return;const restoreAction=beginButtonAction(button);try{const section=await api(id?`/teacher/sections/${id}`:'/teacher/sections',{method:id?'PATCH':'POST',body:JSON.stringify({name:document.querySelector('#section-name').value,academicTerm:document.querySelector('#section-term').value})});if(state.facultyScope==='shared')state.facultyScope='owned';state.academicTerm='all';state.sectionId=section.id;state.tasks=null;closeModal();showToast(id?'Class updated.':'Class created.');await loadData();location.hash='class';}catch(e){showToast(e.message,'error');restoreAction()}}
+async function saveSection(event,id){event.preventDefault();const button=event.submitter;if(button.disabled)return;const restoreAction=beginButtonAction(button);try{const section=await api(id?`/teacher/sections/${id}`:'/teacher/sections',{method:id?'PATCH':'POST',body:JSON.stringify({name:document.querySelector('#section-name').value,academicTerm:document.querySelector('#section-term').value})});if(state.facultyScope==='shared')state.facultyScope='owned';state.academicTerm='all';state.sectionId=section.id;state.tasks=null;closeModal();showToast(id?'Class updated.':'Class created.');await loadData();location.hash=state.teacher?.serverPaged?classFlowUrl({section:section.id}):'class';}catch(e){showToast(e.message,'error');restoreAction()}}
 async function deleteClass(id){const name=state.sections.find(section=>Number(section.id)===Number(id))?.name||'this class';if(!confirm(`Delete ${name}? This will remove its tasks, enrollments, and submission records. Student accounts will remain active.`))return;try{await api(`/teacher/sections/${id}`,{method:'DELETE'});state.sectionId=null;state.tasks=null;try{localStorage.removeItem('rizlife-section');}catch{}showToast('Class deleted.');await loadData();location.hash='class';}catch(e){showToast(e.message,'error')}}
 function openStudentForm(){openModal(`${dialogHeader('Add student',`Add one student to ${state.teacher.section.name}`)}<form onsubmit="createStudent(event)"><div class="invite-explainer"><span>${icons.submit}</span><div><b>Manual enrollment</b><p>Existing accounts are enrolled immediately. For a new account, RizLife prepares a secure Outlook invitation for you to send.</p></div></div><label class="form-field"><span>Full name</span><input id="student-name" maxlength="100" autocomplete="name" required></label><label class="form-field"><span>School email address</span><input id="student-email" type="email" autocomplete="email" required><small>Use the student's official APC email address.</small></label><label class="form-field"><span>Student ID <small>(optional)</small></span><input id="student-number" maxlength="100" autocomplete="off" placeholder="Example: 2026-00001"><small>Used to detect duplicate institutional records.</small></label><div class="dialog-actions"><button type="button" class="button secondary" onclick="closeModal()">Cancel</button><button class="button primary">Add student</button></div></form>`,true)}
 async function createStudent(event){event.preventDefault();const popup=prepareOutlookWindow();if(!popup)return;const button=event.submitter;button.disabled=true;button.textContent='Adding student';try{const result=await api(`/teacher/sections/${state.sectionId}/students`,{method:'POST',body:JSON.stringify({name:document.querySelector('#student-name').value,email:document.querySelector('#student-email').value,studentNumber:document.querySelector('#student-number').value})});closeModal();if(result.invitationPrepared){openOutlookInvitation(result,popup);showToast('Student added. Send the prepared invitation from Outlook.')}else{popup.close();showToast('Existing student enrolled in this section.')}await loadData();if(result.invitationPrepared)showOutlookInvitation(result)}catch(e){popup.close();showToast(e.message,'error');button.disabled=false;button.textContent='Add student'}}

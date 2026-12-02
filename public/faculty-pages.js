@@ -15,6 +15,13 @@ function facultyPagePath(mode) {
   const params=new URLSearchParams({sectionId:String(state.sectionId||'all'),search:review?state.reviewSearch:state.studentSearch,
     status:review?state.reviewStatus:state.studentStatus,sort:review?state.reviewSort:state.studentSort,page:String(review?state.reviewPage:state.studentPage)});
   if(review&&state.reviewGlobal){params.set('access','all');params.set('term','all');params.set('facultyId','all');params.set('sectionId','all');}
+  if(review&&typeof classFlowLocation==='function'&&state.page==='reviews'){
+    const view=classFlowLocation();
+    params.set('access',view.global?'all':view.scope);
+    params.set('term','all');
+    params.set('facultyId',view.faculty||'all');
+    params.set('sectionId',view.sectionId||'all');
+  }
   if(review)params.set('pageSize',String(state.reviewPageSize||20));
   if(review){params.set('owner',state.reviewTeacher);if(state.reviewFrom)params.set('from',state.reviewFrom);if(state.reviewTo)params.set('through',state.reviewTo);}
   return facultyQuery(`/teacher/${review?(state.reviewMode==='students'?'review-students':'reviews'):'directory'}?${params}`);
@@ -64,8 +71,13 @@ function facultySectionTable(sections) {
   if(!sections.length)return emptyState('No classes in this scope','Choose another access scope or recorded academic term.');
   return `<div class="responsive-table" tabindex="0" aria-label="Class progress table"><table class="faculty-table"><thead><tr><th>Class / assigned faculty</th><th>Students</th><th>Published quests</th><th>Pending</th><th>Completion</th></tr></thead><tbody>${sections.map(s=>`<tr><td><button class="table-link" onclick="changeFacultySection(${s.id})">${escapeHtml(s.name)}</button><small>${escapeHtml(s.teacher_name)} · ${s.owned?'My section':'Review access'}<br>${escapeHtml(s.academic_term||'Term not specified')}</small></td><td>${s.studentCount} ${s.studentCount===1?'student':'students'}</td><td>${s.taskCount}</td><td>${s.pendingReviews}</td><td>${s.verifiedProgress===null?'No published assignments':`<span class="mini-progress"><i style="width:${s.verifiedProgress}%"></i></span> ${s.verifiedProgress}%`}</td></tr>`).join('')}</tbody></table></div>`;
 }
-function renderFacultyReviews() {return renderReviewDesk();}
-function facultyReviewRow(item){return `<tr><td><b>${escapeHtml(item.student_name)}</b><small>${escapeHtml(item.section_name)} · ${escapeHtml(item.student_number||'ID not recorded')}</small></td><td><span>Quest ${String(item.quest_slot||'').padStart(2,'0')}</span><small>${escapeHtml(item.title)}</small></td><td>${escapeHtml(item.teacher_name)}${item.cross_section?'<small>Cross-section review</small>':''}</td><td>${facultyStatus(item.status)}</td><td><time>${formatDate(item.submitted_at)}</time></td><td><button class="button secondary" onclick="openReview(${Number(item.id)})">${item.status==='submitted'?'Review':'View decision'}</button></td></tr>`;}
+function renderFacultyReviews() {
+  const view=classFlowLocation();
+  if(view.sectionId&&!view.section)return classFlowShell(view,'Class unavailable',emptyState('Class unavailable','Choose a class you have review access to.'));
+  if(!view.section&&!view.global)return renderClassPicker(view);
+  return renderReviewDesk(view);
+}
+function facultyReviewRow(item){return `<tr><td data-label="Student"><b>${escapeHtml(item.student_name)}</b><small>${escapeHtml(item.section_name)} · ${escapeHtml(item.student_number||'ID not recorded')}</small></td><td data-label="Quest"><span>Quest ${String(item.quest_slot||'').padStart(2,'0')}</span><small>${escapeHtml(item.title)}</small></td><td data-label="Assigned faculty">${escapeHtml(item.teacher_name)}${item.cross_section?'<small>Cross-section review</small>':''}</td><td data-label="Status">${facultyStatus(item.status)}</td><td data-label="Submitted"><time>${formatDate(item.submitted_at)}</time></td><td><button class="button secondary" onclick="openReview(${Number(item.id)})">${item.status==='submitted'?'Review':'View decision'}</button></td></tr>`;}
 function findFacultyReview(id){return [...(typeof studentReviewItems==='function'?studentReviewItems():[]),...Object.values(state.facultyPages||{}).flatMap(entry=>entry.data?.items||[]),...(state.teacher?.reviews||state.teacher?.queue||[]),...(state.teacher?.notifications||[])].find(row=>Number(row.id)===Number(id));}
 async function loadFacultyHistory(id,page){const container=document.getElementById(`review-history-${id}`);if(!container)return;container.setAttribute('aria-busy','true');container.querySelectorAll('button').forEach(button=>button.disabled=true);try{const {submission}=await api(`/teacher/submissions/${id}?historyPage=${page}`);if(!container.isConnected)return;const item=findFacultyReview(id);if(item)Object.assign(item,submission);container.outerHTML=reviewHistory(submission);const next=document.getElementById(`review-history-${id}`);next.open=true;next.querySelector('summary').focus();}catch(error){if(container.isConnected){container.removeAttribute('aria-busy');container.querySelectorAll('button').forEach(button=>button.disabled=false);}showToast(error.message,'error');}}
 function facultyReviewAccountability(item){return `<dl class="faculty-review-metadata"><div><dt>Assigned faculty</dt><dd>${escapeHtml(item.teacher_name||'Faculty')}</dd></div><div><dt>Reviewed by</dt><dd>${escapeHtml(item.reviewer_name||'Awaiting review')}</dd></div><div><dt>Review date</dt><dd>${item.reviewed_at?formatDate(item.reviewed_at):'Not reviewed'}</dd></div><div><dt>Submission attempt</dt><dd>${item.attempt_number||1}</dd></div>${item.cross_section||item.reviewed_by&&item.teacher_id!==item.reviewed_by?'<div><dt>Review type</dt><dd>Cross-section review</dd></div>':''}</dl>`;}

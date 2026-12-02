@@ -59,3 +59,25 @@ test('existing database RPC receives no new parameter that would require a migra
   await facultyWorkspace({rpc:async(name,p)=>{parameters=p;return {data:{},error:null}}},'teacher',new URLSearchParams('access=shared&facultyId=all'));
   assert.equal('p_faculty_id' in parameters,false);assert.equal(parameters.p_access,'shared');
 });
+
+test('review URLs scope queries independently of the teaching toolbar and never widen a class request',()=>{
+  const {context,state,run}=workspace({page:'reviews',sectionId:1,facultyScope:'owned',academicTerm:'Term B'});
+  context.location={hash:'#reviews?scope=shared&faculty=b&section=3'};
+  for(const file of ['class-flow.js','faculty-pages.js']){
+    vm.runInContext(readFileSync(new URL(`../public/${file}`,import.meta.url),'utf8'),context);
+  }
+  const params=()=>new URLSearchParams(run("facultyPagePath('reviews')").split('?')[1]);
+  assert.equal(run('classFlowLocation().section.name'),'Section 3');
+  assert.equal(params().get('sectionId'),'3');
+  assert.equal(params().get('access'),'shared');
+  assert.equal(params().get('facultyId'),'b');
+  context.location.hash='#reviews?scope=shared&faculty=b&section=6&search=all';
+  assert.equal(run('Boolean(classFlowLocation().section)'),false);
+  assert.equal(params().get('access'),'shared');
+  assert.equal(params().get('sectionId'),'6');
+  context.location.hash='#reviews?scope=shared&search=all';
+  assert.equal(params().get('access'),'all');
+  assert.equal(params().get('sectionId'),'all');
+  assert.equal(state.sectionId,1);
+  assert.equal(state.academicTerm,'Term B');
+});

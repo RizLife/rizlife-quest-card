@@ -75,6 +75,11 @@ test('PostgreSQL migration, academic scale, role policies and transactional revi
         await assert.rejects(review(owner,pending[0].id),/permission denied/);
       });
     });
+    await t.test('enrollment rejects a duplicate class and student pair',async()=>{
+      await assert.rejects(db.query('insert into section_students(section_id,student_id) values(1,$1)',[learner]),{code:'23505'});
+      const {rows}=await db.query('select count(*)::int count from section_students where section_id=1 and student_id=$1',[learner]);
+      assert.equal(rows[0].count,1);
+    });
     await t.test('server-paged workspace scopes 600 students and 14,400 attempts without sending evidence',async()=>{
       const coordinator=await teacher(10);
       await db.query('insert into section_reviewers(section_id,teacher_id,granted_by) select id,$1,teacher_id from sections where teacher_id<>$1',[coordinator]);
