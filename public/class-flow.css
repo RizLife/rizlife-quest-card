@@ -70,8 +70,13 @@
 }
 .quest-returned-chip { color:#8d4016; background:#fce9dc; }
 .class-roster-filters { display:flex; flex-wrap:wrap; align-items:end; gap:12px; margin:14px 0 10px; }
+@media(max-width:480px) {
+  .class-roster-filters { display:grid; grid-template-columns:minmax(0,1fr); }
+  .class-flow:has(.class-crumbs) .teacher-page-header { display:grid; grid-template-columns:minmax(0,1fr) auto; }
+  .class-flow:has(.class-crumbs) .teacher-header-action { width:auto; margin:0; }
+}
 .class-roster-chips { display:flex; flex-wrap:wrap; gap:8px; }
-.class-roster-chips [aria-pressed="true"] { background:#f9edca; border-color:#a97c20; }
+.class-roster-chips [aria-pressed="true"] { --button-bg:var(--primary-soft); --button-hover:#dbe5f5; --button-border:var(--primary); font-weight:800; }
 .class-roster-count { margin:14px 0 8px; color:var(--muted); font-size:.8125rem; }
 .class-flow .class-roster-table { min-width:0; table-layout:auto; color:var(--action-navy); }
 .class-flow .class-roster-table tbody th { font-size:.875rem; font-weight:700; vertical-align:middle; text-transform:none; letter-spacing:normal; background:transparent; }
@@ -102,7 +107,7 @@
 }
 .quest-ball-icon { display:inline-flex; flex:none; color:var(--ball-ink,#4f5969); }
 .quest-ball-icon svg { width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
-.quest-ball-label { font-size:.75rem; font-weight:700; line-height:1.3; overflow-wrap:anywhere; }
+.quest-ball-label { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; font-size:.75rem; font-weight:700; line-height:1.3; overflow-wrap:anywhere; }
 .quest-ball-tile small { color:var(--muted); font-size:.6875rem; overflow-wrap:anywhere; }
 .quest-board-legend { display:flex; flex-wrap:wrap; gap:6px 14px; margin-top:10px; padding-top:12px; border-top:1px solid var(--border); }
 .quest-board-legend>span,.quest-panel-status { display:inline-flex; align-items:center; gap:5px; color:var(--ball-ink,#4f5969); font-size:.8125rem; font-weight:700; }

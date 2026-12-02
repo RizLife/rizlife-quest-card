@@ -65,7 +65,7 @@ function classFlowShell(view,title,body,studentName,{description='',action=''}={
   shell(`<div class="teacher-page phase2-page class-flow${reviews?' student-review-page':''}">
     <nav class="class-crumbs" aria-label="Breadcrumb"><ol>${trail.map(([label,href],index)=>index===trail.length-1?`<li aria-current="page">${escapeHtml(label)}</li>`:`<li><a href="${escapeHtml(href)}">${escapeHtml(label)}</a></li>`).join('')}</ol></nav>
     ${detail&&previous?`<a class="class-back" href="${escapeHtml(previous[1])}"><span aria-hidden="true">←</span> Back to ${escapeHtml(previous[0])}</a>`:''}
-    ${teacherPageHeader('',title,escapeHtml(description),headerAction)}
+    ${teacherPageHeader('',title,escapeHtml(description||(!reviews&&!detail?'Manage your classes and students.':'')),headerAction)}
     ${detail?'':`<nav class="class-scope" aria-label="Class access">${[['owned','My classes'],['shared','Shared classes']].map(([scope,label])=>`<a href="${classFlowUrl({page:view.page,scope})}" ${scope===view.scope?'aria-current="page"':''}>${label}</a>`).join('')}</nav>`}
     ${body}</div>`);
 }
@@ -236,9 +236,10 @@ function filteredClassRoster(students,{search,sort,filter}){
 
 function classRosterResults(view,students){
   const shown=filteredClassRoster(students,classFlowSettings(view.section.id));
-  if(!students.length)return emptyState('No students enrolled yet',view.section.owned?'Share your class invitation code so students can request to join when creating their RizLife accounts.':'Students will appear here after they join this class.');
-  if(!shown.length)return emptyState('No students found','Try another search or filter.');
-  return `<p class="class-roster-count">${formatCount(shown.length)} of ${formatCount(students.length)} students</p>
+  if(!students.length)return emptyState('No students enrolled yet',view.section.owned?'Share the class invitation code or import a roster from Class settings.':'Students will appear here after the class owner enrolls them.');
+  if(!shown.length)return emptyState('No matching students','Clear the search or choose another filter.')+
+    '<button type="button" class="button secondary" onclick="resetClassRosterFilters()">Clear filters</button>';
+  return `<p class="class-roster-count">${formatCount(shown.length)} of ${formatCount(students.length)} ${students.length===1?'student':'students'}</p>
     <table class="faculty-table class-roster-table" aria-label="Class roster"><thead><tr>${['Student','Student ID','Verified','Pending','Last activity'].map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead>
     <tbody>${shown.map(student=>`<tr><th scope="row" data-label="Student"><a href="${escapeHtml(classFlowLink(view,view.section,student.id))}">${escapeHtml(student.name)}</a>${student.invitationPending?'<small>Account setup pending</small>':''}
       ${view.section.owned?`<button type="button" class="text-button class-remove-student" data-student="${escapeHtml(student.id)}" data-name="${escapeHtml(student.name)}" onclick="runClassAction('remove',this)">Remove</button>`:''}</th>
@@ -251,6 +252,12 @@ function classRosterEntry(view){
     const id=view.section.id;
     const dashboard=view.section.owned?api(`/teacher/dashboard?sectionId=${id}&access=owned&facultyId=all`,{signal}).catch(()=>null):null;
     const [students,management]=await Promise.all([fetchClassRoster(view,signal),dashboard]);
+    // The directory returns the same unfiltered enrollment population as the card.
+    // Reconcile the previously loaded summary after a successful roster read.
+    if(!signal.aborted){
+      const section=state.sections.find(item=>String(item.id)===String(id));
+      if(section)section.studentCount=students.length;
+    }
     return {students,management};
   });
 }
@@ -264,6 +271,15 @@ function setClassRosterFilter(button){
   classFlowSettings(classFlowLocation().section.id).filter=button.value;
   button.parentElement.querySelectorAll('button').forEach(item=>item.setAttribute('aria-pressed',String(item===button)));
   paintClassRoster();
+}
+
+function resetClassRosterFilters(){
+  const view=classFlowLocation();
+  const settings=classFlowSettings(view.section.id);
+  settings.search='';
+  settings.filter='all';
+  renderClassRoster(view);
+  document.getElementById('class-roster-search')?.focus();
 }
 
 function classRosterManagement(view){

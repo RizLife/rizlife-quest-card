@@ -1,5 +1,4 @@
 /* Shared responsive defaults; contain long content without concealing it. */
-:root{--control-target:44px;--page-gap:clamp(16px,2vw,24px);--panel-radius:10px}
 .app-shell .main-column,.app-shell .content,.app-shell :is(article,section,form,fieldset){min-width:0}
 .app-shell :is(h1,h2,h3,p,small,.student-name,.quest-row-copy,.review-result-copy){overflow-wrap:anywhere}
 .app-shell :is(input,textarea,select){max-width:100%;min-width:0;font-size:1rem}
@@ -66,8 +65,64 @@
  .dialog{padding:18px 16px;border-radius:var(--panel-radius)}
  .dialog .dialog-actions,.dialog .dialog-actions>div{display:flex;flex-wrap:wrap;width:100%;gap:10px}
  .dialog .dialog-actions .button{flex:1 1 120px;min-height:44px}
- .teacher-shell .assistant-panel{right:8px;width:calc(100% - 16px);height:min(580px,calc(100dvh - 16px));bottom:8px}
- .teacher-shell .assistant-launcher{bottom:max(16px,env(safe-area-inset-bottom))}
  .toast{bottom:calc(82px + env(safe-area-inset-bottom));overflow-wrap:anywhere}
 }
 @media(prefers-reduced-motion:reduce){.app-shell *{animation:none!important;transition:none!important}}
+
+.skip-link {
+  position: fixed;
+  inset: max(12px,env(safe-area-inset-top)) auto auto max(12px,env(safe-area-inset-left));
+  z-index: var(--layer-toast);
+  padding: var(--space-3) var(--space-4);
+  transform: translateY(-150%);
+  border-radius: var(--radius-control);
+  background: var(--primary-dark);
+  color: #fff;
+}
+.skip-link:focus { transform: none; outline-color: var(--focus-inverse); }
+.app-shell main:focus { outline: none; }
+.sidebar nav a[aria-current="page"] { border-inline-start: 3px solid var(--gold); }
+.sidebar nav a:not([aria-current="page"]) { border-inline-start: 3px solid transparent; }
+.sidebar-collapsed .sidebar nav a { position: relative; }
+.workspace-header .workspace-menu:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+.teacher-page-header, .journey-heading { margin-block-end: var(--space-6); }
+.teacher-page-header h1, .journey-heading h1 { color: var(--primary-dark); font-size: clamp(1.75rem,2.5vw,2rem); line-height: 1.2; }
+.teacher-page-header p, .journey-heading p { color: var(--muted); }
+.scholar-panel, .teacher-metric, .my-class-card, .class-tile { border-color: var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+.scholar-panel :where(.list-toolbar,.scholar-panel-head) { gap: var(--space-4); }
+.empty-state { color: var(--muted); }
+.empty-state h3 { color: var(--primary-dark); }
+.invite-card, .auth-card { max-width: 100%; }
+.invite-card { border-color: var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+.responsive-table:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+.faculty-table tbody tr:hover { background: var(--canvas); }
+.toast:not(.show) { visibility: hidden; pointer-events: none; }
+.toast.error { background: var(--danger); }
+html:has(.modal-layer), body:has(.modal-layer) { overflow: hidden; }
+.modal-layer:not(.quest-editor-layer):not(.logout-layer) { background: rgb(20 37 75 / 54%); backdrop-filter: none; }
+.dialog:not(.quest-editor) { border-radius: var(--radius); box-shadow: var(--shadow-overlay); }
+.dialog .dialog-head .icon-btn { min-width: var(--control-target); min-height: var(--control-target); }
+.dialog :is(form[data-confirm-discard] > .dialog-actions,.review-decision-actions,.quest-submit-actions) {
+  position: sticky;
+  bottom: -1px;
+  z-index: 1;
+  padding-block: var(--space-2);
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+}
+.dialog .form-error:not(:empty) {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--danger-soft);
+}
+@media(max-width:900px) {
+  .teacher-shell .sidebar:not(.open) { visibility: hidden; }
+  .teacher-shell .workspace-header { padding-top: env(safe-area-inset-top); height: calc(70px + env(safe-area-inset-top)); }
+  .teacher-page-header, .journey-heading { margin-block-end: var(--space-4); }
+}
+@media(max-width:540px) {
+  .teacher-page-header { display: flex; align-items: start; }
+  .teacher-header-action { margin-top: 0; }
+  .teacher-header-tools { gap: var(--space-2); }
+  .invite-card { padding: var(--space-6) var(--space-4); }
+}

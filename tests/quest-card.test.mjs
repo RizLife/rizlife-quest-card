@@ -16,10 +16,11 @@ test('both Quest Card modes use the same 24 tiles and reserve unassigned slots',
   const render=mode=>vm.runInContext(`QuestCard({mode:'${mode}',classroom:{id:1,name:'IT242'},student:{name:'QA Student'},quests:['pending','submitted','rejected','verified'].map((status,index)=>({id:index+1,quest_slot:index+1,title:'Test quest',submission:index?{status}:null}))})`,context);
   for(const html of [render('student'),render('reviewer')]){
     assert.equal((html.match(/class="quest-ball-tile/g)||[]).length,24);
-    assert.equal((html.match(/ disabled aria-label/g)||[]).length,20);
-    assert.match(html,/Quest 2, submitted, awaiting review/);
-    assert.match(html,/Quest 3, needs revision/);
-    assert.match(html,/Quest 4, verified/);
+    assert.equal((html.match(/ disabled>/g)||[]).length,20);
+    assert.match(html,/class="quest-ball-tile submitted"[^>]*>[\s\S]*?>02</);
+    assert.match(html,/<span class="sr-only">Submitted, awaiting review<\/span>/);
+    assert.match(html,/<span class="sr-only">Needs revision<\/span>/);
+    assert.match(html,/<span class="sr-only">Verified<\/span>/);
     assert.match(html,/1\/24 verified/);
   }
 });
@@ -47,7 +48,8 @@ test('Quest Card is responsive and exposes accessible status text', () => {
   assert.match(css, /grid-template-columns:repeat\(6/);
   assert.match(css, /@media \(max-width:820px\).*repeat\(4/s);
   assert.match(css, /@media \(max-width:480px\).*repeat\(3/s);
-  assert.match(card, /aria-label="\$\{escapeHtml\(label\)\}/);
+  assert.match(card, /class="quest-ball-label">\$\{title\}/);
+  assert.match(card, /class="sr-only">\$\{questCardStates\[status\]\.label\}/);
   assert.match(card, /Quest Card status legend/);
 });
 

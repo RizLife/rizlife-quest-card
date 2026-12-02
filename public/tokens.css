@@ -1,0 +1,58 @@
+/* Shared foundations for the workspace, authentication, and standalone pages. */
+:root {
+  color-scheme: light;
+  --nav: #14254b;
+  --nav-hover: #233b65;
+  --nav-active: #2b4779;
+  --primary: #233b65;
+  --primary-dark: #14254b;
+  --primary-soft: #e8edf6;
+  --gold: #e8bc4d;
+  --gold-soft: #fbf3dc;
+  --canvas: #f3f5f9;
+  --surface: #fff;
+  --text: #142033;
+  --muted: #53627a;
+  --charcoal: #343a40;
+  --border: #dce2ea;
+  --control-border: #74839a;
+  --success: #166534;
+  --success-soft: #e5f4ea;
+  --warning: #92400e;
+  --warning-soft: #fff0d8;
+  --danger: #b91c1c;
+  --danger-soft: #fcebec;
+  --info: #235687;
+  --info-soft: #e8f1fa;
+  --focus-ring: #285ba5;
+  --focus-inverse: #ffdc78;
+  --font-body: "DM Sans", "Segoe UI", sans-serif;
+  --font-heading: "Manrope", var(--font-body);
+  --radius: 12px;
+  --radius-control: 8px;
+  --panel-radius: var(--radius);
+  --control-target: 44px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --page-gap: clamp(16px, 2vw, 24px);
+  --shadow: 0 2px 8px rgb(20 37 75 / 8%);
+  --shadow-hover: 0 4px 14px rgb(20 37 75 / 12%);
+  --shadow-overlay: 0 12px 36px rgb(20 37 75 / 22%);
+  --interaction-time: 160ms;
+  --layer-assistant: 70;
+  --layer-dialog: 100;
+  --layer-toast: 120;
+  /* Aliases used by existing cards, dialogs, and badges. */
+  --action-navy: var(--primary-dark);
+  --action-navy-hover: var(--primary);
+  --on-navy: #fff;
+  --action-gold: var(--gold);
+  --on-gold: var(--primary-dark);
+  --action-border: var(--control-border);
+  --action-danger: var(--danger);
+  --on-danger: #fff;
+}

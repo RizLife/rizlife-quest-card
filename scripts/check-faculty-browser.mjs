@@ -5,17 +5,18 @@ import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 const modulePath=process.env.RIZLIFE_PLAYWRIGHT_MODULE;
 const {chromium}=await import(modulePath?pathToFileURL(resolve(modulePath)).href:'playwright');
-const output=resolve('.openai/faculty-qa');await mkdir(output,{recursive:true});
+const fixtureOrigin=process.env.RIZLIFE_FIXTURE_ORIGIN||'http://127.0.0.1:8876';
+const output=resolve(process.env.RIZLIFE_UI_QA_DIR||'.openai/faculty-qa');await mkdir(output,{recursive:true});
 const browser=await chromium.launch({headless:true,...(process.env.RIZLIFE_BROWSER_EXECUTABLE?{executablePath:process.env.RIZLIFE_BROWSER_EXECUTABLE}:{})});
 const checks=[];
 try {
   const page=await browser.newPage({viewport:{width:1440,height:1000},reducedMotion:'reduce'});
   page.setDefaultTimeout(12000);
-  await page.request.post('http://127.0.0.1:8876/api/qa/reset');
+  await page.request.post(`${fixtureOrigin}/api/qa/reset`);
   const errors=[];page.on('pageerror',error=>errors.push(error.message));
   await page.route('**/*',route=>new URL(route.request().url()).hostname==='127.0.0.1'?route.continue():route.abort());
   const check=async(name,fn)=>{await fn();checks.push(name);};
-  await page.goto('http://127.0.0.1:8876/#overview');
+  await page.goto(`${fixtureOrigin}/#overview`);
   await page.getByRole('heading',{name:'Faculty overview',exact:true}).waitFor();
   await page.getByRole('button',{name:'Show teaching workspace filters',exact:true}).click();
   await check('My and Shared workspaces expose the right hierarchy and synchronize metrics',async()=>{
@@ -257,7 +258,7 @@ try {
   });
   await check('shared class links, roster filters, and student views survive Back and refresh',async()=>{
     await page.setViewportSize({width:375,height:815});
-    await page.goto('http://127.0.0.1:8876/#class?scope=shared');
+    await page.goto(`${fixtureOrigin}/#class?scope=shared`);
     await page.getByRole('searchbox',{name:'Search teacher name'}).fill('no matching teacher');
     await page.getByRole('heading',{name:'No teachers found'}).waitFor();
     await page.getByRole('button',{name:'Clear search'}).click();
@@ -268,7 +269,7 @@ try {
     assert.equal(await page.getByLabel('Sort students').inputValue(),'pending');
     assert.equal(await page.locator('.class-roster-table tbody tr').first().evaluate(node=>getComputedStyle(node).display),'grid');
     await page.getByRole('button',{name:'Completed',exact:true}).click();
-    await page.getByRole('heading',{name:'No students found'}).waitFor();
+    await page.getByRole('heading',{name:'No matching students'}).waitFor();
     await page.getByRole('button',{name:'Pending review',exact:true}).click();
     await page.getByRole('searchbox',{name:'Search students'}).fill('2026-3-30');
     await page.waitForFunction(()=>document.querySelectorAll('.class-roster-table tbody tr').length===1);
@@ -288,7 +289,7 @@ try {
   });
   await check('review status rolls back offline, persists on success, and matches the student card',async()=>{
     const dialog=page.locator('.quest-evidence-dialog');
-    const openSlot=async(slot,status)=>page.getByRole('button',{name:new RegExp(`^Quest ${slot}, ${status}`)}).click();
+    const openSlot=async(slot,status)=>page.getByRole('button',{name:new RegExp(`^Quest ${String(slot).padStart(2,'0')} .*${status}`,'i')}).click();
     await openSlot(2,'submitted');
     await dialog.getByRole('button',{name:'Mark verified'}).waitFor();
     const scroll=await page.evaluate(()=>scrollY);
@@ -311,8 +312,8 @@ try {
     await dialog.getByRole('button',{name:'Return for revision'}).click();
     await dialog.getByText(note,{exact:true}).waitFor();
     await page.reload();
-    await page.getByRole('button',{name:/^Quest 2, verified/}).waitFor();
-    await page.getByRole('button',{name:/^Quest 5, needs revision/}).waitFor();
+    await page.getByRole('button',{name:/^Quest 02 .*verified$/i}).waitFor();
+    await page.getByRole('button',{name:/^Quest 05 .*needs revision$/i}).waitFor();
     await page.getByLabel('Show only submitted').check();
     assert.equal(await page.locator('.quest-ball-tile').count(),6);
     await page.getByRole('button',{name:'Verify all submitted'}).click();
@@ -327,18 +328,18 @@ try {
     student.on('pageerror',error=>errors.push(error.message));
     try{
       await student.route('**/*',route=>new URL(route.request().url()).hostname==='127.0.0.1'?route.continue():route.abort());
-      await student.goto('http://127.0.0.1:8876/?portal=student&learner=student-3-30#quests');
+      await student.goto(`${fixtureOrigin}/?portal=student&learner=student-3-30#quests`);
       await student.getByText('2026-3-30',{exact:true}).waitFor();
       assert.equal(await student.locator('.quest-ball-tile').count(),24);
-      await student.getByRole('button',{name:/^Quest 2, verified/}).click();
+      await student.getByRole('button',{name:/^Quest 02 .*verified$/i}).click();
       await student.getByText(/Verified by Dr. Maria Santos on/).waitFor();
       assert.equal(await student.getByRole('button',{name:'Submit for review'}).count(),0);
       await student.getByRole('button',{name:'Close',exact:true}).click();
-      await student.getByRole('button',{name:/^Quest 5, needs revision/}).click();
+      await student.getByRole('button',{name:/^Quest 05 .*needs revision$/i}).click();
       await student.getByText(note,{exact:true}).waitFor();
       await student.getByRole('button',{name:'Submit for review'}).waitFor();
       assert.equal(await student.getByRole('button',{name:'Mark verified'}).count(),0);
-      const denied=await student.request.patch('http://127.0.0.1:8876/api/teacher/submissions/2138',{data:{sectionId:3,status:'verified'}});
+      const denied=await student.request.patch(`${fixtureOrigin}/api/teacher/submissions/2138`,{data:{sectionId:3,status:'verified'}});
       assert.equal(denied.status(),403);
       await student.route('**/api/quests/*/submit',async request=>{
         assert.equal(request.request().method(),'POST');
@@ -348,15 +349,15 @@ try {
       await student.getByText('Text response',{exact:true}).click();
       await student.locator('#evidence-value').fill('I added a specific example and explained how it relates to the chapter.');
       await student.getByRole('button',{name:'Submit for review'}).click();
-      await student.getByRole('button',{name:/^Quest 5, submitted/}).waitFor();
+      await student.getByRole('button',{name:/^Quest 05 .*submitted, awaiting review$/i}).waitFor();
       await student.locator('.quest-evidence-dialog').waitFor({state:'detached'});
     }finally{await student.close();}
-    await page.goto('http://127.0.0.1:8876/#class?scope=shared&section=999999');
+    await page.goto(`${fixtureOrigin}/#class?scope=shared&section=999999`);
     await page.getByRole('heading',{name:'Class unavailable',exact:true,level:1}).waitFor();
     assert.equal(await page.locator('.quest-board').count(),0);
   });
   await check('faculty directories share navigation, and invitation management is owner-only',async()=>{
-    const origin='http://127.0.0.1:8876';
+    const origin=fixtureOrigin;
     const capture=async name=>{
       await page.evaluate(()=>dismissToast());
       await page.screenshot({path:resolve(output,`${name}.png`)});

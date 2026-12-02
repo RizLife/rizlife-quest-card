@@ -1,10 +1,10 @@
 .course-tasks,
 .quest-editor {
-  --quest-navy: #172b55;
-  --quest-muted: #465570;
-  --quest-border: #d7dfea;
-  --quest-surface: #f5f7fb;
-  --quest-focus: #225bae;
+  --quest-navy: var(--primary-dark);
+  --quest-muted: var(--muted);
+  --quest-border: var(--border);
+  --quest-surface: var(--canvas);
+  --quest-focus: var(--focus-ring);
   color: var(--quest-navy);
 }
 
@@ -47,14 +47,6 @@
 .course-task-field :is(input,textarea)::placeholder { color: #52617b; opacity: 1; }
 .course-task-field textarea { resize: vertical; line-height: 1.55; }
 .course-task-field small { color: var(--quest-muted); font-size: .8125rem; font-weight: 400; }
-.course-tasks .button, .quest-editor .button, .quest-editor .icon-btn { min-height: 44px; border-radius: 8px; }
-.course-tasks .button.course-task-primary, .quest-editor .button.course-task-primary {
-  background: var(--quest-navy);
-  border: 1px solid var(--quest-navy);
-  color: #fff;
-  box-shadow: none;
-}
-.course-tasks .button.course-task-primary:hover:not(:disabled), .quest-editor .button.course-task-primary:hover:not(:disabled) { background: #243f72; color: #fff; }
 .course-task-primary svg, .course-slot-plus svg { width: 18px; height: 18px; }
 .course-task-overview {
   display: grid;

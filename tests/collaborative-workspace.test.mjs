@@ -62,6 +62,27 @@ test('review filters combine title, section, quest number, faculty and Manila da
   }
 });
 
+test('a successful unfiltered roster response corrects a stale card enrollment count',async()=>{
+  const state={sections:[{id:1,studentCount:1},{id:2,studentCount:4}]};
+  let readFails=false;
+  const context=vm.createContext({state,URLSearchParams,api:async path=>{
+    if (!path.startsWith('/teacher/directory')) return {};
+    assert.match(path,/sectionId=1&access=owned/);
+    if(readFails)throw Error('Directory unavailable');
+    return {items:[],total:0,pageSize:25};
+  }});
+  vm.runInContext(readFileSync(new URL('../public/class-flow.js',import.meta.url),'utf8'),context);
+  vm.runInContext('classFlowEntry=(_key,load)=>load({aborted:false})',context);
+  const entry=()=>vm.runInContext("classRosterEntry({scope:'owned',section:{id:1,owned:true}})",context);
+  await entry();
+  assert.equal(state.sections[0].studentCount,0);
+  assert.equal(state.sections[1].studentCount,4);
+  state.sections[0].studentCount=1;
+  readFails=true;
+  await assert.rejects(entry(),/Directory unavailable/);
+  assert.equal(state.sections[0].studentCount,1);
+});
+
 test('class roster ranks pending first and matches student IDs independently of name',()=>{
   const context=vm.createContext({});
   vm.runInContext(readFileSync(new URL('../public/class-flow.js',import.meta.url),'utf8'),context);

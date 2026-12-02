@@ -398,7 +398,7 @@ try {
     assert.equal(await trigger.evaluate(node=>node===document.activeElement),true);
     await trigger.click();
     await logoutPage.getByRole('menuitem',{name:'View Profile'}).click();
-    await logoutPage.getByRole('button',{name:'Log Out',exact:true}).click();
+    await logoutPage.getByRole('button',{name:'Log out',exact:true}).click();
     await logoutDialog.waitFor();
     await logoutPage.mouse.click(4,4);
     await logoutDialog.waitFor({state:'detached'});

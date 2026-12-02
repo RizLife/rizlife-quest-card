@@ -4,7 +4,8 @@ import {mkdir,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 const {chromium}=await import(pathToFileURL(resolve(process.env.RIZLIFE_PLAYWRIGHT_MODULE||'.openai/auth-test/node_modules/playwright/index.mjs')).href);
-const output=resolve('.openai/platform-qa');await mkdir(output,{recursive:true});
+const fixtureOrigin=process.env.RIZLIFE_FIXTURE_ORIGIN||'http://127.0.0.1:8876';
+const output=resolve(process.env.RIZLIFE_UI_QA_DIR||'.openai/platform-qa');await mkdir(output,{recursive:true});
 const browser=await chromium.launch({headless:true,executablePath:process.env.RIZLIFE_BROWSER_EXECUTABLE});
 const checks=[],errors=[];
 try{
@@ -12,12 +13,12 @@ try{
  page.on('pageerror',error=>errors.push(error.message));
  await page.route('**/*',route=>new URL(route.request().url()).hostname==='127.0.0.1'?route.continue():route.abort());
  for(const role of ['student','teacher']){
-  await page.goto(`http://127.0.0.1:8876/?portal=${role}#overview`);
+  await page.goto(`${fixtureOrigin}/?portal=${role}#overview`);
   await page.locator(`.${role==='teacher'?'teacher':'student'}-shell`).waitFor();
   for(const [width,height] of [[1920,1080],[1536,864],[1440,900],[1366,768],[1280,720],[1024,768],[768,1024],[430,932],[390,844],[375,667],[360,640],[320,568],[844,390]]){
    await page.setViewportSize({width,height});
    for(const screen of role==='student'?['overview','quests','submissions','class']:['overview','reviews','class','tasks']){
-    await page.evaluate(async screen=>{if(screen==='tasks')await changeFacultySection(1);location.hash=screen;route()},screen);
+    await page.evaluate(async screen=>{if(screen==='tasks')await changeFacultySection(1);location.hash=screen==='reviews'?classFlowUrl({page:'reviews',section:1}):screen;route()},screen);
     await page.locator('main.content').waitFor();
     if(role==='teacher'&&screen==='reviews')await page.locator('.student-review-table,.review-empty').first().waitFor();
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),`${role} ${screen} ${width}: document overflow`);

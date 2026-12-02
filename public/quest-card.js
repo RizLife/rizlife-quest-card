@@ -15,11 +15,12 @@ function questCardTile(slot,quest,submission,{mode,source}){
   const status=questCardStates[submission?.status]?submission.status:'pending';
   const number=String(slot).padStart(2,'0');
   const availability=!quest?'Unassigned':quest.draft?'Unpublished':quest.active===false?'Archived':'';
-  const label=[`Quest ${slot}`,questCardStates[status].label.toLowerCase(),availability,quest?.title].filter(Boolean).join(', ');
-  return `<button type="button" class="quest-ball-tile ${status}" ${quest?`data-quest-id="${Number(quest.id)}" data-quest-mode="${mode}" data-quest-source="${source}" onclick="openQuestCardPanel(this)"`:'disabled'} aria-label="${escapeHtml(label)}">
-    <span class="quest-ball"><span>${number}</span>${questCardIcon(status)}</span>
-    <span class="quest-ball-label">${escapeHtml(quest?questPreview(quest.title,38):'Unassigned')}</span>
-    ${quest&&availability?`<small>${availability}</small>`:''}</button>`;
+  const title=escapeHtml(quest?.title||'Unassigned');
+  return `<button type="button" class="quest-ball-tile ${status}" ${quest?`data-quest-id="${Number(quest.id)}" data-quest-mode="${mode}" data-quest-source="${source}" onclick="openQuestCardPanel(this)" title="${title}"`:'disabled'}>
+    <span class="sr-only">Quest </span><span class="quest-ball"><span>${number}</span>${questCardIcon(status)}</span>
+    <span class="quest-ball-label">${title}</span>
+    ${quest&&availability?`<small>${availability}</small>`:''}
+    ${quest?`<span class="sr-only">${questCardStates[status].label}</span>`:''}</button>`;
 }
 
 function QuestCard({mode,source=mode,classroom,student,quests,submissions=new Map(quests.map(quest=>[Number(quest.id),quest.submission])),permissions={}}){
@@ -141,7 +142,7 @@ function showQuestEvidence(panel,focus=false){
     ${canReview?`<div class="quest-review-actions"><label class="form-field" for="quest-review-note"><span>Review note <small>Required when returning work</small></span></label>
     <textarea id="quest-review-note" rows="3" maxlength="280" aria-describedby="quest-review-error" placeholder="Add feedback for the student"></textarea>
     <p class="form-error" id="quest-review-error" role="alert"></p>
-    <button type="button" class="button primary" onclick="saveQuestDecision(this,'verified')">${icons.check}Mark verified</button>
+    <button type="button" class="button success" onclick="saveQuestDecision(this,'verified')">${icons.check}Mark verified</button>
     <button type="button" class="button secondary" onclick="saveQuestDecision(this,'rejected')">Return for revision</button></div>`:''}
     ${mode==='reviewer'?`<button type="button" class="button secondary quest-panel-next" onclick="nextClassPending(this,${Number(quest.quest_slot)})">Next pending</button>`:''}`;
   if(focus)dialog.querySelector('[data-initial-focus]').focus({preventScroll:true});

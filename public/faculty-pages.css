@@ -69,16 +69,11 @@
 .phase2-page .quest-slot:disabled { cursor:default; }
 .phase2-page .pagination { flex-wrap:wrap; font-size:.875rem; }
 .phase2-page .empty-state { min-height:0; padding:28px 16px; }
-.teacher-shell .assistant-launcher { width:48px; height:48px; padding:0; right:20px; bottom:20px; }
-.teacher-shell .assistant-launcher-copy { display:none; }
 .teacher-shell .content { padding-right:88px; }
-.teacher-shell .assistant-launcher-avatar { width:44px; height:44px; }
 @media(max-width:1100px) { .faculty-scope-controls { width:100%; }.faculty-control { flex:1 1 150px; }.faculty-control input,.faculty-control select { max-width:none; }.phase2-page .quest-card-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } }
 @media(max-width:900px) {
   .teacher-shell .content { padding-right:20px; padding-bottom:100px; }
-  .teacher-shell .assistant-launcher { top:12px; right:68px; bottom:auto; width:44px; height:44px; z-index:24; }
   .teacher-shell .workspace-header .mobile-logo { position:absolute; left:76px; right:124px; max-width:none; }
-  .teacher-shell .assistant-panel { top:72px; bottom:auto; height:min(600px,calc(100dvh - 90px)); }
   .phase2-page .header-actions { flex-direction:row; flex-wrap:wrap; }
 }
 @media(max-width:600px) {
