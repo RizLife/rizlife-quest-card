@@ -135,5 +135,29 @@ test('existing-schema deployment loads real scoped faculty data before the new m
       const summary=await workspace();assert.equal(summary.summary.total,60);assert.equal(summary.summary.possible,1440);
       assert.equal((await workspace('reviews')).items.length,20);
     });
+    await t.test('campus RPCs installed without reporting views retain authorized workspace and review reads',async()=>{
+      // Reproduce production: the campus RPCs exist, but Phase 2 views are absent.
+      await db.exec(`drop view public.faculty_enrollment_index;
+        drop view public.faculty_review_index;
+        drop view public.faculty_latest_attempts;`);
+      await db.exec(readFileSync(new URL('../supabase/campus-faculty-review-migration.sql',import.meta.url),'utf8'));
+      const {error}=await admin.rpc('faculty_workspace',{p_actor:actor,p_mode:'sections'});
+      assert.equal(error?.code,'42P01');
+      assert.match(error.message,/faculty_enrollment_index/);
+      const {error:reviewsError}=await admin.rpc('faculty_review_workspace',{p_actor:actor});
+      assert.equal(reviewsError?.code,'42P01');
+      assert.match(reviewsError.message,/faculty_review_index/);
+
+      const sections=(await workspace('sections')).sections;
+      assert.equal(sections.length,3);
+      assert.equal(sections.find(section=>section.id===3).owned,false);
+      assert.equal((await workspace('summary','sectionId=3')).summary.total,5);
+      const reviews=await facultyReviews(admin,actor,new URLSearchParams('sectionId=3'),'students');
+      assert.equal(reviews.total,5);
+      assert.doesNotMatch(JSON.stringify(reviews),/PRIVATE EVIDENCE/);
+      const student=(await db.query("select md5('student-1')::uuid id")).rows[0].id;
+      await assert.rejects(facultyWorkspace(admin,student,new URLSearchParams()),error=>error.status===403);
+      await assert.rejects(facultyReviews(admin,student,new URLSearchParams()),error=>error.status===403);
+    });
   }finally{await db.close();}
 });

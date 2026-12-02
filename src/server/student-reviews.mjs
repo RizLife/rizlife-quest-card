@@ -1,6 +1,6 @@
 import {HttpError} from './http.mjs';
 import {workspaceParameters} from './workspace.mjs';
-import {compatibleFacultyWorkspace} from './workspace-compat.mjs';
+import {compatibleFacultyWorkspace,isMissingWorkspaceDependency} from './workspace-compat.mjs';
 import {facultyAccess} from './faculty.mjs';
 import {rowsByIds,latestAttempts} from './data.mjs';
 
@@ -11,8 +11,8 @@ export async function facultyReviews(admin,actor,params,view='submissions') {
   const {data,error}=await admin.rpc('faculty_review_workspace',{...filters,p_view:view,p_page_size:size});
   if(error?.code==='42501')throw new HttpError(403,'You do not have access to this review workspace.');
   if(['22023','22007','22008'].includes(error?.code))throw new HttpError(400,'Check your review filters.');
-  if(error&&!['PGRST202','42883'].includes(error.code))throw error;
   if(!error)return data;
+  if(!isMissingWorkspaceDependency(error))throw error;
   return compatibleFacultyWorkspace(admin,{...p,p_mode:view==='students'?'review-students':'reviews',p_page_size:size});
 }
 

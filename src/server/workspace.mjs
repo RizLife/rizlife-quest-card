@@ -1,5 +1,5 @@
 import {HttpError} from './http.mjs';
-import {compatibleFacultyWorkspace} from './workspace-compat.mjs';
+import {compatibleFacultyWorkspace,isMissingWorkspaceDependency} from './workspace-compat.mjs';
 
 export function workspaceParameters(teacherId,params,mode='summary') {
   const section=params.get('sectionId'), owner=params.get('owner'),faculty=params.get('facultyId');
@@ -24,7 +24,7 @@ export async function facultyWorkspace(admin,teacherId,params,mode='summary') {
   const {data,error}=await admin.rpc('faculty_workspace',parameters);
   if(error?.code==='42501') throw new HttpError(403,'You do not have access to this faculty workspace.');
   if(['22023','22007','22008'].includes(error?.code)) throw new HttpError(400,'Check your workspace filters and date range.');
-  if(error?.code==='PGRST202'||error?.code==='42883') return compatibleFacultyWorkspace(admin,parameters);
+  if(isMissingWorkspaceDependency(error)) return compatibleFacultyWorkspace(admin,parameters);
   if(error) throw error;
   return data;
 }

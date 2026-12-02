@@ -147,6 +147,10 @@ After the collaborative-review, faculty-workspace, and student-review-workspace 
 It replaces individual reviewer grants with academic read and review access to active classes for
 active, administrator-provisioned faculty. Existing grant rows and review snapshots are preserved.
 If the new migration has not been applied, the app retains its previous review limits and class deletion requires the migration.
+If the campus migration is installed before the reporting views, the server uses
+the scoped compatibility reader for Sections, the dashboard, and Reviews until
+those views are available. If installing the optimization migrations later,
+reapply the campus migration last so its review scope stays in effect.
 
 **Shared classes** lists other faculty and their active classes. Faculty can inspect enrolled
 students and review submissions. Only the class owner can edit or delete a class, manage enrollment

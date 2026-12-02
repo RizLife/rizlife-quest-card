@@ -6,6 +6,8 @@ import {facultyDisplayName} from './faculty-name.mjs';
 import {reviewResults} from './review-groups.mjs';
 
 export const isMissingRelation=error=>['42P01','PGRST205'].includes(error?.code);
+// PostgreSQL can install an RPC before its reporting views exist.
+export const isMissingWorkspaceDependency=error=>isMissingRelation(error)||['PGRST202','42883'].includes(error?.code);
 export async function optionalMetadata(query) {
   const result=await query;
   if(result.error&&!isMissingRelation(result.error))throw result.error;
