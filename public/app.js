@@ -124,13 +124,17 @@ function registrationPage() {
     <span class="auth-label dark">Student registration</span><div id="registration-stepper">${registrationStepper()}</div>
     <fieldset id="registration-step-0" aria-labelledby="identity-title"><legend class="auth-sr-only">Student identity</legend>
       <div class="registration-step-content">
-        <h1 class="auth-title" id="identity-title" tabindex="-1">Let's get to know you.</h1><p class="form-intro">Enter your details as they appear on your official APC student record.</p>
-        <div class="registration-name-grid">
-          <div class="form-field"><label for="register-first-name">First name</label><input id="register-first-name" name="firstName" maxlength="50" autocomplete="given-name" placeholder="Juan" required aria-describedby="register-first-name-error"><span class="field-error" id="register-first-name-error"></span></div>
-          <div class="form-field middle-initial-field"><label for="register-middle-initial"><abbr title="Middle initial">M.I.</abbr> <span class="optional-label">(optional)</span></label><input id="register-middle-initial" name="middleInitial" maxlength="1" autocomplete="additional-name" autocapitalize="characters" placeholder="M." aria-describedby="register-middle-initial-error"><span class="field-error" id="register-middle-initial-error"></span></div>
-          <div class="form-field"><label for="register-last-name">Last name</label><input id="register-last-name" name="lastName" maxlength="50" autocomplete="family-name" placeholder="Dela Cruz" required aria-describedby="register-last-name-error"><span class="field-error" id="register-last-name-error"></span></div>
+        <h1 class="auth-title" id="identity-title" tabindex="-1">Let's get to know you.</h1><p class="form-intro">Enter your details exactly as they appear on your APC student record.</p>
+        <div class="registration-identity-fields">
+          <div class="registration-name-grid">
+            <div class="form-field"><label for="register-first-name">First name</label><input id="register-first-name" name="firstName" maxlength="50" autocomplete="given-name" placeholder="Juan" required aria-describedby="register-first-name-error"><span class="field-error" id="register-first-name-error"></span></div>
+            <div class="form-field"><label for="register-last-name">Last name</label><input id="register-last-name" name="lastName" maxlength="50" autocomplete="family-name" placeholder="Dela Cruz" required aria-describedby="register-last-name-error"><span class="field-error" id="register-last-name-error"></span></div>
+          </div>
+          <div class="registration-id-grid">
+            <div class="form-field middle-initial-field"><label for="register-middle-initial">Middle initial</label><input id="register-middle-initial" name="middleInitial" maxlength="1" autocomplete="additional-name" autocapitalize="characters" placeholder="Optional" aria-describedby="register-middle-initial-error"><span class="field-error" id="register-middle-initial-error"></span></div>
+            <div class="form-field"><label for="register-student-number">Student ID</label><input id="register-student-number" name="studentNumber" maxlength="100" autocomplete="off" placeholder="Your official Student ID" required aria-describedby="register-student-number-error"><span class="field-error" id="register-student-number-error"></span></div>
+          </div>
         </div>
-        <div class="form-field"><label for="register-student-number">Student ID</label><input id="register-student-number" name="studentNumber" maxlength="100" autocomplete="off" placeholder="Your official Student ID" required aria-describedby="register-student-number-error"><span class="field-error" id="register-student-number-error"></span></div>
         ${registrationActions(0)}
       </div>
     </fieldset>

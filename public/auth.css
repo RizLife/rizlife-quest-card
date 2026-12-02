@@ -130,11 +130,26 @@
 .current .step-number, .complete .step-number { background: var(--auth-navy); border-color: var(--auth-navy); color: #fff; }
 .step-number svg { width: 18px; height: 18px; }
 .registration-progress-mobile { display: none; }
-.auth-layout .registration-name-grid { display: grid; grid-template-columns: minmax(0, 1fr) 88px minmax(0, 1fr); column-gap: 12px; }
-.auth-layout .registration-name-grid > .form-field { grid-column:auto; }
-.auth-layout .optional-label { color: var(--auth-muted); font-size: 11px; font-weight: 400; white-space: nowrap; }
-.auth-layout .middle-initial-field abbr { text-decoration: none; }
-.auth-layout .middle-initial-field input { text-transform: uppercase; }
+.auth-layout #identity-title { margin-bottom: 6px; }
+#registration-step-0 .form-intro { max-width: 42ch; text-wrap: balance; margin-bottom: 20px; }
+.registration-identity-fields { display: grid; gap: var(--auth-field-gap); }
+.auth-layout :is(.registration-name-grid, .registration-id-grid) { display: grid; gap: 12px; }
+.auth-layout .registration-name-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.registration-id-grid { grid-template-columns: 120px minmax(0, 1fr); }
+.auth-layout .registration-identity-fields .form-field { grid-column: auto; margin: 0; }
+.registration-identity-fields label { white-space: nowrap; }
+.auth-layout .middle-initial-field input { text-align: left; text-transform: uppercase; }
+.auth-layout .middle-initial-field input::placeholder { text-transform: none; }
+#registration-step-0 .registration-actions { margin-top: var(--auth-field-gap); }
+#registration-form[data-step="0"] > .auth-switch { margin-top: 20px; }
+
+.registration-layout:has(#registration-form[data-step="0"]) .auth-headline { font-size: clamp(30px, 3vw, 40px); }
+.registration-layout:has(#registration-form[data-step="0"]) .auth-brand-bottom { gap: 24px; }
+.registration-layout:has(#registration-form[data-step="0"]) .auth-rizal-visual {
+  max-height: 36vh;
+  margin-bottom: max(0px, 24px - var(--auth-brand-padding));
+}
+
 .registration-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 12px; margin-top: 8px; }
 .password-requirements { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; list-style: none; padding: 0; margin: -4px 0 24px; color: var(--auth-muted); font-size: .875rem; }
 .password-requirements li { display: flex; align-items: flex-start; gap: 7px; }
@@ -173,7 +188,7 @@
     height: 100dvh;
   }
   .auth-layout .auth-form-wrap { overflow-y: auto; }
-  .auth-layout :is(#registration-step-0, #registration-step-1) { min-block-size: 352px; }
+  .auth-layout #registration-step-1 { min-block-size: 352px; }
   .registration-passwords, .registration-confirmation {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -191,9 +206,9 @@
   .registration-confirmation .registration-review .auth-link { font-size: 12px; }
 }
 @media (min-width: 1024px) and (min-height: 768px) {
-  /* Keep the stepper and footer steady as the review content comes into view. */
-  .auth-layout :is(.registration-step-content, #registration-step-2) { min-block-size: 512px; }
-  .registration-step-content {
+  /* Keep the enrollment and review panels aligned. Identity fits its content. */
+  .auth-layout :is(#registration-step-1 .registration-step-content, #registration-step-2) { min-block-size: 512px; }
+  #registration-step-1 .registration-step-content {
     display: flex;
     flex-direction: column;
     justify-content: center;
@@ -213,7 +228,7 @@
   .registration-progress { display: none; }
   .registration-progress-mobile { display: block; font-size: 13px; font-weight: 700; color: var(--auth-navy); padding: 0 0 12px; border-bottom: 1px solid #dde2e9; margin: 0 0 16px; }
   .registration-progress-mobile span { font-weight: 400; }
-  .auth-layout .registration-name-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .auth-layout :is(.registration-name-grid, .registration-id-grid) { grid-template-columns: minmax(0, 1fr); gap: var(--auth-field-gap); }
   .password-requirements { grid-template-columns: minmax(0, 1fr); }
   .registration-actions { gap: 8px; }
   .auth-layout .registration-actions .button { padding-inline: 6px; }

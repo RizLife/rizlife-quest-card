@@ -164,8 +164,8 @@ try {
       if(text) await page.keyboard.type(text);
     };
     await next('register-first-name','Ana');
-    await next('register-middle-initial','M');
     await next('register-last-name','Dela Cruz');
+    await next('register-middle-initial','M');
     await next('register-student-number','APC-123');
     await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(()=>document.activeElement.textContent),'Continue');
@@ -199,16 +199,24 @@ try {
     assert.ok(contrast.label>=4.5,JSON.stringify(contrast));
     assert.ok(contrast.button>=4.5,JSON.stringify(contrast));
   });
-  await check('desktop registration keeps the stepper steady across all three steps',async()=>{
+  await check('identity keeps the footer close and centers the compact form',async()=>{
     await page.setViewportSize({width:1366,height:768});
     await page.evaluate(()=>registrationPage());
-    const identity=await page.locator('#registration-stepper').boundingBox();
+    const title=await page.locator('#identity-title').boundingBox();
+    const intro=await page.locator('#registration-step-0 .form-intro').boundingBox();
+    const rows=await page.locator('.registration-identity-fields').boundingBox();
+    const action=await page.getByRole('button',{name:'Continue',exact:true}).boundingBox();
+    const footer=await page.locator('#registration-form .auth-switch').boundingBox();
+    const content=await page.locator('.auth-content').boundingBox();
+    assert.ok(Math.abs(intro.y-title.y-title.height-6)<1,'Heading and subtext are 6px apart');
+    assert.ok(Math.abs(rows.y-intro.y-intro.height-20)<1,'Subtext and fields are 20px apart');
+    assert.ok(Math.abs(footer.y-action.y-action.height-20)<1,'Footer is 20px below Continue');
+    assert.ok(Math.abs(content.y+content.height/2-384)<1,'The whole identity form is vertically centered');
     await page.evaluate(()=>goToRegistrationStep(1));
     const enrollment=await page.locator('#registration-stepper').boundingBox();
-    assert.ok(Math.abs(identity.y-enrollment.y)<1,`Stepper positions for identity and enrollment were ${identity.y}px and ${enrollment.y}px`);
     await page.evaluate(()=>goToRegistrationStep(2));
     const security=await page.locator('#registration-stepper').boundingBox();
-    assert.ok(Math.abs(identity.y-security.y)<=12,`Stepper positions for identity and security were ${identity.y}px and ${security.y}px`);
+    assert.ok(Math.abs(enrollment.y-security.y)<=12,'The enrollment and security stepper positions still align');
   });
   for (const [width,height] of [[1920,1080],[1536,864],[1440,900],[1366,768],[1366,650],[1280,720],[1024,768],[1023,768],[768,1024],[430,932],[390,844],[360,640],[375,667],[320,568],[1280,640],[1024,600],[1366,380],[640,360]]) {
     await page.setViewportSize({width,height});
@@ -235,12 +243,20 @@ try {
         assert.equal(await page.locator(`label[for="${id}"]`).count(),1);
         assert.ok(await input.getAttribute('autocomplete'));
       }
-      if(screen==='identity' && width>540){
-        const first=await page.locator('#register-first-name').boundingBox();
-        const middle=await page.locator('#register-middle-initial').boundingBox();
-        const last=await page.locator('#register-last-name').boundingBox();
-        assert.ok(first.x<middle.x && middle.x<last.x && Math.abs(first.y-middle.y)<1 && Math.abs(first.y-last.y)<1,'Name fields share a row in reading order');
-        assert.ok(Math.abs(first.width-last.width)<1 && middle.width===88,'Name fields use balanced widths and an 88px initial');
+      if(screen==='identity'){
+        const boxes=await Promise.all(['first-name','last-name','middle-initial','student-number'].map(key=>page.locator(`#register-${key}`).boundingBox()));
+        const [first,last,middle,id]=boxes;
+        if(width>540){
+          assert.ok(Math.abs(first.y-last.y)<1 && Math.abs(first.width-last.width)<1,'Names share an equal-width row');
+          assert.ok(Math.abs(middle.y-id.y)<1 && middle.width===120,'Middle initial and Student ID share the second row');
+          const middleLabel=await page.locator('label[for="register-middle-initial"]').boundingBox();
+          assert.ok(Math.abs(middleLabel.y-first.y-first.height-16)<1,'Rows are 16px apart');
+          assert.ok(Math.abs(middle.y-middleLabel.y-middleLabel.height-6)<1 && middleLabel.height<20,'Middle initial label is one line with a 6px gap');
+          assert.ok(Math.abs(last.x-first.x-first.width-12)<1 && Math.abs(id.x-middle.x-middle.width-12)<1,'Columns are 12px apart');
+        }else{
+          assert.ok(boxes.every(box=>Math.abs(box.x-first.x)<1 && Math.abs(box.width-first.width)<1),'Identity fields stack at full width');
+          assert.ok(boxes.every((box,index)=>index===0||box.y>boxes[index-1].y+boxes[index-1].height),'Stacked fields remain in reading order');
+        }
       }
       if(screen==='enrollment'||screen==='security'){
         const [back,next]=await page.locator('.registration-actions:visible button').all();
@@ -267,8 +283,15 @@ try {
           const story=await page.locator('.auth-story').boundingBox();
           const image=await page.locator('.auth-rizal-visual').boundingBox();
           assert.ok(image.y>=story.y+story.height,`${width}px: illustration overlaps branding text`);
-          assert.ok(Math.abs(image.y+image.height-brand.y-brand.height)<2,`${width}px: artwork floats above panel bottom`);
-          assert.ok(course.x+course.width<=image.x+1,`${width}px: artwork overlaps course details`);
+          const bottomClearance=brand.y+brand.height-image.y-image.height;
+          const textClearance=image.x-course.x-course.width;
+          if(screen==='identity'){
+            assert.ok(bottomClearance>=23.5 && textClearance>=23.5,`${width}px: identity illustration needs 24px clearance`);
+            assert.ok(image.height<=height*.36+1,`${width}px: identity illustration exceeds 36vh`);
+          }else{
+            assert.ok(Math.abs(bottomClearance)<2,`${width}px: artwork floats above panel bottom`);
+            assert.ok(textClearance>=-1,`${width}px: artwork overlaps course details`);
+          }
         }
         if(screen==='login'&&height>=640){
           const group=await page.locator('.auth-content').boundingBox(),panel=await page.locator('.auth-form-wrap').boundingBox();
@@ -279,7 +302,7 @@ try {
         assert.equal(await page.locator('.auth-brand').isVisible(),false);
         assert.ok(await page.locator('.mobile-brand').isVisible());
       }
-      if (([1920,1440,1366,1280,768,390,360].includes(width) && ['login','identity','security'].includes(screen))) await page.screenshot({path:resolve(output,`${screen}-${width}x${height}.png`),fullPage:true});
+      if (([1920,1440,1366,1280,768,390,375,360].includes(width) && ['login','identity','security'].includes(screen))) await page.screenshot({path:resolve(output,`${screen}-${width}x${height}.png`),fullPage:true});
     }
     results.push(`responsive layout and accessible controls: ${width}x${height} (five screens)`);
   }
