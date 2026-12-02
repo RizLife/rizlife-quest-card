@@ -24,7 +24,24 @@ const escapeHtml = (value='') => String(value).replace(/[&<>"']/g, c => ({'&':'&
 const formatDate = value => value ? new Date(value).toLocaleString('en-PH',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Manila'}) : '—';
 const statusLabel = value => ({pending:'Not submitted',submitted:'For review',verified:'Completed',rejected:'Needs revision'})[value] || value;
 const initials = name => {const parts=String(name||'').trim().split(/\s+/).filter(Boolean);while(parts.length>1&&/^(jr\.?|sr\.?|ii|iii|iv)$/i.test(parts.at(-1)))parts.pop();return `${parts[0]?.[0]||'R'}${parts.length>1?parts.at(-1)[0]:''}`.toUpperCase()};
-function showToast(message, type='success'){const toast=document.querySelector('#toast');toast.textContent=message;toast.className=`toast show ${type}`;setTimeout(()=>toast.className='toast',2800)}
+let toastTimer;
+function dismissToast(){
+  clearTimeout(toastTimer);
+  const toast=document.querySelector('#toast'), close=toast.querySelector('.toast-close');
+  if(document.activeElement===close)document.querySelector('#auth-title')?.focus({preventScroll:true});
+  close.hidden=true;
+  toast.classList.remove('show');
+  document.querySelector('#toast-message').textContent='';
+}
+function showToast(message, type='success', {logout=false}={}){
+  clearTimeout(toastTimer);
+  const toast=document.querySelector('#toast');
+  toast.className=`toast show ${type}${logout?' logout-toast':''}`;
+  toast.querySelector('.toast-check').hidden=!logout;
+  toast.querySelector('.toast-close').hidden=!logout;
+  document.querySelector('#toast-message').textContent=message;
+  toastTimer=setTimeout(dismissToast,logout?4000:2800);
+}
 
 let sessionRefresh=null;
 async function api(path, options={}, allowRefresh=true) {
@@ -50,9 +67,24 @@ async function api(path, options={}, allowRefresh=true) {
 }
 
 let modalFocusOrigin=null;
-function openModal(content, wide=false){modalFocusOrigin=document.activeElement;const layer=document.createElement('div');layer.className='modal-layer';layer.id='modal';layer.innerHTML=`<section class="dialog ${wide?'dialog-wide':''}" role="dialog" aria-modal="true" aria-label="RizLife dialog" tabindex="-1">${content}</section>`;layer.onclick=e=>{if(e.target===layer)closeModal()};layer.addEventListener('keydown',event=>{if(event.key!=='Tab')return;const items=[...layer.querySelectorAll('button:not(:disabled),input:not(:disabled),textarea:not(:disabled),select:not(:disabled),a[href]')].filter(item=>item.getClientRects().length),first=items[0],last=items.at(-1);if(!first){event.preventDefault();layer.querySelector('.dialog').focus();return}if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus()}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus()}});document.body.appendChild(layer);const workspace=document.querySelector('.app-shell');if(workspace)workspace.inert=true;queueMicrotask(()=>layer.querySelector('input,textarea,select,button,.dialog')?.focus());document.addEventListener('keydown',closeOnEscape);return layer;}
+function openModal(content, wide=false){modalFocusOrigin=document.activeElement;const layer=document.createElement('div');layer.className='modal-layer';layer.id='modal';layer.innerHTML=`<section class="dialog ${wide?'dialog-wide':''}" role="dialog" aria-modal="true" aria-label="RizLife dialog" tabindex="-1">${content}</section>`;layer.onclick=e=>{if(e.target===layer)closeModal()};layer.addEventListener('keydown',event=>{if(event.key!=='Tab')return;const items=[...layer.querySelectorAll('button:not(:disabled),input:not(:disabled),textarea:not(:disabled),select:not(:disabled),a[href]')].filter(item=>item.getClientRects().length),first=items[0],last=items.at(-1);if(!first){event.preventDefault();layer.querySelector('.dialog').focus();return}if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus()}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus()}});document.body.appendChild(layer);const workspace=document.querySelector('.app-shell');if(workspace)workspace.inert=true;queueMicrotask(()=>(layer.querySelector('[data-initial-focus]')||layer.querySelector('input,textarea,select,button,.dialog'))?.focus());document.addEventListener('keydown',closeOnEscape);return layer;}
 function closeOnEscape(e){if(e.key==='Escape')closeModal()}
-function closeModal(){if(document.querySelector('#profile-crop-layer'))closeProfileCrop();document.querySelector('#modal')?.remove();const workspace=document.querySelector('.app-shell');if(workspace)workspace.inert=false;document.removeEventListener('keydown',closeOnEscape);if(modalFocusOrigin?.isConnected)modalFocusOrigin.focus({preventScroll:true});modalFocusOrigin=null;window.flushLiveRender?.()}
+function closeModal({force=false}={}){
+  const layer=document.querySelector('#modal');
+  const busyLogout=layer?.querySelector('.logout-dialog[aria-busy="true"]');
+  if(!force&&busyLogout){
+    busyLogout.focus({preventScroll:true});
+    return;
+  }
+  if(document.querySelector('#profile-crop-layer'))closeProfileCrop();
+  layer?.remove();
+  const workspace=document.querySelector('.app-shell');
+  if(workspace)workspace.inert=false;
+  document.removeEventListener('keydown',closeOnEscape);
+  if(modalFocusOrigin?.isConnected)modalFocusOrigin.focus({preventScroll:true});
+  modalFocusOrigin=null;
+  window.flushLiveRender?.();
+}
 const dialogHeader = (eyebrow,title) => `<div class="dialog-head"><div><span class="kicker">${escapeHtml(eyebrow)}</span><h2>${escapeHtml(title)}</h2></div><button class="icon-btn" onclick="closeModal()" aria-label="Close">×</button></div>`;
 
 // Authentication stays in the existing cookie-based API flow. Registration values
@@ -105,6 +137,10 @@ function loginPage() {
   </form>`);
   document.querySelector('#login-form').addEventListener('input', event => clearAuthFieldError(event.target));
   document.querySelector('#auth-title').focus({preventScroll:true});
+  if(history.state?.loggedOut){
+    history.replaceState(null,'');
+    showToast("You've been logged out successfully.",'success',{logout:true});
+  }
 }
 function togglePassword(id, button) {
   const input = document.getElementById(id), visible = input.type === 'password';
@@ -342,9 +378,60 @@ async function signIn(event) {
     button.textContent = 'Sign in';
   }
 }
-async function signOut(callServer=true){if(callServer){await api('/logout',{method:'POST'}).catch(()=>{});window.publishLiveChange?.('logout')}invalidateFacultyPages();state.facultyScope='owned';state.assignedFacultyId='all';state.reviewGlobal=false;state.academicTerm='all';state.user=null;state.student=null;state.studentClasses=null;state.teacher=null;state.sections=[];state.tasks=null;state.pendingReviewDecision=null;state.studentReview=null;state.assistantMessages=[];state.assistantSending=false;state.assistantOpen=false;history.replaceState(null,'',location.pathname);loginPage();}
-function confirmLogout(){closeProfileMenu();closeModal();openModal(`${dialogHeader('Account','Log out')}<p class="dialog-description">Are you sure you want to log out?</p><div class="dialog-actions"><button type="button" class="button secondary" onclick="closeModal()">Cancel</button><button type="button" class="button danger" onclick="performLogout(this)">Log Out</button></div>`)}
-async function performLogout(button){button.disabled=true;button.textContent='Logging out…';await signOut(true)}
+async function signOut(callServer=true,{confirmed=false}={}){
+  if(callServer){
+    const request=api('/logout',{method:'POST'});
+    await (confirmed?request:request.catch(()=>{}));
+    window.publishLiveChange?.('logout');
+  }
+  invalidateFacultyPages();state.facultyScope='owned';state.assignedFacultyId='all';state.reviewGlobal=false;state.academicTerm='all';state.user=null;state.student=null;state.studentClasses=null;state.teacher=null;state.sections=[];state.tasks=null;state.pendingReviewDecision=null;state.studentReview=null;state.assistantMessages=[];state.assistantSending=false;state.assistantOpen=false;
+  closeProfileMenu();
+  closeModal({force:true});
+  history.replaceState(confirmed?{loggedOut:true}:null,'',location.pathname);
+  loginPage();
+}
+function confirmLogout(){
+  closeProfileMenu({restoreFocus:true});
+  closeModal();
+  const layer=openModal(`<span class="kicker">Account</span>
+    <h2 id="logout-title">Log out</h2>
+    <button type="button" class="icon-btn logout-close" onclick="closeModal()" aria-label="Close">×</button>
+    <p class="dialog-description" id="logout-description">Are you sure you want to log out?</p>
+    <p class="logout-error" role="alert"></p>
+    <div class="dialog-actions">
+      <button type="button" class="button secondary" data-initial-focus onclick="closeModal()">Cancel</button>
+      <button type="button" class="button primary logout-submit" onclick="performLogout(this)">
+        <span class="logout-ready">Log out</span>
+        <span class="logout-pending"><span class="button-spinner" aria-hidden="true"></span>Logging out...</span>
+      </button>
+    </div>`);
+  layer.classList.add('logout-layer');
+  const dialog=layer.querySelector('.dialog');
+  dialog.classList.add('logout-dialog');
+  dialog.removeAttribute('aria-label');
+  dialog.setAttribute('aria-labelledby','logout-title');
+  dialog.setAttribute('aria-describedby','logout-description');
+}
+async function performLogout(button){
+  const dialog=button.closest('.logout-dialog');
+  if(!dialog||dialog.getAttribute('aria-busy')==='true')return;
+  const controls=dialog.querySelectorAll('button'), error=dialog.querySelector('.logout-error');
+  error.textContent='';
+  dialog.setAttribute('aria-busy','true');
+  dialog.focus();
+  controls.forEach(control=>control.disabled=true);
+  try{
+    await signOut(true,{confirmed:true});
+  }catch{
+    error.textContent="Couldn't log out. Please try again.";
+  }finally{
+    if(dialog.isConnected){
+      dialog.removeAttribute('aria-busy');
+      controls.forEach(control=>control.disabled=false);
+      button.focus();
+    }
+  }
+}
 
 function navigation(){const teacher=state.user.role==='teacher';return teacher?[['overview','Overview','home'],['tasks','Tasks','tasks'],['reviews','Reviews','review'],['class','Classes','people']]:[['overview','My journey','home'],['quests','Quests','tasks'],['submissions','Submissions','submit'],['class','My classes','people']];}
 function avatarContent(user=state.user){return user?.avatarUrl?`<img src="${escapeHtml(user.avatarUrl)}" alt="">`:`<span aria-hidden="true">${initials(user?.name||'R')}</span>`}
@@ -488,7 +575,7 @@ function setEvidenceType(type){const text=document.querySelector('#evidence-text
 function previewEvidenceImage(input){const file=input.files[0],preview=document.querySelector('#image-preview'),remove=document.querySelector('#remove-image');if(!file){preview.removeAttribute('src');preview.hidden=true;remove.hidden=true;return}if(!['image/jpeg','image/png','image/webp'].includes(file.type)){input.value='';showToast('Choose a JPG, PNG, or WebP image.','error');return}if(file.size>5*1024*1024){input.value='';showToast('The image must be 5 MB or smaller.','error');return}preview.src=URL.createObjectURL(file);preview.hidden=false;remove.hidden=false;}
 function removeEvidenceImage(){const input=document.querySelector('#evidence-image'),preview=document.querySelector('#image-preview'),remove=document.querySelector('#remove-image');input.value='';preview.removeAttribute('src');preview.hidden=true;remove.hidden=true;}
 function readImage(file){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error('The image could not be read.'));reader.readAsDataURL(file)})}
-async function openProfile(mode='view'){profileCropData=null;closeProfileMenu();closeModal();openModal(modalSkeleton());try{const {profile}=await api('/profile');renderProfileModal(profile,mode)}catch(e){closeModal();showToast(e.message,'error')}}
+async function openProfile(mode='view'){profileCropData=null;closeProfileMenu({restoreFocus:true});closeModal();openModal(modalSkeleton());try{const {profile}=await api('/profile');renderProfileModal(profile,mode)}catch(e){closeModal();showToast(e.message,'error')}}
 function renderProfileModal(profile,mode){const editing=mode==='edit',student=profile.role==='student',roleLabel=student?'Student profile':'Teacher profile',identityFields=`<label class="form-field"><span>Full name</span><input id="profile-name" value="${escapeHtml(profile.name)}" ${student||!editing?'readonly aria-readonly="true"':'maxlength="100" required'}>${student?'<small>Your name is verified during registration and can only be corrected by a teacher.</small>':''}</label><label class="form-field"><span>Account email</span><input value="${escapeHtml(profile.email)}" readonly aria-readonly="true"><small>Email changes are restricted to protect account access.</small></label>${student&&profile.studentNumber?`<label class="form-field"><span>Student ID</span><input value="${escapeHtml(profile.studentNumber)}" readonly aria-readonly="true"></label>`:''}`;document.querySelector('#modal .dialog').innerHTML=`${dialogHeader(roleLabel,editing?'Edit profile':'View profile')}<div class="profile-summary">${avatarMarkup(profile,'profile',`${profile.name}'s profile picture`)}<div><b>${escapeHtml(profile.displayName||profile.name)}</b><span>${escapeHtml(profile.email)}</span></div></div>${editing?`<form onsubmit="saveProfile(event,'${profile.role}')">${identityFields}<label class="form-field"><span>Profile picture</span><input id="profile-avatar-file" type="file" accept="image/jpeg,image/png,image/webp" onchange="openProfileCrop(this)"><small>Choose a JPG, PNG, or WebP image. Position and crop it before saving.</small><span id="profile-crop-status" class="profile-crop-status" aria-live="polite"></span></label>${profile.avatarUrl?'<button type="button" class="text-button danger-link remove-profile-photo" onclick="removeProfilePicture(this)">Remove profile picture</button>':''}<div class="dialog-actions"><button type="button" class="button secondary" onclick="closeModal()">Cancel</button><button class="button primary">Save changes</button></div></form>`:`${identityFields}<div class="dialog-actions"><button type="button" class="button secondary" onclick="openProfile('edit')">Edit Profile</button><button type="button" class="button primary" onclick="closeModal()">Done</button></div>`}<button type="button" class="profile-logout-link" onclick="confirmLogout()">${icons.logout}Log Out</button>`}
 function updateOwnClassmateProfile(){for(const classroom of state.studentClasses?.classes||[])for(const classmate of classroom.classmates||[])if(classmate.isCurrentUser){classmate.name=state.user.name;classmate.avatarUrl=state.user.avatarUrl}}
 async function saveProfile(event,role){event.preventDefault();const button=event.submitter,file=document.querySelector('#profile-avatar-file')?.files[0];if(file&&!['image/jpeg','image/png','image/webp'].includes(file.type)){showToast('Choose a JPG, PNG, or WebP image.','error');return}if(file&&!profileCropData){showToast('Crop your selected picture before saving.','error');return}button.disabled=true;button.textContent='Saving changes…';try{if(role==='teacher'){const {profile}=await api('/profile',{method:'PATCH',body:JSON.stringify({name:document.querySelector('#profile-name').value})});state.user.name=profile.displayName||profile.name}if(file){const {avatarUrl}=await api('/profile/avatar',{method:'POST',body:JSON.stringify({image:{type:'image/jpeg',data:profileCropData}})});state.user.avatarUrl=avatarUrl}updateOwnClassmateProfile();closeModal();route();showToast('Profile changes saved.')}catch(e){showToast(e.message,'error');button.disabled=false;button.textContent='Save changes'}}

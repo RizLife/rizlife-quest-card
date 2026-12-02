@@ -35,3 +35,116 @@ select { min-height:44px; max-width:100%; padding:9px 34px 9px 12px; border:1px 
 .dialog .button.primary { color:#fff; }
 .dialog-actions { flex-wrap:wrap; }
 @media(prefers-reduced-motion:reduce) { .button { transition:none; } }
+
+.modal-layer.logout-layer {
+  grid-template-columns:minmax(0,1fr);
+  padding-inline:max(16px,env(safe-area-inset-left)) max(16px,env(safe-area-inset-right));
+  background:rgba(15,23,42,.55);
+  backdrop-filter:blur(4px);
+}
+.dialog.logout-dialog {
+  position:relative;
+  width:min(400px,calc(100vw - 32px));
+  max-width:100%;
+  padding:24px;
+  border-radius:12px;
+  animation:logout-appear 150ms ease-out;
+}
+.logout-dialog .kicker {
+  margin:0 40px 6px 0;
+  font-size:11px;
+  letter-spacing:.14em;
+}
+.logout-dialog h2 {
+  margin:0 0 8px;
+  color:var(--action-navy);
+  font-size:1.25rem;
+  font-weight:700;
+}
+.logout-dialog .dialog-description {
+  margin:0;
+  font-size:.875rem;
+}
+.logout-error {
+  margin:0;
+  color:var(--action-danger);
+  font-size:.875rem;
+}
+.logout-error:not(:empty) { margin-top:12px; }
+.logout-dialog .logout-close,.toast.logout-toast .toast-close {
+  width:32px;
+  height:32px;
+  min-width:0;
+  min-height:0;
+  padding:0;
+  line-height:1;
+}
+.logout-dialog .logout-close { position:absolute; top:16px; right:16px; }
+.logout-dialog .logout-close:disabled { opacity:.5; cursor:default; background:transparent; }
+.dialog.logout-dialog .dialog-actions { display:flex; gap:12px; margin-top:20px; }
+.dialog.logout-dialog .dialog-actions .button {
+  flex:none;
+  width:auto;
+  min-height:40px;
+  padding:0 14px;
+  border-radius:8px;
+}
+.logout-dialog .logout-submit {
+  display:inline-grid;
+  justify-items:center;
+}
+.logout-ready,.logout-pending { grid-area:1 / 1; }
+.logout-pending { display:inline-flex; align-items:center; gap:8px; visibility:hidden; }
+.logout-pending .button-spinner { width:16px; height:16px; }
+.logout-dialog[aria-busy="true"] .logout-ready { visibility:hidden; }
+.logout-dialog[aria-busy="true"] .logout-pending { visibility:visible; }
+.logout-dialog .logout-submit:disabled,.logout-dialog .logout-submit:disabled:hover {
+  background:var(--action-navy);
+  border-color:var(--action-navy);
+  color:var(--on-navy);
+  opacity:.85;
+}
+
+.toast [hidden] { display:none; }
+.toast.logout-toast {
+  inset:max(16px,env(safe-area-inset-top)) 16px auto;
+  margin-inline:auto;
+  width:max-content;
+  max-width:calc(100% - 32px);
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr) auto;
+  align-items:center;
+  gap:10px;
+  padding:10px 12px;
+  border:1px solid var(--border);
+  border-inline-start:3px solid var(--success);
+  background:#fff;
+  color:var(--action-navy);
+  font-size:.875rem;
+  transform:none;
+  pointer-events:none;
+}
+.toast.logout-toast.show { pointer-events:auto; }
+.toast.logout-toast .toast-check {
+  display:grid;
+  place-items:center;
+  width:24px;
+  height:24px;
+  border-radius:50%;
+  background:var(--success-soft);
+  color:var(--success);
+  font-weight:700;
+}
+
+@keyframes logout-appear {
+  from { opacity:0; transform:scale(.98); }
+  to { opacity:1; transform:none; }
+}
+@media (width < 400px) {
+  .dialog.logout-dialog .dialog-actions { flex-direction:column; }
+  .dialog.logout-dialog .dialog-actions .button { width:100%; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .dialog.logout-dialog,.logout-pending .button-spinner { animation:none; }
+  .toast.logout-toast { transition:none; }
+}

@@ -69,7 +69,11 @@
       <noscript><style>.boot-brand,.boot-status{display:none}</style><div class="boot-recovery"><p>Enable JavaScript to use RizLife.</p><a href="">Reload RizLife</a></div></noscript>
     </main>
   </div>
-  <div id="toast" class="toast" aria-live="polite"></div>
+  <div id="toast" class="toast">
+    <span class="toast-check" aria-hidden="true" hidden>✓</span>
+    <span id="toast-message" role="status" aria-live="polite"></span>
+    <button type="button" class="icon-btn toast-close" aria-label="Dismiss notification" onclick="dismissToast()" hidden>×</button>
+  </div>
   <script defer src="profile-crop.js"></script>
   <script defer src="live-sync.js"></script>
   <script defer src="review-sync.js"></script>

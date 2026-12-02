@@ -105,9 +105,16 @@ test('roster imports require a selected term when class names are ambiguous',()=
 
 test('signing out clears data from both portals before another account signs in',async()=>{
   const state={user:{id:'a'},student:{quests:[]},studentClasses:{classes:[]},teacher:{students:[{name:'Private record'}]},sections:[{id:1}],tasks:{quests:[]},pendingReviewDecision:{id:1},assistantMessages:[{text:'Private question'}]};
-  const context=vm.createContext({state,invalidateFacultyPages:()=>{state.facultyPages={}},history:{replaceState:()=>{}},location:{pathname:'/'},loginPage:()=>{}});
+  const transitions=[];
+  const context=vm.createContext({
+    state,invalidateFacultyPages:()=>{state.facultyPages={}},location:{pathname:'/'},closeProfileMenu:()=>{},
+    closeModal:({force})=>{assert.equal(force,true);transitions.push('close modal')},
+    history:{replaceState:value=>{assert.equal(value,null);transitions.push('replace route')}},
+    loginPage:()=>transitions.push('render login')
+  });
   vm.runInContext(app.slice(app.indexOf('async function signOut('),app.indexOf('function confirmLogout(')),context);
   await vm.runInContext('signOut(false)',context);
+  assert.deepEqual(transitions,['close modal','replace route','render login']);
   for(const key of ['user','student','studentClasses','teacher','tasks','pendingReviewDecision'])assert.equal(state[key],null);
   assert.equal(state.sections.length,0);
   assert.equal(state.assistantMessages.length,0);

@@ -1,5 +1,5 @@
 // Optional browser QA: use an installed Playwright module and Chromium browser.
-// No Supabase connection, account creation, or successful authentication is simulated.
+// Logout uses isolated browser fixtures with mocked API responses.
 import assert from 'node:assert/strict';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { resolve, extname } from 'node:path';
@@ -325,6 +325,154 @@ try {
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   });
   assert.deepEqual(pageErrors,[]);
+  const logoutPage=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'});
+  const logoutErrors=[];
+  const fixtureOrigin='https://rizlife.test';
+  let signedIn=false, logoutRequests=0, failLogout=null;
+  logoutPage.on('pageerror',error=>logoutErrors.push(error.message));
+  await logoutPage.addInitScript(()=>{
+    const replace=history.replaceState.bind(history);
+    history.replaceState=(value,...args)=>{
+      if(value?.loggedOut)window.modalWasClosedBeforeNavigation=!document.querySelector('#modal');
+      return replace(value,...args);
+    };
+  });
+  await logoutPage.route('**/*',async route=>{
+    const {origin,pathname}=new URL(route.request().url());
+    if(origin!==fixtureOrigin)return route.abort();
+    if(pathname==='/api/logout'){
+      assert.equal(route.request().method(),'POST');
+      logoutRequests++;
+      if(logoutRequests===1){
+        await failLogout;
+        return route.abort('internetdisconnected');
+      }
+      signedIn=false;
+      return route.fulfill({json:{ok:true}});
+    }
+    if(pathname==='/api/me'&&signedIn){
+      return route.fulfill({json:{user:{id:'student-qa',name:'QA Student',email:'qa@student.apc.edu.ph',role:'student'}}});
+    }
+    if(pathname==='/api/student/card')return route.fulfill({json:{quests:[]}});
+    if(pathname==='/api/student/classes')return route.fulfill({json:{classes:[]}});
+    if(pathname==='/api/profile')return route.fulfill({json:{profile:{name:'QA Student',email:'qa@student.apc.edu.ph',role:'student'}}});
+    if(pathname.startsWith('/api/'))return route.fulfill({status:401,json:{error:'Sign in required.'}});
+    const file=pathname==='/'?'/index.html':pathname;
+    const contentTypes={'.html':'text/html','.js':'text/javascript','.css':'text/css','.webp':'image/webp','.png':'image/png'};
+    const contentType=contentTypes[extname(file)];
+    if(!contentType)return route.abort();
+    return route.fulfill({body:await readFile(new URL(`../public${file}`,import.meta.url)),contentType});
+  });
+  const logoutDialog=logoutPage.getByRole('dialog',{name:'Log out',exact:true});
+  const loginHeading=logoutPage.getByRole('heading',{name:'Welcome back.'});
+  const logoutToast=logoutPage.locator('#toast.logout-toast.show');
+  const trigger=logoutPage.getByRole('button',{name:/^Open profile menu/}).filter({visible:true});
+  const openLogout=async()=>{
+    await trigger.click();
+    await logoutPage.getByRole('menuitem',{name:'Log Out'}).click();
+    await logoutDialog.waitFor();
+  };
+  await check('normal login loads with no logout notification',async()=>{
+    await logoutPage.goto(fixtureOrigin);
+    await loginHeading.waitFor();
+    assert.equal(await logoutToast.count(),0);
+    signedIn=true;
+    await logoutPage.goto(`${fixtureOrigin}/#overview`);
+    await logoutPage.reload();
+    await trigger.waitFor();
+  });
+  await check('logout dialog traps focus, closes when idle, and restores the profile trigger',async()=>{
+    await openLogout();
+    const cancel=logoutDialog.getByRole('button',{name:'Cancel'});
+    assert.equal(await cancel.evaluate(node=>node===document.activeElement),true);
+    await logoutPage.keyboard.press('Shift+Tab');
+    assert.equal(await logoutDialog.getByRole('button',{name:'Close',exact:true}).evaluate(node=>node===document.activeElement),true);
+    await logoutPage.keyboard.press('Shift+Tab');
+    assert.equal(await logoutDialog.getByRole('button',{name:'Log out',exact:true}).evaluate(node=>node===document.activeElement),true);
+    await logoutPage.keyboard.press('Tab');
+    assert.equal(await logoutDialog.getByRole('button',{name:'Close',exact:true}).evaluate(node=>node===document.activeElement),true);
+    assert.equal(Math.round((await logoutDialog.boundingBox()).width),400);
+    assert.equal(await logoutDialog.evaluate(node=>getComputedStyle(node).animationName),'none');
+    await logoutPage.keyboard.press('Escape');
+    await logoutDialog.waitFor({state:'detached'});
+    assert.equal(await trigger.evaluate(node=>node===document.activeElement),true);
+    await trigger.click();
+    await logoutPage.getByRole('menuitem',{name:'View Profile'}).click();
+    await logoutPage.getByRole('button',{name:'Log Out',exact:true}).click();
+    await logoutDialog.waitFor();
+    await logoutPage.mouse.click(4,4);
+    await logoutDialog.waitFor({state:'detached'});
+    assert.equal(await trigger.evaluate(node=>node===document.activeElement),true);
+  });
+  await check('pending logout locks every exit and double submit; offline failure restores controls',async()=>{
+    let completeFailure;
+    failLogout=new Promise(resolve=>{completeFailure=resolve;});
+    try{
+      await openLogout();
+      const submit=logoutDialog.locator('.logout-submit');
+      const idle=await submit.boundingBox();
+      await submit.click();
+      await logoutDialog.getByRole('button',{name:'Logging out...'}).waitFor();
+      const pending=await submit.boundingBox();
+      assert.deepEqual(pending,idle);
+      assert.equal(await logoutDialog.getAttribute('aria-busy'),'true');
+      assert.equal(await logoutDialog.locator('button:disabled').count(),3);
+      assert.equal(await submit.evaluate(node=>getComputedStyle(node).opacity),'0.85');
+      await logoutPage.keyboard.press('Escape');
+      await logoutPage.keyboard.press('Tab');
+      await logoutPage.mouse.click(4,4);
+      assert.equal(await logoutDialog.evaluate(node=>node===document.activeElement),true);
+      await submit.evaluate(node=>performLogout(node));
+    }finally{
+      completeFailure();
+    }
+    await logoutDialog.getByRole('alert').getByText("Couldn't log out. Please try again.").waitFor();
+    assert.equal(logoutRequests,1);
+    assert.equal(await logoutDialog.getAttribute('aria-busy'),null);
+    assert.equal(await logoutDialog.locator('button:enabled').count(),3);
+    assert.equal(await logoutToast.count(),0);
+  });
+  await check('retry closes the dialog before route replacement and announces logout for four seconds',async()=>{
+    await logoutPage.clock.install();
+    await logoutDialog.getByRole('button',{name:'Log out',exact:true}).click();
+    await loginHeading.waitFor();
+    await logoutToast.getByRole('status').getByText("You've been logged out successfully.").waitFor();
+    assert.equal(await logoutPage.evaluate(()=>window.modalWasClosedBeforeNavigation),true);
+    assert.equal(await logoutPage.evaluate(()=>history.state),null);
+    assert.equal(new URL(logoutPage.url()).hash,'');
+    assert.equal(logoutRequests,2);
+    await logoutPage.clock.fastForward(4000);
+    await logoutToast.waitFor({state:'detached'});
+  });
+  await check('375px logout stacks full-width actions and a dismissed toast stays gone after refresh',async()=>{
+    await logoutPage.setViewportSize({width:430,height:667});
+    signedIn=true;
+    await logoutPage.reload();
+    await openLogout();
+    assert.equal(await logoutDialog.locator('.dialog-actions').evaluate(node=>getComputedStyle(node).display),'flex');
+    await logoutPage.setViewportSize({width:375,height:667});
+    await logoutPage.waitForFunction(()=>innerWidth===375);
+    const box=await logoutDialog.boundingBox(), cancel=await logoutDialog.getByRole('button',{name:'Cancel'}).boundingBox();
+    const submit=logoutDialog.getByRole('button',{name:'Log out',exact:true});
+    const action=await submit.boundingBox();
+    assert.equal(Math.round(box.x),16);
+    assert.equal(Math.round(box.width),343);
+    assert.equal(cancel.width,action.width);
+    assert.equal(cancel.x,action.x);
+    assert.equal(action.y-cancel.y-cancel.height,12);
+    assert.equal(action.height,40);
+    await submit.click();
+    await logoutToast.waitFor();
+    const toastBox=await logoutToast.boundingBox();
+    assert.ok(Math.abs(toastBox.x+toastBox.width/2-375/2)<1 && toastBox.y===16);
+    await logoutToast.getByRole('button',{name:'Dismiss notification'}).click();
+    await logoutToast.waitFor({state:'detached'});
+    assert.equal(await loginHeading.evaluate(node=>node===document.activeElement),true);
+    await logoutPage.reload();
+    await loginHeading.waitFor();
+    assert.equal(await logoutToast.count(),0);
+  });
+  assert.deepEqual(logoutErrors,[]);
   await writeFile(resolve(output,'results.json'),JSON.stringify({checks:results.length,results,pageErrors},null,2));
   console.log(JSON.stringify({checks:results.length,results,output},null,2));
 } finally {
