@@ -1,9 +1,31 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {facultyDisplayName} from '../src/server/faculty-name.mjs';
+import {listActiveFaculty} from '../src/server/faculty.mjs';
 import {workspaceParameters,facultyWorkspace} from '../src/server/workspace.mjs';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
+
+test('faculty discovery returns only IDs and display names of other active teachers',async()=>{
+  const profiles=[
+    {id:'caller',name:'Current faculty',role:'teacher',active:true},
+    {id:'colleague',name:'Jordan Cruz',role:'teacher',active:true,student_number:'private'},
+    {id:'inactive',name:'Inactive teacher',role:'teacher',active:false},
+    {id:'student',name:'Student',role:'student',active:true}
+  ];
+  const admin={from(table){
+    assert.equal(table,'profiles');
+    let rows=profiles;
+    return {
+      select(){return this;},
+      eq(field,value){rows=rows.filter(row=>row[field]===value);return this;},
+      neq(field,value){rows=rows.filter(row=>row[field]!==value);return this;},
+      order(){return this;},
+      async range(){return {data:rows};}
+    };
+  }};
+  assert.deepEqual(await listActiveFaculty(admin,'caller'),[{id:'colleague',name:'Jordan Cruz'}]);
+});
 
 test('faculty names use only explicitly verified titles and preserve international full names',()=>{
   const profile={name:'  María-José  Dela Cruz ',role:'teacher',professional_title:'Dr.'};

@@ -366,6 +366,11 @@ try {
     await page.getByRole('link',{name:/AB231/}).waitFor();
     await capture('my-classes-desktop');
     await page.getByRole('link',{name:'Shared classes',exact:true}).click();
+    const unshared=page.getByRole('link',{name:/Jordan Cruz.*No shared access/});
+    await unshared.click();
+    await page.getByRole('heading',{name:'No classes shared with you',exact:true}).waitFor();
+    assert.equal(await page.locator('.faculty-class-directory .class-tile').count(),0);
+    await page.getByRole('link',{name:'Back to Shared classes',exact:true}).click();
     await page.getByRole('link',{name:/Antonio Reyes/}).waitFor();
     await capture('shared-faculty-desktop');
     await page.getByRole('link',{name:/Antonio Reyes/}).click();
@@ -392,6 +397,11 @@ try {
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await page.goBack();
     await page.getByRole('heading',{name:'Submission reviews',exact:true}).waitFor();
+    await page.getByRole('link',{name:'Shared classes',exact:true}).click();
+    await page.getByRole('searchbox',{name:'Search teacher name'}).fill('Jordan');
+    await page.getByRole('link',{name:/Jordan Cruz.*No shared access/}).click();
+    await page.getByRole('heading',{name:'No classes shared with you',exact:true}).waitFor();
+    assert.equal(await page.locator('#review-search').count(),0);
     await page.goto(origin+'/#reviews?scope=shared&faculty=faculty-2&section=5');
     await page.getByRole('heading',{name:'Class unavailable',exact:true,level:1}).waitFor();
     assert.equal(await page.locator('#review-search').count(),0);

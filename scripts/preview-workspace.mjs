@@ -53,6 +53,10 @@ if(student&&url.pathname.startsWith('/api/teacher/')){
 if(url.pathname==='/api/me')data={user:{id:student?activeLearner.id:'faculty-1',name:student?activeLearner.name:'Dr. Maria Santos',role:student?'student':'teacher',email:student?activeLearner.email:'maria@apc.edu.ph'}};
 else if(url.pathname==='/api/qa/reset'&&req.method==='POST'){for(const row of reviews){const status=['verified','submitted','rejected'][(row.quest_slot-1)%3];Object.assign(row,{status,reviewed_by:status==='submitted'?null:'faculty-2',reviewer_name:status==='submitted'?'':'Antonio Reyes',reviewed_at:status==='submitted'?null:'2026-12-01T02:00:00Z',feedback:status==='rejected'?'Include a specific passage and explain its historical context.':null,cross_section:status!=='submitted'&&row.teacher_id!=='faculty-2'});}students.forEach(s=>Object.assign(s,{verified:8,submitted:8,rejected:8}));data={ok:true};}
 else if(url.pathname==='/api/teacher/sections')data={sections:sections.map(sectionProgress)};
+else if(url.pathname==='/api/teacher/faculty'){
+  const faculty=new Map(sections.filter(section=>!section.owned).map(section=>[section.teacher_id,{id:section.teacher_id,name:section.teacher_name}]));
+  data={faculty:[...faculty.values(),{id:'faculty-without-grants',name:'Jordan Cruz'}]};
+}
 else if(url.pathname==='/api/teacher/dashboard')data=dashboard(url.searchParams.get('sectionId'),url.searchParams);
 else if(url.pathname==='/api/teacher/reviews')data=pageData(url.searchParams);
 else if(url.pathname==='/api/teacher/review-students')data=pageData(url.searchParams,false,true);

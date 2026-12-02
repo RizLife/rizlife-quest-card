@@ -4,7 +4,7 @@ import { extname, isAbsolute, join, normalize, relative } from 'node:path';
 import ExcelJS from 'exceljs';
 import { admin, config, createAuthClient } from './config.mjs';
 import { allRows, latestAttempts, rowsByIds } from './data.mjs';
-import { facultyAccess } from './faculty.mjs';
+import { facultyAccess, listActiveFaculty } from './faculty.mjs';
 import { facultyWorkspace } from './workspace.mjs';
 import {facultyReviews,studentReviewWorkspace} from './student-reviews.mjs';
 import {optionalMetadata,optionalMetadataByIds,latestQuestMetadata} from './workspace-compat.mjs';
@@ -671,16 +671,21 @@ async function handleApi(req, res, url) {
     return send(res,200,await facultyWorkspace(admin,teacher.id,new URLSearchParams(),'sections'));
   }
 
+  if (req.method === 'GET' && path === '/api/teacher/faculty') {
+    const teacher = await requireUser(req, 'teacher');
+    return send(res,200,{faculty:await listActiveFaculty(admin,teacher.id)});
+  }
+
   const reviewersMatch = path.match(/^\/api\/teacher\/sections\/(\d+)\/reviewers$/);
   if (reviewersMatch) {
     const teacher = await requireUser(req, 'teacher');
     const section = await requireOwnedSection(teacher.id, reviewersMatch[1]);
     if (req.method === 'GET') {
       const [faculty, grants] = await Promise.all([
-        allRows(() => admin.from('profiles').select('*').eq('role','teacher').eq('active',true).neq('id',teacher.id).order('id')),
+        listActiveFaculty(admin,teacher.id),
         allRows(() => admin.from('section_reviewers').select('teacher_id,created_at').eq('section_id',section.id).order('teacher_id')),
       ]);
-      return send(res,200,{faculty:faculty.map(profile=>({id:profile.id,name:facultyDisplayName(profile)})),grants});
+      return send(res,200,{faculty,grants});
     }
     if (['POST','DELETE'].includes(req.method)) {
       const body = await parseBody(req);

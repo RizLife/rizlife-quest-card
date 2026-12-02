@@ -2,6 +2,12 @@ import { HttpError } from './http.mjs';
 import { allRows } from './data.mjs';
 import { facultyDisplayName } from './faculty-name.mjs';
 
+export async function listActiveFaculty(admin, teacherId) {
+  const profiles = await allRows(() => admin.from('profiles').select('*')
+    .eq('role','teacher').eq('active',true).neq('id',teacherId).order('id'));
+  return profiles.map(profile => ({id:profile.id,name:facultyDisplayName(profile)}));
+}
+
 export function facultyAccess(admin) {
   async function sections(teacherId) {
     const [owned, grants] = await Promise.all([

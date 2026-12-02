@@ -46,8 +46,8 @@ function classFlowLink(view,section,student){
 
 function classTrail(view,studentName){
   const roots=[[view.page==='reviews'?'Reviews':'Classes',classFlowUrl({page:view.page})], [view.scope==='shared'?'Shared classes':'My classes',classFlowUrl({page:view.page,scope:view.scope})]];
-  const teacher=view.sections.find(section=>section.teacher_id===view.faculty);
-  if(teacher)roots.push([teacher.teacher_name,classFlowLink(view)]);
+  const teacherName=view.facultyName||view.sections.find(section=>section.teacher_id===view.faculty)?.teacher_name;
+  if(teacherName)roots.push([teacherName,classFlowLink(view)]);
   else if(view.faculty&&!view.sectionId)roots.push(['Faculty unavailable','']);
   if(view.section)roots.push([view.section.name,classFlowLink(view,view.section)]);
   if(view.student&&view.section)roots.push([studentName||'Student Quest Card',classFlowLink(view,view.section,view.student)]);
@@ -70,8 +70,8 @@ function classFlowShell(view,title,body,studentName,{description='',action=''}={
     ${body}</div>`);
 }
 
-function classTeacherCards(view,search){
-  const teachers=new Map();
+function classTeacherCards(view,search,faculty){
+  const teachers=new Map(faculty.map(person=>[person.id,{...person,classes:0,pending:0}]));
   for(const section of view.sections){
     const teacher=teachers.get(section.teacher_id)||{id:section.teacher_id,name:section.teacher_name,classes:0,pending:0};
     teacher.classes++;
@@ -80,11 +80,11 @@ function classTeacherCards(view,search){
   }
   const term=search.trim().toLocaleLowerCase();
   const matches=[...teachers.values()].filter(teacher=>teacher.name.toLocaleLowerCase().includes(term))
-    .sort((a,b)=>b.pending-a.pending||a.name.localeCompare(b.name));
-  if(!matches.length)return emptyState('No teachers found',term?'Clear your search to see teachers with shared classes.':'A class owner can grant you review access.')+
+    .sort((a,b)=>Number(b.classes>0)-Number(a.classes>0)||b.pending-a.pending||a.name.localeCompare(b.name));
+  if(!matches.length)return emptyState('No teachers found',term?'Try a different faculty name.':'Other active faculty will appear here.')+
     (term?'<button type="button" class="button secondary" onclick="clearClassFlowSearch()">Clear search</button>':'');
   return `<div class="class-faculty-list">${matches.map(teacher=>`<a class="class-tile class-faculty-tile" href="${escapeHtml(classFlowUrl({page:view.page,scope:'shared',faculty:teacher.id}))}">
-    <div class="class-tile-identity">${avatarMarkup(teacher,'default')}<div><h2>${escapeHtml(teacher.name)}</h2><p>${teacher.classes} shared ${teacher.classes===1?'class':'classes'}</p></div></div>
+    <div class="class-tile-identity">${avatarMarkup(teacher,'default')}<div><h2>${escapeHtml(teacher.name)}</h2><p>${teacher.classes?`${teacher.classes} shared ${teacher.classes===1?'class':'classes'}`:'No shared access'}</p></div></div>
     ${classPendingBadge(teacher.pending)}<span class="class-tile-arrow" aria-hidden="true">›</span></a>`).join('')}</div>`;
 }
 
@@ -118,18 +118,29 @@ function classPickerSettings(view){
 
 function renderClassPicker(view){
   const teachers=view.scope==='shared'&&!view.faculty;
-  const faculty=view.sections.find(section=>section.teacher_id===view.faculty);
-  if(view.faculty&&!faculty)return classFlowShell(view,'Faculty unavailable',emptyState('Faculty unavailable','Choose a faculty member with shared classes.'));
+  const sharedSection=view.sections.find(section=>section.teacher_id===view.faculty);
+  const directory=(teachers||(view.faculty&&!sharedSection))?sharedFacultyEntry():null;
+  const facultyName=sharedSection?.teacher_name||directory?.data?.faculty.find(person=>person.id===view.faculty)?.name;
+  if(view.faculty&&!sharedSection){
+    const body=classFlowBody(directory,()=>facultyName
+      ?emptyState('No classes shared with you','Ask this faculty member to grant review access from their class settings.')
+      :emptyState('Faculty unavailable','Choose an active faculty member.'),'Loading faculty');
+    return classFlowShell({...view,facultyName},facultyName||'Faculty directory',body);
+  }
   const label=teachers?'Search teacher name':'Search classes';
   const settings=classPickerSettings(view);
   const terms=[...new Set(view.sections.filter(section=>!view.faculty||section.teacher_id===view.faculty).map(section=>section.academic_term||''))].sort();
   if(settings.term!=='all'&&!terms.includes(settings.term))settings.term='all';
   const search=settings.search,reviews=view.page==='reviews';
-  classFlowShell(view,faculty?.teacher_name||(reviews?'Submission reviews':'Classes'),`<section class="scholar-panel class-flow-panel"><div class="class-picker-controls"><label class="faculty-control class-search"><span>${label}</span>
+  classFlowShell(view,facultyName||(reviews?'Submission reviews':'Classes'),`<section class="scholar-panel class-flow-panel"><div class="class-picker-controls"><label class="faculty-control class-search"><span>${label}</span>
     <input id="class-flow-search" type="search" maxlength="100" placeholder="${teachers?'Search teacher name':'Class name or academic term'}" value="${escapeHtml(search)}" oninput="scheduleClassFlowSearch(this,event)"></label>
     ${!teachers&&terms.length>1?`<label class="faculty-control"><span>Academic term</span><select onchange="filterClassPickerTerm(this.value)"><option value="all">All terms</option>${terms.map(term=>`<option value="${escapeHtml(term)}" ${term===settings.term?'selected':''}>${escapeHtml(term||'Term not specified')}</option>`).join('')}</select></label>`:''}</div>
-    <div id="class-picker-results" aria-live="polite">${teachers?classTeacherCards(view,search):classCards(view,search,settings.term)}</div></section>`,null,
-    {description:faculty?'Choose an authorized class.':reviews?'Review quest submissions, provide feedback, and track review progress across your classes.':''});
+    <div id="class-picker-results" aria-live="polite">${teachers?classFlowBody(directory,data=>classTeacherCards(view,search,data.faculty),'Loading faculty'):classCards(view,search,settings.term)}</div></section>`,null,
+    {description:facultyName?'Choose an authorized class.':reviews?'Review quest submissions, provide feedback, and track review progress across your classes.':''});
+}
+
+function sharedFacultyEntry(){
+  return classFlowEntry('faculty-directory',signal=>api('/teacher/faculty',{signal}));
 }
 
 function filterClassPickerTerm(term){
@@ -150,7 +161,10 @@ function scheduleClassFlowSearch(input,event){
   classFlowSearchTimer=setTimeout(()=>{
     if(location.hash!==hash||!input.isConnected)return;
     if(roster)return paintClassRoster();
-    document.getElementById('class-picker-results').innerHTML=teachers?classTeacherCards(view,input.value):classCards(view,input.value,settings.term);
+    const results=document.getElementById('class-picker-results');
+    results.innerHTML=teachers
+      ?classFlowBody(sharedFacultyEntry(),data=>classTeacherCards(view,input.value,data.faculty),'Loading faculty')
+      :classCards(view,input.value,settings.term);
   },150);
 }
 
@@ -163,19 +177,22 @@ function clearClassFlowSearch(){
 
 function classFlowEntry(key,load){
   const cacheKey=`class-flow:${state.user.id}:${key}`;
-  if(state.facultyPages[cacheKey])return state.facultyPages[cacheKey];
+  const cached=state.facultyPages[cacheKey];
+  if(cached){
+    cached.hash=location.hash;
+    return cached;
+  }
   classFlowRequest?.abort();
   for(const id of Object.keys(state.facultyPages))if(id.startsWith('class-flow:'))delete state.facultyPages[id];
   const controller=new AbortController();
   classFlowRequest=controller;
-  const entry={loading:true};
+  const entry={loading:true,hash:location.hash};
   state.facultyPages[cacheKey]=entry;
-  const hash=location.hash;
   load(controller.signal).then(data=>{entry.data=data;}).catch(error=>{
     if(!controller.signal.aborted)entry.error=error.message;
   }).finally(()=>{
     entry.loading=false;
-    if(!controller.signal.aborted&&state.facultyPages[cacheKey]===entry&&location.hash===hash)route();
+    if(!controller.signal.aborted&&state.facultyPages[cacheKey]===entry&&location.hash===entry.hash)route();
   });
   return entry;
 }
