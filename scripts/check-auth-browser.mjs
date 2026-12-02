@@ -197,8 +197,8 @@ try {
     assert.ok(contrast.label>=4.5,JSON.stringify(contrast));
     assert.ok(contrast.button>=4.5,JSON.stringify(contrast));
   });
-  for (const width of [320,375,390,768,1024,1280,1366,1440,1920,2560]) {
-    await page.setViewportSize({width,height:900});
+  for (const [width,height] of [[1920,1080],[1536,864],[1440,900],[1366,768],[1280,720],[1024,768],[768,1024],[430,932],[390,844],[360,640],[375,667],[320,568],[1280,640],[1024,600],[640,360]]) {
+    await page.setViewportSize({width,height});
     for (const screen of ['login','identity','enrollment','security','pending']) {
       await page.evaluate(screen=>{
         if(screen==='login') return loginPage();
@@ -222,15 +222,34 @@ try {
         assert.equal(await page.locator(`label[for="${id}"]`).count(),1);
         assert.ok(await input.getAttribute('autocomplete'));
       }
+      if(screen==='login' && width>=1024 && height>=640) assert.ok(await page.evaluate(()=>document.documentElement.scrollHeight<=innerHeight+1),`${width}x${height}: login requires vertical scrolling`);
       if (width>900) {
         const text=await page.locator('.auth-story').boundingBox(), image=await page.locator('.auth-rizal-visual').boundingBox();
         assert.ok(image.y>=text.y+text.height,`${width}px: illustration overlaps branding text`);
         assert.ok((await page.locator('.auth-headline').evaluate(el=>getComputedStyle(el).fontSize)).replace('px','')>=32);
       }
-      if ((width===1440 && ['login','identity','security'].includes(screen)) || (width===375 && screen==='identity')) await page.screenshot({path:resolve(output,`${screen}-${width}.png`),fullPage:true});
+      if ((width===1440 && ['login','identity','security'].includes(screen)) || (width===360 && ['login','security'].includes(screen)) || (width===1280 && screen==='login')) await page.screenshot({path:resolve(output,`${screen}-${width}.png`),fullPage:true});
     }
-    results.push(`responsive layout and accessible controls: ${width}px (five screens)`);
+    results.push(`responsive layout and accessible controls: ${width}x${height} (five screens)`);
   }
+  await check('200 percent text scaling preserves content and scrolling access',async()=>{
+    await page.setViewportSize({width:1024,height:600});
+    await page.evaluate(()=>{document.documentElement.style.fontSize='32px';loginPage()});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await page.locator('#login-button').scrollIntoViewIfNeeded();
+    assert.ok(await page.locator('#login-button').isVisible());
+    await page.evaluate(()=>document.documentElement.style.fontSize='');
+  });
+  await check('keyboard-sized mobile viewport keeps focused fields and submit reachable',async()=>{
+    await page.setViewportSize({width:390,height:400});
+    await page.evaluate(()=>loginPage());
+    await page.locator('#login-password').focus();
+    await page.locator('#login-password').scrollIntoViewIfNeeded();
+    const box=await page.locator('#login-password').boundingBox();
+    assert.ok(box.y>=0 && box.y+box.height<=400);
+    await page.locator('#login-button').scrollIntoViewIfNeeded();
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  });
   assert.deepEqual(pageErrors,[]);
   await writeFile(resolve(output,'results.json'),JSON.stringify({checks:results.length,results,pageErrors},null,2));
   console.log(JSON.stringify({checks:results.length,results,output},null,2));

@@ -147,35 +147,10 @@ async function teacherAssistantContext(teacher, sectionId, question, scope={}) {
     privacy:'Individual student records are available in the authenticated review desk, not in this assistant context.' };
 }
 
-async function studentAssistantContext(student) {
-  const { data:enrollments, error:enrollmentError } = await admin.from('section_students').select('section_id').eq('student_id',student.id);
-  if (enrollmentError) throw enrollmentError;
-  const sectionIds = enrollments.map(row => row.section_id);
-  if (!sectionIds.length) return { role:'S', student:student.name, classes:[] };
-  const [{ data:sections, error:sectionError }, { data:quests, error:questError }] = await Promise.all([
-    admin.from('sections').select('id,name').in('id',sectionIds).eq('active',true).order('name'),
-    admin.from('quests').select('id,section_id,title,description,requirement').in('section_id',sectionIds).eq('active',true).order('id'),
-  ]);
-  if (sectionError || questError) throw sectionError || questError;
-  const questIds = quests.map(quest => quest.id);
-  const { data:submissions, error:submissionError } = questIds.length ? await admin.from('submissions').select('id,quest_id,status,feedback').eq('student_id',student.id).in('quest_id',questIds).order('id',{ascending:false}) : {data:[],error:null};
-  if (submissionError) throw submissionError;
-  const latest = new Map();
-  for (const submission of submissions) if (!latest.has(Number(submission.quest_id))) latest.set(Number(submission.quest_id), submission);
-  return {
-    role:'S', student:student.name, codes:'C=completed/approved,R=for review,X=needs revision,M=missing',
-    schema:'task=[number,title,status,instructions,evidence,feedback]',
-    classes:sections.map(section => ({ class:section.name, tasks:quests.filter(quest => Number(quest.section_id) === Number(section.id)).map((quest,index) => {
-      const submission = latest.get(Number(quest.id));
-      return [index + 1,quest.title,assistantStatus(submission?.status),quest.description,quest.requirement,submission?.feedback || null];
-    }) })),
-  };
-}
-
 async function askOpenRouter({ question, history, user, context }) {
   const apiKey = process.env.OPENROUTER_API_KEY?.trim();
   if (!apiKey) throw new HttpError(503, 'Ask Rizal is not configured yet. Add the OpenRouter API key in Vercel.');
-  const roleInstructions = user.role === 'teacher' ? 'Explain aggregate class progress and navigation. Direct individual student questions to the review desk; no roster is supplied.' : 'Help only this student. Find missing work, explain tasks or feedback, suggest next action. Never discuss classmates.';
+  const roleInstructions = 'Explain aggregate class progress and navigation. Direct individual student questions to the review desk; no roster is supplied.';
   let response;
   try {
     response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
@@ -962,7 +937,7 @@ async function handleApi(req, res, url) {
   }
 
   if (req.method === 'POST' && path === '/api/assistant') {
-    const user = await requireUser(req);
+    const user = await requireUser(req, 'teacher');
     limitAssistant(user.id);
     const body = await parseBody(req);
     const question = assertText(body.question, 'Question', 500);
@@ -972,7 +947,7 @@ async function handleApi(req, res, url) {
       const content = String(message?.content || '').trim().slice(0, 300);
       return role && content ? [{ role, content }] : [];
     }) : [];
-    const context = user.role === 'teacher' ? await teacherAssistantContext(user, sectionId, question,{access:body.access,term:body.term,facultyId:body.facultyId}) : await studentAssistantContext(user);
+    const context = await teacherAssistantContext(user, sectionId, question,{access:body.access,term:body.term,facultyId:body.facultyId});
     const answer = await askOpenRouter({ question, history, user, context });
     return send(res, 200, { answer, model:openRouterModel });
   }

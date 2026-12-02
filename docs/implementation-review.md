@@ -1,5 +1,58 @@
 # RizLife implementation review
 
+## December 2 platform responsiveness and faculty-only AI audit
+
+Changes retain the pending height-aware authentication refactor. Authentication
+overflow came from cumulative branding spacing, a 380px illustration and separate
+viewport minimums. Dynamic viewport sizing and height breakpoints now fit normal
+laptop login screens while allowing natural scrolling for small screens/errors.
+
+The student assistant previously rendered in the shared shell, and the API accepted
+both roles. Student widgets/actions now return immediately. The assistant API
+requires an active teacher before reading the body, assembling context or invoking
+OpenRouter. Student context-building and obsolete local assistant replies were
+removed. In-flight AI replies are ignored after an account switch; sign-out clears
+the sending flag. Faculty requests retain the existing context and provider.
+
+`public/adaptive.css` supplies shared control targets, focus scroll margins, long
+text wrapping, dynamic-height dialogs, contained tables, and student-specific
+mobile layouts. It preserves the desktop design and semantic hidden fields.
+Rendered testing found invisible evidence radio/file inputs spanning the viewport
+because their containing labels were not positioned. Inputs are now contained;
+radio and upload keyboard focus remains visible. Quest stamp states previously
+inherited white text on pale backgrounds and truncated labels. Dark state text and
+wrapped labels fix both. Student hero spacing, portrait scale, decorative effects
+and progress copy are more restrained. Student navigation remains available;
+faculty tables use intentional horizontal scrolling within their own containers.
+
+Validation on isolated synthetic fixtures in headless Microsoft Edge:
+
+- 120 automated tests pass, including the real authorizer and assistant route
+  exercised against anonymous, student, inactive faculty and active faculty cases.
+  Denied cases do not read request bodies or call the provider stub.
+- 29 authentication browser checks pass, including all requested dimensions,
+  additional short/landscape sizes, validation, pending states, keyboard navigation,
+  visibility controls, contrast, 200% text scaling and reduced mobile viewport height.
+- 26 portal viewport groups pass: both roles at the 12 requested sizes plus
+  844x390 landscape. Student overview, quests, submissions, classes, quest details,
+  long instructions and image controls are exercised; faculty overview, reviews,
+  classes and selected-section quest management are exercised. Profile dialogs are
+  checked at every size. No page errors or clipped controls outside intentional
+  table scrollers were detected. Student AI is absent and faculty AI remains visible.
+- Screenshots under ignored `.openai/platform-qa` and `.openai/auth-qa` were inspected
+  for mobile Quest Card contrast/wrapping, student overview, faculty classes and
+  laptop authentication. No production data or credentials were used.
+- Syntax checks and whitespace checks pass. This buildless JavaScript repository
+  has no production build, lint or TypeScript command; those results are not claimed.
+
+Limitations: testing uses fixture data and stubbed authorization/provider calls,
+not live Supabase logins or paid OpenRouter requests. Native mobile keyboard behavior
+and native browser zoom across devices are unverified; reduced viewport height and
+200% text scaling are approximations. No claim of exhaustive visual coverage of
+every rare dialog/empty/error state or every browser engine is made. No database
+migration is required for this change. Test tooling was installed only in ignored
+`.openai/auth-test`; application dependencies are unchanged.
+
 ## Existing architecture
 
 Buildless browser application in `public/`, Node HTTP API in `src/server/app.mjs`, Supabase Auth/PostgreSQL/private Storage. HttpOnly session cookies and database profile roles authorize requests. The server uses service-role credentials, so every route must enforce its own scope. Existing class mutations are ownership-scoped. Quest slots are unique within a class (1–24). Returned work creates a new submission attempt.

@@ -10,7 +10,7 @@ test('role-aware assistant uses a server-only OpenRouter integration', () => {
   assert.match(server, /deepseek\/deepseek-v4-flash/);
   assert.match(server, /path === '\/api\/assistant'/);
   assert.match(server, /teacherAssistantContext/);
-  assert.match(server, /studentAssistantContext/);
+  assert.doesNotMatch(server, /studentAssistantContext/);
   assert.doesNotMatch(client, /OPENROUTER_API_KEY|openrouter\.ai/);
 });
 
