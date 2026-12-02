@@ -795,9 +795,76 @@ async function saveProfile(event,role) {
   }
 }
 async function removeProfilePicture(button){button.disabled=true;button.textContent='Removing…';try{await api('/profile/avatar',{method:'DELETE'});state.user.avatarUrl=null;updateOwnClassmateProfile();closeModal();route();showToast('Profile picture removed.')}catch(e){showToast(e.message,'error');button.disabled=false;button.textContent='Remove profile picture'}}
-function questInstructions(text){return String(text||'').split(/\n{2,}/).map(block=>`<p>${escapeHtml(block).replace(/\n/g,'<br>')}</p>`).join('')}
+function questInstructions(text){
+  const inline=line=>line.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`|\*[^*\n]+\*)/g).map((part,index)=>{
+    if(index%2===0)return escapeHtml(part);
+    if(part.startsWith('**'))return `<strong>${escapeHtml(part.slice(2,-2))}</strong>`;
+    const tag=part.startsWith('`')?'code':'em';
+    return `<${tag}>${escapeHtml(part.slice(1,-1))}</${tag}>`;
+  }).join('');
+  const blocks=[];
+  let paragraph=[],list=null;
+  function flush(){
+    if(paragraph.length){blocks.push(`<p>${paragraph.map(inline).join('\n')}</p>`);paragraph=[];}
+    if(list){blocks.push(`<${list.tag}>${list.items.join('')}</${list.tag}>`);list=null;}
+  }
+  for(const line of String(text??'').split(/\r\n|\r|\n/)){
+    const heading=line.match(/^#{1,6}[ \t]+(.+)$/);
+    const item=line.match(/^(?:([-*+•])|(\d{1,9})[.)])[ \t]+(.+)$/);
+    if(heading){flush();blocks.push(`<h3>${inline(heading[1])}</h3>`);}
+    else if(item){
+      const tag=item[2]?'ol':'ul';
+      if(list?.tag!==tag){flush();list={tag,items:[]};}
+      list.items.push(`<li${tag==='ol'?` value="${Number(item[2])}"`:''}>${inline(item[3])}</li>`);
+    }else if(!line.trim())flush();
+    else {if(list)flush();paragraph.push(line);}
+  }
+  flush();
+  return blocks.join('');
+}
+
+function formatTaskInstructions(format){
+  const field=document.getElementById('task-description');
+  const {selectionStart:start,selectionEnd:end,value}=field;
+  const selected=value.slice(start,end);
+  if(format==='bold'){
+    const content=selected||'Bold text';
+    if(value.length+content.length+4-(end-start)>field.maxLength)return;
+    field.setRangeText(`**${content}**`,start,end);
+    field.focus();field.setSelectionRange(start+2,start+2+content.length);
+    return;
+  }
+  const from=start===0?0:value.lastIndexOf('\n',start-1)+1;
+  const after=value.indexOf('\n',Math.max(start,end-1));
+  const to=after<0?value.length:after;
+  const lines=value.slice(from,to).split('\n');
+  const replacement=lines.map((line,index)=>`${format==='heading'?'### ':format==='numbered'?`${index+1}. `:'- '}${line}`).join('\n');
+  if(value.length+replacement.length-(to-from)>field.maxLength)return;
+  field.setRangeText(replacement,from,to,'end');
+  field.focus();
+}
 function questSubmissionForm(q){if(q.evidence_policy)return policySubmissionForm(q);return `<form class="quest-submit-form" data-confirm-discard onsubmit="submitQuest(event,${q.id})"><div class="form-field"><span>Evidence type</span><div class="segmented"><label><input type="radio" name="evidence-type" value="link" checked onchange="setEvidenceType(this.value)"><span>Link</span></label><label><input type="radio" name="evidence-type" value="text" onchange="setEvidenceType(this.value)"><span>Text response</span></label><label><input type="radio" name="evidence-type" value="image" onchange="setEvidenceType(this.value)"><span>Upload image</span></label></div></div><label class="form-field" id="evidence-text-wrap"><span id="evidence-value-label">Evidence link</span><textarea id="evidence-value" rows="6" required placeholder="Paste a shareable link"></textarea></label><div class="form-field upload-field" id="evidence-image-wrap" hidden><span>Proof image</span><label class="upload-drop"><input id="evidence-image" type="file" accept="image/jpeg,image/png,image/webp" onchange="previewEvidenceImage(this)"><b>Choose an image</b><small>JPG, PNG, or WebP · maximum 2 MB</small></label><img id="image-preview" class="image-preview" alt="Selected proof preview" hidden><button id="remove-image" type="button" class="text-button danger-link" onclick="removeEvidenceImage()" hidden>Remove image</button></div><p class="form-error" data-evidence-error role="alert" tabindex="-1"></p><div class="quest-submit-actions"><button class="button primary">Submit for review</button><small>Your teacher will be notified when your evidence is submitted.</small></div></form>`}
-function studentQuestDetail(id){const q=state.student.quests.find(item=>Number(item.id)===Number(id));if(!q){state.selectedQuestId=null;return studentQuests(state.student.quests)}const s=q.submission,status=s?.status||'pending',canSubmit=!s||status==='rejected',number=String(questNumber(q)).padStart(2,'0'),due=questDueDate(q);shell(`<article class="quest-detail-page" tabindex="-1"><button class="quest-back-button" onclick="backToQuests()">${icons.tasks}<span>Back to quests</span></button><header class="quest-detail-header"><div><span class="journey-eyebrow">Quest ${number}</span><h1>${escapeHtml(q.title)}</h1><div class="quest-detail-meta">${statusPill(status)}${due?`<time datetime="${escapeHtml(due)}">Due ${formatDate(due)}</time>`:''}</div></div></header><div class="quest-detail-layout"><div class="quest-detail-main"><section class="quest-detail-section"><span class="quest-detail-label">Instructions</span><div class="quest-instructions">${questInstructions(q.description)}</div></section><section class="quest-detail-section"><span class="quest-detail-label">Submission</span><h2>Evidence requirement</h2><p class="quest-requirement">${escapeHtml(q.requirement)}</p>${s?`<div class="quest-existing-submission"><div><strong>Your submission</strong><span>Submitted ${formatDate(s.submitted_at)} · ${escapeHtml(s.evidence_type)} evidence</span></div>${evidenceDisplay(s)}</div>`:''}${canSubmit?questSubmissionForm(q):`<p class="quest-locked-note">This submission is currently ${status==='submitted'?'waiting for teacher review':'completed'}.</p>`}</section></div><aside class="quest-feedback-panel"><span class="quest-detail-label">Teacher feedback</span>${s?.feedback?`<div class="quest-feedback-status">${statusPill(status)}${s.reviewed_at?`<time>Reviewed ${formatDate(s.reviewed_at)}</time><small>Reviewed by ${escapeHtml(s.reviewer_name||'Faculty')}</small>`:''}</div><p>${escapeHtml(s.feedback)}</p>`:`<div class="quest-feedback-empty">${s&&status==='submitted'?'Your work is awaiting review. Teacher remarks will appear here.':'No teacher feedback yet.'}</div>`}</aside></div></article>`)}
+function studentQuestDetail(id){
+  const q=state.student.quests.find(item=>Number(item.id)===Number(id));
+  if(!q){state.selectedQuestId=null;return studentQuests(state.student.quests);}
+  const s=q.submission,status=s?.status||'pending',canSubmit=!s||status==='rejected';
+  const number=String(questNumber(q)).padStart(2,'0'),due=questDueDate(q);
+  shell(`<article class="quest-detail-page" tabindex="-1">
+    <button class="quest-back-button" onclick="backToQuests()">${icons.tasks}<span>Back to quests</span></button>
+    <header class="quest-detail-header"><div><span class="journey-eyebrow">Quest ${number}</span><h1>${escapeHtml(q.title)}</h1>
+      ${due?`<div class="quest-detail-meta"><time datetime="${escapeHtml(due)}">Due ${formatDate(due)}</time></div>`:''}</div></header>
+    <div class="quest-detail-main">
+      <section class="quest-detail-section"><h2>Instructions</h2><div class="quest-instructions">${questInstructions(q.description)}</div></section>
+      <section class="quest-detail-section"><h2>Evidence Requirements</h2>
+        ${evidenceRequirementDescription(q)}
+        <div class="quest-evidence-status">${statusPill(status)}<small>${s?`Submitted ${formatDate(s.submitted_at)}`:'No evidence submitted yet.'}</small></div>
+        ${s?`<div class="quest-existing-submission">${evidenceDisplay(s)}</div>`:''}
+        ${s?.feedback?`<div class="feedback-block"><span>Teacher feedback</span><p class="preserve-lines">${escapeHtml(s.feedback)}</p></div>`:''}
+        ${s?.reviewed_at?`<p class="quest-verification">Reviewed by ${escapeHtml(s.reviewer_name||'Faculty')} on ${formatDate(s.reviewed_at)}</p>`:''}
+        ${canSubmit?questSubmissionForm(q):''}
+      </section>
+    </div></article>`);
+}
 function openQuest(id){state.selectedQuestId=Number(id);if(state.page!=='quests'){appRoute.hash='quests';return}studentQuestDetail(id);requestAnimationFrame(()=>document.querySelector('.quest-detail-page')?.focus?.())}
 function backToQuests(){state.selectedQuestId=null;studentQuests(state.student.quests);requestAnimationFrame(()=>document.querySelector('.quest-list-page')?.focus())}
 async function submitQuest(event,id){
@@ -811,7 +878,7 @@ async function submitQuest(event,id){
   button.disabled=true;
   button.textContent='Uploading…';
   try{
-    const type=document.querySelector('input[name="evidence-type"]:checked').value;
+    const type=document.querySelector('input[name="evidence-type"]:checked, input[type="hidden"][name="evidence-type"]').value;
     const payload={type};if(document.getElementById?.('policy-proof-link'))payload.proofLink=document.getElementById('policy-proof-link').value;
     if(type==='image'){
       const file=document.querySelector('#evidence-image').files[0];
@@ -1022,7 +1089,17 @@ function openTaskForm(id = null, preferredSlot = null) {
       <section aria-labelledby="quest-editor-details"><h3 id="quest-editor-details">Quest details</h3>
         <label class="course-task-field" for="task-slot"><span>Quest slot</span><select id="task-slot" required aria-describedby="task-slot-help" onchange="document.getElementById('quest-editor-slot-number').textContent=this.selectedOptions[0].textContent;updateAssignmentEligibility()">${options}</select><small id="task-slot-help">Each slot can hold one quest in this class.</small></label>
         <label class="course-task-field" for="task-title"><span>Quest title</span><input id="task-title" required minlength="2" maxlength="120" placeholder="e.g. Reflect on Rizal’s education" value="${escapeHtml(quest?.title || '')}"></label>
-        <label class="course-task-field" for="task-description"><span>Instructions</span><textarea id="task-description" rows="5" required minlength="5" maxlength="2000" placeholder="Describe what students should do.">${escapeHtml(quest?.description || '')}</textarea></label>
+        <div class="course-task-field"><label for="task-description">Instructions</label>
+          <div class="quest-format-tools" role="group" aria-label="Instruction formatting">
+            <button type="button" class="button secondary" onclick="formatTaskInstructions('heading')">Heading</button>
+            <button type="button" class="button secondary" onclick="formatTaskInstructions('bold')"><strong>Bold</strong></button>
+            <button type="button" class="button secondary" onclick="formatTaskInstructions('bullets')">Bulleted list</button>
+            <button type="button" class="button secondary" onclick="formatTaskInstructions('numbered')">Numbered list</button>
+          </div>
+          <textarea id="task-description" rows="6" required minlength="5" maxlength="2000" aria-describedby="task-description-help" placeholder="Describe what students should do.">
+${escapeHtml(quest?.description || '')}</textarea>
+          <small id="task-description-help">Select text to format it. Leave a blank line between paragraphs.</small>
+        </div>
       </section>
       <input type="hidden" id="task-requirement" value="${escapeHtml(quest?.requirement||'Provide the configured evidence.')}">
       ${evidenceEditor(quest?.evidence_policy)}${assignmentEditor(id,section.id)}${status === 'published' ? `<button type="button" value="archive" class="button quest-unpublish" onclick="saveTask(event,${quest.id})">Unpublish quest</button>` : ''}

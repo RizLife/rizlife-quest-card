@@ -129,15 +129,22 @@ async function openQuestCardPanel(tile){
 
 function showQuestEvidence(panel,focus=false){
   const {dialog,quest,submission,mode,permissions}=panel;
+  dialog.classList.add('quest-details-drawer');
   const status=submission?.status||'pending',canReview=mode==='reviewer'&&permissions.review&&status==='submitted';
   const canSubmit=mode==='student'&&permissions.submit&&(!submission||status==='rejected');
   const notes=submission?.feedback?`<div class="feedback-block"><span>Teacher feedback</span><p class="preserve-lines">${escapeHtml(submission.feedback)}</p></div>`:'';
   const verification=status==='verified'&&submission.reviewed_at?`<p class="quest-verification">Verified by ${escapeHtml(submission.reviewer_name||'Faculty')} on ${formatDate(submission.reviewed_at)}</p>`:'';
   dialog.innerHTML=`${questPanelHeader(`Quest ${quest.quest_slot}`,quest.title)}
-    <p class="quest-panel-status ${status}">${questCardIcon(status)}${questCardStates[status]?.label||'Not started'}</p>
-    <div class="detail-block"><span>Instructions</span><div class="quest-instructions">${questInstructions(quest.description)}</div></div>
-    <div class="detail-block"><span>Evidence requirement</span>${evidenceRequirementDescription(quest)}</div>
-    ${submission?`<div class="detail-block"><span>Submitted evidence</span><p><time datetime="${escapeHtml(submission.submitted_at)}">${formatDate(submission.submitted_at)}</time></p>${evidenceDisplay(submission)}</div>`:'<p>No evidence submitted yet.</p>'}
+    <section class="quest-drawer-section" aria-labelledby="quest-instructions-title">
+      <h3 id="quest-instructions-title">${icons.tasks} Instructions</h3>
+      <div class="quest-instructions">${questInstructions(quest.description)}</div>
+    </section>
+    <section class="quest-drawer-section" aria-labelledby="quest-evidence-requirements-title">
+    <h3 id="quest-evidence-requirements-title">${icons.submit} Evidence Requirements</h3>
+    ${evidenceRequirementDescription(quest)}
+    <div class="quest-evidence-status"><span class="quest-panel-status ${status}">${questCardIcon(status)}${questCardStates[status]?.label||'Not started'}</span>
+    ${submission?`<small>Submitted <time datetime="${escapeHtml(submission.submitted_at)}">${formatDate(submission.submitted_at)}</time></small>`:'<small>No evidence submitted yet.</small>'}</div>
+    ${submission?`<div class="quest-submitted-proof">${evidenceDisplay(submission)}</div>`:''}
     ${verification}${notes}${mode==='reviewer'&&submission?reviewHistory(submission):''}
     ${canSubmit?questSubmissionForm(quest):''}
     ${canReview?`<div class="quest-review-actions"><label class="form-field" for="quest-review-note"><span>Review note <small>Required when returning work</small></span></label>
@@ -145,7 +152,8 @@ function showQuestEvidence(panel,focus=false){
     <p class="form-error" id="quest-review-error" role="alert"></p>
     <button type="button" class="button success" onclick="saveQuestDecision(this,'verified')">${icons.check}Mark verified</button>
     <button type="button" class="button secondary" onclick="saveQuestDecision(this,'rejected')">Return for revision</button></div>`:''}
-    ${mode==='reviewer'?`<button type="button" class="button secondary quest-panel-next" onclick="nextClassPending(this,${Number(quest.quest_slot)})">Next pending</button>`:''}`;
+    ${mode==='reviewer'?`<button type="button" class="button secondary quest-panel-next" onclick="nextClassPending(this,${Number(quest.quest_slot)})">Next pending</button>`:''}
+    </section>`;
   if(focus)dialog.querySelector('[data-initial-focus]').focus({preventScroll:true});
 }
 

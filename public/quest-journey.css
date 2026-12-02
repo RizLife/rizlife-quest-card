@@ -52,6 +52,47 @@
 .quest-evidence-dialog .quest-panel-status.verified { background:#e9f1e6;color:#24573e; }
 .quest-evidence-dialog .quest-panel-status.submitted { background:#fff2d0;color:#795317; }
 .quest-evidence-dialog .quest-panel-status.rejected { background:#fbe9da;color:#8c431d; }
+.dialog.quest-evidence-dialog.quest-details-drawer {
+  --quest-drawer-padding:clamp(16px,3vw,28px);
+  width:min(100%,760px);padding:0 0 max(8px,env(safe-area-inset-bottom));
+  border-radius:12px 0 0 12px;background:#f6f1e6;overscroll-behavior:contain;
+}
+.quest-details-drawer .quest-journal-heading {
+  position:sticky;top:0;z-index:2;display:flex;align-items:flex-start;justify-content:space-between;
+  gap:12px;margin:0;padding:18px var(--quest-drawer-padding);background:#14254b;border-color:#a88a48;
+}
+.quest-details-drawer .quest-journal-heading .kicker { color:#f2ce75; }
+.quest-details-drawer .quest-journal-heading h2 { color:#fff;margin:5px 0 0;font-family:inherit;font-size:clamp(1.125rem,2.2vw,1.55rem); }
+.quest-details-drawer .quest-journal-heading .icon-btn {
+  position:static;flex:0 0 44px;width:44px;height:44px;margin:-4px -6px 0 0;
+  color:#fff;background:#24385e;border-color:#7283a1;font-size:1.5rem;
+}
+.quest-details-drawer .quest-journal-heading .icon-btn:hover { background:#354f80; }
+.quest-drawer-section { margin:0 var(--quest-drawer-padding);padding:20px 0; }
+.quest-drawer-section + .quest-drawer-section { border-top:1px solid #d9d0bb; }
+.quest-drawer-section > h3 { display:flex;align-items:center;gap:8px;margin:0 0 12px;color:#14254b;font-size:1.0625rem; }
+.quest-drawer-section > h3 svg { color:#866226;width:17px;height:17px; }
+.quest-drawer-section .quest-instructions { padding:clamp(14px,2.5vw,22px);border:1px solid #ded6c5;border-radius:12px;background:#fffefa; }
+.quest-instructions :is(p,li,h3) { white-space:pre-wrap;overflow-wrap:anywhere; }
+.quest-instructions :is(ul,ol) { margin:0 0 .9rem;padding-inline-start:1.6rem; }
+.quest-instructions li + li { margin-top:.22em; }
+.quest-instructions h3 { color:#14254b;font-size:1.0625rem;line-height:1.5;margin:0 0 .5em; }
+.quest-instructions > :last-child { margin-bottom:0; }
+.quest-evidence-rule,.quest-evidence-note { margin:0 0 9px;line-height:1.6; }
+.quest-evidence-status { display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin-top:14px;color:#46556b; }
+.quest-details-drawer .quest-evidence-status .quest-panel-status { margin:0; }
+.quest-submitted-proof { margin-top:12px; }
+.quest-details-drawer .quest-submit-form { margin-top:12px; }
+.quest-details-drawer .quest-submit-actions { justify-content:flex-end;border-top:1px solid #d9d0bb;padding-top:14px;margin-top:14px; }
+.quest-details-drawer .upload-drop { background:#fffefa;border-color:#b6a47c;justify-items:center; }
+.quest-details-drawer .upload-drop:focus-within { outline:2px solid #9c6a00;outline-offset:2px; }
+.quest-details-drawer .upload-drop small { font-size:.8125rem; }
+.quest-format-tools { display:flex;flex-wrap:wrap;gap:6px; }
+.quest-format-tools .button { min-height:36px;padding:4px 10px;font-size:.8125rem; }
+@media(max-width:540px) {
+  .dialog.quest-evidence-dialog.quest-details-drawer { border-radius:12px 12px 0 0; }
+  .quest-details-drawer .quest-submit-actions > .button { width:100%; }
+}
 .course-task-board.course-task-board { background:#ede7da;border-color:#c9bc9c;min-width:0;margin-top:16px; }
 .course-task-board .course-quest-heading { border-bottom:1px solid #c9bc9c;padding-bottom:14px; }
 .course-task-board .course-quest-heading h2 { font-family:Georgia,'Times New Roman',serif;color:#14254b; }

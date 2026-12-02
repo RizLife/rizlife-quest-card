@@ -51,7 +51,7 @@ function showStudentReview() {
     ${cards.join('')}</div>`,true);
 }
 function readStudentReviewQuest(id) {const q=state.studentReview?.quests.find(q=>Number(q.id)===Number(id));if(!q)return;closeModal();openModal(`${dialogHeader(q.draft?'Unpublished quest':!q.active?'Archived quest':'Awaiting submission',q.title)}${reviewInstructions({quest:q})}<div class="dialog-actions"><button class="button secondary" onclick="showStudentReview()">Return to student</button></div>`,true);}
-function reviewInstructions(item) {return item.quest?`<div class="detail-block"><span>Quest instructions</span><p class="preserve-lines">${escapeHtml(item.quest.description)}</p></div><div class="detail-block"><span>Evidence requirement</span>${evidenceRequirementDescription(item.quest)}</div>`:'';}
+function reviewInstructions(item) {return item.quest?`<div class="detail-block"><span>Quest instructions</span><div class="quest-instructions">${questInstructions(item.quest.description)}</div></div><div class="detail-block"><span>Evidence requirement</span>${evidenceRequirementDescription(item.quest)}</div>`:'';}
 function studentReviewNavigation(item) {
   if(state.studentReview?.student.id!==item.student_id)return '';
   const items=studentReviewItems(),index=items.findIndex(i=>Number(i.id)===Number(item.id)),pending=items.filter(i=>i.status==='submitted'&&Number(i.id)!==Number(item.id));

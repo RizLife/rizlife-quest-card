@@ -351,6 +351,13 @@ async function inviteStudentAccount(email, name, sectionIds, studentNumber=null)
   if (createError?.code==='email_exists'||createError?.code==='user_already_exists')
     throw new HttpError(409,'This school email already has an account.');
   if (createError) throw new HttpError(400,createError.message);
+function questDescription(value) {
+  const text=String(value??'');
+  assertText(text,'Instructions',2000);
+  if(text.length>2000)throw new HttpError(400,'Instructions are too long.');
+  return text;
+}
+
   let profileCreated=false;
   try {
     const { error:profileError } = await admin.from('profiles').insert({id:created.user.id,name,role:'student',student_number:studentNumber||null});
@@ -1014,7 +1021,7 @@ async function handleApi(req, res, url) {
       active:body.draft !== true,
       quest_slot:assertQuestSlot(body.questSlot),
       title:assertText(body.title,'Task title',120),
-      description:assertText(body.description,'Instructions',2000),
+      description:questDescription(body.description),
       requirement:assertText(body.requirement,'Evidence requirement',500),
       ...(body.evidencePolicy == null ? {} : {evidence_policy:evidencePolicy(body.evidencePolicy)}),
       created_by:teacher.id,
@@ -1049,7 +1056,7 @@ async function handleApi(req, res, url) {
       ...(typeof body.draft === 'boolean' ? {active:!body.draft} : {}),
       quest_slot:assertQuestSlot(body.questSlot),
       title:assertText(body.title,'Task title',120),
-      description:assertText(body.description,'Instructions',2000),
+      description:questDescription(body.description),
       requirement:assertText(body.requirement,'Evidence requirement',500),
       ...(body.evidencePolicy == null ? {} : {evidence_policy:evidencePolicy(body.evidencePolicy)})
     }).eq('id',Number(questMatch[1])).eq('section_id',section.id).select('*').maybeSingle();

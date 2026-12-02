@@ -33,7 +33,7 @@ test('quest detail is a dedicated page and preserves existing submission workflo
 
 test('quest details expose complete instructions, evidence, and teacher feedback', () => {
   assert.match(app, /questInstructions\(q\.description\)/);
-  assert.match(app, /Evidence requirement/);
+  assert.match(app, /<h2>Evidence Requirements<\/h2>/);
   assert.match(app, /evidenceDisplay\(s\)/);
   assert.match(app, /Teacher feedback/);
   assert.match(app, /s\.reviewed_at/);
