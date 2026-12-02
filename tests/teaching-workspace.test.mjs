@@ -36,16 +36,16 @@ test('faculty options derive only authorized shared owners and term-scoped count
 });
 test('owned workspace omits faculty control and has no All-sections primary choice',()=>{
   const {run}=workspace();const html=run('facultyScopeControls()');
-  assert.match(html,/My sections/);assert.match(html,/Shared sections/);assert.match(html,/All my sections/);
+  assert.match(html,/My classes/);assert.match(html,/Shared classes/);assert.match(html,/All my classes/);
   assert.doesNotMatch(html,/Assigned faculty|Faculty access scope|Other authorized sections/);
 });
 test('section options and summary follow assigned faculty and preserve aggregate shared search',()=>{
   const {run,state}=workspace({facultyScope:'shared',academicTerm:'Term A',assignedFacultyId:'b',sectionId:3});
   assert.deepEqual(run('facultySections().map(s=>s.id)'),[3,4]);
-  assert.equal(run('facultyScopeLabel()'),'Shared sections · Faculty B · Section 3');
-  assert.match(run('facultyScopeControls()'),/All sections for this faculty/);
+  assert.equal(run('facultyScopeLabel()'),'Shared classes · Faculty B · Section 3');
+  assert.match(run('facultyScopeControls()'),/All classes for this faculty/);
   state.assignedFacultyId='all';state.sectionId='all';assert.deepEqual(run('facultySections().map(s=>s.id)'),[3,4,6]);
-  assert.equal(run('facultyScopeLabel()'),'Shared sections · All shared faculty');
+  assert.equal(run('facultyScopeLabel()'),'Shared classes · All shared faculty');
 });
 test('global review search overrides queries explicitly without overwriting teaching selection',()=>{
   const {context,state,run}=workspace({facultyScope:'shared',academicTerm:'Term A',assignedFacultyId:'b',sectionId:3,reviewGlobal:true,reviewSearch:'Student',reviewStatus:'pending',reviewSort:'oldest',reviewPage:1,reviewTeacher:'all',reviewFrom:'',reviewTo:''});

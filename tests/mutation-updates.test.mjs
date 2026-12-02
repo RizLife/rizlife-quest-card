@@ -35,6 +35,6 @@ test('a student submission changes the visible quest status as soon as it is sav
     route:() => { renderedStatus=state.student.quests[0].submission?.status; }
   });
   vm.runInContext(extract('async function submitQuest', 'function renderTeacher'), context);
-  await vm.runInContext('submitQuest({preventDefault(){},submitter:{disabled:false,textContent:""}},42)', context);
+  await vm.runInContext('submitQuest({preventDefault(){},submitter:{disabled:false,textContent:"",closest:()=>null}},42)', context);
   assert.equal(renderedStatus, 'submitted');
 });

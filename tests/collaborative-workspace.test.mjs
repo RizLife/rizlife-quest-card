@@ -62,13 +62,19 @@ test('review filters combine title, section, quest number, faculty and Manila da
   }
 });
 
-test('passport renders 24 slots in four chapters with earned milestones only for verified work',()=>{
-  const context=vm.createContext({state:{},icons:{check:'check'},studentQuestSlot:n=>`<button data-slot="${n}"></button>`});
-  vm.runInContext(helpers,context);
-  const html=vm.runInContext("passportChapters(new Map(Array.from({length:6},(_,i)=>[i+1,{submission:{status:'verified'}}])))",context);
-  assert.equal((html.match(/data-slot=/g)||[]).length,24);
-  assert.equal((html.match(/class="passport-chapter /g)||[]).length,4);
-  assert.equal((html.match(/Milestone earned/g)||[]).length,1);
+test('class roster ranks pending first and matches student IDs independently of name',()=>{
+  const context=vm.createContext({});
+  vm.runInContext(readFileSync(new URL('../public/class-flow.js',import.meta.url),'utf8'),context);
+  vm.runInContext(`const roster=[
+    {id:'a',name:'Ana Santos',student_number:'2026-001',submitted:2,verified:15},
+    {id:'b',name:'Noel Cruz',student_number:'2026-002',submitted:2,verified:3},
+    {id:'c',name:'Bria Reyes',student_number:'2026-003',submitted:8,verified:0},
+    {id:'d',name:'Jana Lim',student_number:'2026-004',submitted:0,verified:24}
+  ];`,context);
+  const ids=(search,sort,filter)=>Array.from(vm.runInContext(`filteredClassRoster(roster,${JSON.stringify({search,sort,filter})})`,context),item=>item.id);
+  assert.deepEqual(ids('','pending','all'),['c','b','a','d']);
+  assert.deepEqual(ids('','least','pending'),['c','b','a']);
+  assert.deepEqual(ids('2026-004','name','complete'),['d']);
 });
 
 test('review revision checks fetch workspace only after an authorized change',async()=>{

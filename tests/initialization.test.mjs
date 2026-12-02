@@ -15,8 +15,10 @@ test('first paint contains branding before deferred application scripts, without
   assert.match(loader,/boot-book/);
   assert.doesNotMatch(loader,/<img|<link|<script/);
   assert.ok(html.indexOf('id="initial-loader"')<html.indexOf('src="app.js"'));
-  const scripts=[...html.matchAll(/<script([^>]*)src=/g)];
-  assert.equal(scripts.length,10);
+  const scripts=[...html.matchAll(/<script([^>]*)src="([^"]+)"/g)];
+  const scriptNames=scripts.map(([, ,name])=>name);
+  assert.equal(scriptNames.at(-1),'app.js');
+  assert.ok(scriptNames.includes('class-flow.js')&&scriptNames.includes('quest-card.js'));
   assert.ok(scripts.every(([,attributes])=>attributes.includes('defer')));
   assert.match(html,/media="print" onload="this.media='all'"/);
   assert.match(html,/@media\(prefers-reduced-motion:reduce\)/);
