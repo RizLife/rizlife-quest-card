@@ -5,7 +5,8 @@ function unreadNotifications() {
 
 function notificationBell() {
   const unread = unreadNotifications().length + reviewNotificationItems().filter(item=>!item.read_at).length;
-  return `<button type="button" class="teacher-notification-button" onclick="openNotificationPanel()" aria-label="Notifications${unread ? `, ${unread} unread` : ''}">${icons.bell || icons.review}${unread ? `<span class="teacher-notification-badge">${unread > 99 ? '99+' : unread}</span>` : ''}</button>`;
+  const label=unread?`Notifications, ${unread} unread`:'Notifications';
+  return `<button type="button" class="teacher-notification-button" onclick="openNotificationPanel()" aria-haspopup="dialog" aria-label="${label}" title="${label}">${icons.bell || icons.review}${unread ? `<span class="teacher-notification-badge" aria-hidden="true">${unread > 99 ? '99+' : unread}</span>` : ''}</button>`;
 }
 
 function openNotificationPanel() {

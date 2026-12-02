@@ -58,13 +58,15 @@ function classTrail(view,studentName){
 
 function classFlowShell(view,title,body,studentName,{description='',action=''}={}){
   const detail=view.sectionId||view.faculty||view.global, reviews=view.page==='reviews';
-  const trail=classTrail(view,studentName),previous=trail.at(-2);
+  const trail=classTrail(view,studentName);
   const globalLink=classFlowUrl({page:view.page,scope:view.scope,global:true});
   const headerAction=action||(reviews&&!view.global?`<a class="button secondary" href="${escapeHtml(globalLink)}">Search all authorized classes</a>`:
     !reviews&&!detail&&view.scope==='owned'?`<button type="button" class="button primary" onclick="openSectionForm()">${icons.plus}Create class</button>`:'');
   shell(`<div class="teacher-page phase2-page class-flow${reviews?' student-review-page':''}">
-    <nav class="class-crumbs" aria-label="Breadcrumb"><ol>${trail.map(([label,href],index)=>index===trail.length-1?`<li aria-current="page">${escapeHtml(label)}</li>`:`<li><a href="${escapeHtml(href)}">${escapeHtml(label)}</a></li>`).join('')}</ol></nav>
-    ${detail&&previous?`<a class="class-back" href="${escapeHtml(previous[1])}"><span aria-hidden="true">←</span> Back to ${escapeHtml(previous[0])}</a>`:''}
+    <nav class="class-crumbs" aria-label="Breadcrumb"><ol>${trail.map(([label,href],index)=>{
+      if(index===trail.length-1)return `<li aria-current="page">${escapeHtml(label)}</li>`;
+      return `<li>${href===trail[index+1][1]?`<span>${escapeHtml(label)}</span>`:`<a href="${escapeHtml(href)}">${escapeHtml(label)}</a>`}</li>`;
+    }).join('')}</ol></nav>
     ${teacherPageHeader('',title,escapeHtml(description||(!reviews&&!detail?'Manage your classes and students.':'')),headerAction)}
     ${detail?'':`<nav class="class-scope" aria-label="Class access">${[['owned','My classes'],['shared','Shared classes']].map(([scope,label])=>`<a href="${classFlowUrl({page:view.page,scope})}" ${scope===view.scope?'aria-current="page"':''}>${label}</a>`).join('')}</nav>`}
     ${body}</div>`);
@@ -85,7 +87,7 @@ function classTeacherCards(view,search,faculty){
     (term?'<button type="button" class="button secondary" onclick="clearClassFlowSearch()">Clear search</button>':'');
   return `<div class="class-faculty-list">${matches.map(teacher=>`<a class="class-tile class-faculty-tile" href="${escapeHtml(classFlowUrl({page:view.page,scope:'shared',faculty:teacher.id}))}">
     <div class="class-tile-identity">${avatarMarkup(teacher,'default')}<div><h2>${escapeHtml(teacher.name)}</h2><p>${teacher.classes?`${teacher.classes} shared ${teacher.classes===1?'class':'classes'}`:'No shared access'}</p></div></div>
-    ${classPendingBadge(teacher.pending)}<span class="class-tile-arrow" aria-hidden="true">›</span></a>`).join('')}</div>`;
+    ${classPendingBadge(teacher.pending)}<span class="class-tile-arrow" aria-hidden="true">${icons.chevron}</span></a>`).join('')}</div>`;
 }
 
 function classPendingBadge(count){
@@ -102,12 +104,16 @@ function classCards(view,search,academicTerm='all'){
     (academicTerm==='all'||(section.academic_term||'')===academicTerm)&&
     `${section.name} ${section.academic_term||''}`.toLocaleLowerCase().includes(term));
   if(!matches.length)return emptyState('No classes found',term?'Try another class name or academic term.':'Classes in this workspace will appear here.');
-  return `<div class="class-tile-grid faculty-class-directory">${matches.map(section=>`<a class="class-tile" href="${escapeHtml(classFlowLink(view,section))}">
+  return `<div class="class-tile-grid faculty-class-directory">${matches.map(section=>{
+    const students=`${formatCount(section.studentCount)} ${Number(section.studentCount)===1?'student':'students'}`;
+    const details=[section.academic_term?.trim(),view.page==='class'?students:''].filter(Boolean).join(' · ');
+    return `<a class="class-tile" href="${escapeHtml(classFlowLink(view,section))}">
     <div class="class-tile-icon" aria-hidden="true">${teachingBookIcon}</div>
-    <div><h2>${escapeHtml(section.name)}</h2><p>${escapeHtml(section.academic_term||'Term not specified')}${view.page==='class'?` · ${formatCount(section.studentCount)} ${Number(section.studentCount)===1?'student':'students'}`:''}</p></div>
+    <div><h2>${escapeHtml(section.name)}</h2>${details?`<p>${escapeHtml(details)}</p>`:''}</div>
     ${view.page==='class'?(Number.isFinite(section.verifiedProgress)?`<div class="class-tile-progress"><span>${section.verifiedProgress}% verified</span>${classProgress(section.verifiedProgress,100,'Published quest progress')}</div>`:'<p>No published quest progress yet</p>'):`<p class="class-review-count">Pending reviews <strong>${formatCount(section.pendingReviews)}</strong></p>`}
     ${view.page==='class'?classPendingBadge(section.pendingReviews):''}
-    <span class="class-tile-action">${view.page==='reviews'?'Open reviews':'Open class'} <span aria-hidden="true">→</span></span></a>`).join('')}</div>`;
+    <span class="class-tile-action">${view.page==='reviews'?'Open reviews':'Open class'} <span aria-hidden="true">→</span></span></a>`;
+  }).join('')}</div>`;
 }
 
 function classPickerSettings(view){
@@ -132,8 +138,7 @@ function renderClassPicker(view){
   const terms=[...new Set(view.sections.filter(section=>!view.faculty||section.teacher_id===view.faculty).map(section=>section.academic_term||''))].sort();
   if(settings.term!=='all'&&!terms.includes(settings.term))settings.term='all';
   const search=settings.search,reviews=view.page==='reviews';
-  classFlowShell(view,facultyName||(reviews?'Submission reviews':'Classes'),`<section class="scholar-panel class-flow-panel"><div class="class-picker-controls"><label class="faculty-control class-search"><span>${label}</span>
-    <input id="class-flow-search" type="search" maxlength="100" placeholder="${teachers?'Search teacher name':'Class name or academic term'}" value="${escapeHtml(search)}" oninput="scheduleClassFlowSearch(this,event)"></label>
+  classFlowShell(view,facultyName||(reviews?'Submission reviews':'Classes'),`<section class="scholar-panel class-flow-panel"><div class="class-picker-controls"><label class="faculty-control class-search"><span>${label}</span><span class="icon-field">${icons.search}<input id="class-flow-search" type="search" maxlength="100" placeholder="${teachers?'Search teacher name':'Class name or academic term'}" value="${escapeHtml(search)}" oninput="scheduleClassFlowSearch(this,event)"></span></label>
     ${!teachers&&terms.length>1?`<label class="faculty-control"><span>Academic term</span><select onchange="filterClassPickerTerm(this.value)"><option value="all">All terms</option>${terms.map(term=>`<option value="${escapeHtml(term)}" ${term===settings.term?'selected':''}>${escapeHtml(term||'Term not specified')}</option>`).join('')}</select></label>`:''}</div>
     <div id="class-picker-results" aria-live="polite">${teachers?classFlowBody(directory,data=>classTeacherCards(view,search,data.faculty),'Loading faculty'):classCards(view,search,settings.term)}</div></section>`,null,
     {description:facultyName?'Choose an authorized class.':reviews?'Review quest submissions, provide feedback, and track review progress across your classes.':''});
@@ -220,15 +225,17 @@ function rosterStudentOrder(a,b){
   return last(a.name).localeCompare(last(b.name),'en',{sensitivity:'base'})||a.name.localeCompare(b.name)||String(a.id).localeCompare(String(b.id));
 }
 
+const classListFilters=[
+  {value:'all',label:'All students',matches:()=>true},
+  {value:'pending',label:'Pending review',matches:student=>student.submitted>0},
+  {value:'complete',label:'Completed',matches:student=>student.verified===24},
+  {value:'new',label:'Not started',matches:student=>!(student.verified||student.submitted||student.rejected||student.recent_at)}
+];
+
 function filteredClassRoster(students,{search,sort,filter}){
   const term=search.trim().toLocaleLowerCase();
-  return students.filter(student=>{
-    if(term&&!student.name.toLocaleLowerCase().includes(term)&&!String(student.student_number||'').toLocaleLowerCase().includes(term))return false;
-    if(filter==='pending')return student.submitted>0;
-    if(filter==='complete')return student.verified===24;
-    if(filter==='new')return !(student.verified||student.submitted||student.rejected||student.recent_at);
-    return true;
-  }).sort((a,b)=>{
+  const matches=classListFilters.find(item=>item.value===filter)?.matches||classListFilters[0].matches;
+  return students.filter(student=>matches(student)&&(!term||student.name.toLocaleLowerCase().includes(term)||String(student.student_number||'').toLocaleLowerCase().includes(term))).sort((a,b)=>{
     const primary=sort==='pending'?b.submitted-a.submitted:sort==='least'?a.verified-b.verified:sort==='most'?b.verified-a.verified:0;
     return primary||rosterStudentOrder(a,b);
   });
@@ -236,15 +243,15 @@ function filteredClassRoster(students,{search,sort,filter}){
 
 function classRosterResults(view,students){
   const shown=filteredClassRoster(students,classFlowSettings(view.section.id));
-  if(!students.length)return emptyState('No students enrolled yet',view.section.owned?'Share the class invitation code or import a roster from Class settings.':'Students will appear here after the class owner enrolls them.');
-  if(!shown.length)return emptyState('No matching students','Clear the search or choose another filter.')+
-    '<button type="button" class="button secondary" onclick="resetClassRosterFilters()">Clear filters</button>';
-  return `<p class="class-roster-count">${formatCount(shown.length)} of ${formatCount(students.length)} ${students.length===1?'student':'students'}</p>
-    <table class="faculty-table class-roster-table" aria-label="Class roster"><thead><tr>${['Student','Student ID','Verified','Pending','Last activity'].map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead>
-    <tbody>${shown.map(student=>`<tr><th scope="row" data-label="Student"><a href="${escapeHtml(classFlowLink(view,view.section,student.id))}">${escapeHtml(student.name)}</a>${student.invitationPending?'<small>Account setup pending</small>':''}
-      ${view.section.owned?`<button type="button" class="text-button class-remove-student" data-student="${escapeHtml(student.id)}" data-name="${escapeHtml(student.name)}" onclick="runClassAction('remove',this)">Remove</button>`:''}</th>
+  if(!students.length)return emptyState('No students enrolled yet',view.section.owned?'Share your class invitation code to get started.':'Students will appear here once they’re enrolled.',icons.people);
+  if(!shown.length)return `<div class="class-list-no-results">${emptyState('No matching students','Try a different search or filter.',icons.search)}
+    <button type="button" class="button secondary" onclick="resetClassRosterFilters()">Clear filters</button></div>`;
+  return `${shown.length<students.length?`<p class="class-roster-count">${formatCount(shown.length)} of ${formatCount(students.length)} students</p>`:''}
+    <table class="faculty-table class-roster-table" aria-label="Class List"><thead><tr>${['Student','Student ID','Verified','Pending','Last activity',...(view.section.owned?['Actions']:[])].map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead>
+    <tbody>${shown.map(student=>`<tr><th scope="row" data-label="Student"><a href="${escapeHtml(classFlowLink(view,view.section,student.id))}">${escapeHtml(student.name)}</a>${student.invitationPending?'<small>Account setup pending</small>':''}</th>
       <td data-label="Student ID">${escapeHtml(student.student_number||'—')}</td><td data-label="Verified"><span>${student.verified}/24</span>${classProgress(student.verified,24,'Verified quests')}</td>
-      <td data-label="Pending">${classPendingBadge(student.submitted)}</td><td data-label="Last activity">${student.recent_at?`<time datetime="${escapeHtml(student.recent_at)}">${formatDate(student.recent_at)}</time>`:'—'}</td></tr>`).join('')}</tbody></table>`;
+      <td data-label="Pending">${classPendingBadge(student.submitted)}</td><td data-label="Last activity">${student.recent_at?`<time datetime="${escapeHtml(student.recent_at)}">${formatDate(student.recent_at)}</time>`:'—'}</td>
+      ${view.section.owned?`<td class="class-roster-row-actions"><button type="button" class="text-button class-remove-student" aria-label="Remove ${escapeHtml(student.name)} from class" data-student="${escapeHtml(student.id)}" data-name="${escapeHtml(student.name)}" onclick="runClassAction('remove',this)">Remove</button></td>`:''}</tr>`).join('')}</tbody></table>`;
 }
 
 function classRosterEntry(view){
@@ -285,7 +292,7 @@ function resetClassRosterFilters(){
 function classRosterManagement(view){
   if(!view.section.owned)return '';
   const groups=[['General',[['edit','Edit class information']]],['Enrollment',[['invite','Manage invitation code'],['add','Manually enroll student'],['import','Import roster']]],['Permissions',[['access','Manage review access']]],['Danger zone',[['delete','Delete class']]]];
-  return `<details class="faculty-settings class-management-menu" id="class-settings-${view.section.id}" onkeydown="closeClassSettingsOnEscape(event)"><summary>Class settings</summary><div>
+  return `<details class="faculty-settings class-management-menu" id="class-settings-${view.section.id}" onkeydown="closeClassSettingsOnEscape(event)"><summary aria-label="Class settings">${icons.settings}<span>Settings</span></summary><div>
     ${groups.map(([label,actions])=>`<div class="class-management-group"><strong>${label}</strong>${actions.map(([action,name])=>`<button type="button" class="text-button ${action==='delete'?'danger-link':''}" onclick="runClassAction('${action}',this)">${name}</button>`).join('')}</div>`).join('')}
     </div></details>`;
 }
@@ -298,15 +305,14 @@ function closeClassSettingsOnEscape(event){
   menu.querySelector('summary').focus({preventScroll:true});
 }
 
-function classSummary(view,data){
-  const rows=data?.students;
+function classSummary(view,counts){
   const stats=[
-    ['Enrolled students',rows?.length??view.section.studentCount],
-    ['Pending reviews',view.section.pendingReviews],
-    ['Completed students',rows?.filter(student=>student.verified===24).length],
-    ['Not started',rows?.filter(student=>!(student.verified||student.submitted||student.rejected||student.recent_at)).length]
+    ['Enrolled',counts?.all??view.section.studentCount,icons.people,'enrolled'],
+    ['Pending reviews',view.section.pendingReviews,icons.review,'pending'],
+    ['Completed',counts?.complete,icons.checkCircle,'complete'],
+    ['Not started',counts?.new,icons.clock,'new']
   ];
-  return `<dl class="class-summary">${stats.map(([label,value])=>`<div><dt>${label}</dt><dd>${value===undefined?'—':formatCount(value)}</dd></div>`).join('')}</dl>`;
+  return `<dl class="class-summary" aria-label="Class statistics">${stats.map(([label,value,icon,tone])=>`<div class="class-stat class-stat-${tone}"><dt><span class="class-stat-icon" aria-hidden="true">${icon}</span>${label}</dt><dd>${value==null?'—':formatCount(value)}</dd></div>`).join('')}</dl>`;
 }
 
 async function runClassAction(action,button){
@@ -330,17 +336,22 @@ async function runClassAction(action,button){
 
 function renderClassRoster(view){
   const entry=classRosterEntry(view),settings=classFlowSettings(view.section.id);
+  const students=entry.data?.students;
+  const counts=students?Object.fromEntries(classListFilters.map(({value,matches})=>[value,students.filter(matches).length])):null;
+  const enrolled=counts?.all??view.section.studentCount;
   const settingsId=`class-settings-${view.section.id}`;
   const managementOpen=document.getElementById(settingsId)?.open;
   const searchFocused=document.activeElement?.id==='class-roster-search';
-  const invitation=view.section.owned?`<section class="class-enrollment"><div class="class-tile-icon" aria-hidden="true">${icons.people}</div><div><h2>Class invitation code</h2><p>New students enter the code during registration. Approve their request to add them to the roster. Current students can join with the code from My classes.</p></div><button type="button" class="button primary" onclick="runClassAction('invite',this)">View invitation code</button></section>`:'';
-  classFlowShell(view,view.section.name,`${classSummary(view,entry.data)}${invitation}<section class="scholar-panel class-list-panel class-flow-panel"><div class="list-toolbar"><div><h2>Student roster</h2></div></div>
+  const invitation=view.section.owned?`<section class="class-enrollment" aria-labelledby="class-invitation-title"><div class="class-tile-icon" aria-hidden="true">${icons.ticket}</div><div><h2 id="class-invitation-title">Class invitation code</h2><p>Invite students to join.</p></div><button type="button" class="button primary" onclick="runClassAction('invite',this)">${icons.key}View code</button></section>`:'';
+  classFlowShell(view,view.section.name,`${classSummary(view,counts)}${invitation}<section class="scholar-panel class-list-panel class-flow-panel" aria-labelledby="class-list-heading">
+    <div class="list-toolbar"><h2 id="class-list-heading">Class List</h2>${enrolled==null?'':`<span>${formatCount(enrolled)} ${enrolled===1?'student':'students'}</span>`}</div>
+    <div class="class-roster-chips" role="group" aria-label="Filter Class List">${classListFilters.map(({value,label})=>`<button type="button" value="${value}" aria-pressed="${settings.filter===value}" onclick="setClassRosterFilter(this)">${label}${counts?` <span>${formatCount(counts[value])}</span>`:''}</button>`).join('')}</div>
     <div class="class-roster-filters">
-      <label class="faculty-control class-search"><span>Search students</span><input id="class-roster-search" type="search" maxlength="200" placeholder="Name or student ID" value="${escapeHtml(settings.search)}" oninput="scheduleClassFlowSearch(this,event)"></label>
-      <label class="faculty-control"><span>Sort students</span><select onchange="classFlowSettings(classFlowLocation().section.id).sort=this.value;paintClassRoster()">${[['pending','Needs review first'],['name','A-Z'],['least','Least progress'],['most','Most progress']].map(([value,label])=>`<option value="${value}" ${settings.sort===value?'selected':''}>${label}</option>`).join('')}</select></label>
-    </div><div class="class-roster-chips" role="group" aria-label="Filter roster">${[['all','All students'],['pending','Pending review'],['complete','Completed'],['new','Not started']].map(([value,label])=>`<button type="button" class="button secondary" value="${value}" aria-pressed="${settings.filter===value}" onclick="setClassRosterFilter(this)">${label}</button>`).join('')}</div>
-    <div id="class-roster-results" aria-live="polite">${classFlowBody(entry,data=>classRosterResults(view,data.students),'Loading roster')}</div></section>`,null,
-    {description:`${view.section.teacher_name} · ${view.section.academic_term||'Term not specified'}`,action:classRosterManagement(view)});
+      <label class="faculty-control icon-field"><span class="sr-only">Search students</span>${icons.search}<input id="class-roster-search" type="search" maxlength="200" placeholder="Search name or student ID" value="${escapeHtml(settings.search)}" oninput="scheduleClassFlowSearch(this,event)"></label>
+      <label class="faculty-control icon-field"><span class="sr-only">Sort students</span>${icons.sort}<select onchange="classFlowSettings(classFlowLocation().section.id).sort=this.value;paintClassRoster()">${[['pending','Needs review first'],['name','Name A–Z'],['least','Least progress'],['most','Most progress']].map(([value,label])=>`<option value="${value}" ${settings.sort===value?'selected':''}>${label}</option>`).join('')}</select></label>
+    </div>
+    <div id="class-roster-results" aria-live="polite">${entry.loading?`<div class="class-list-skeleton" role="status" aria-busy="true"><span class="sr-only">Loading Class List</span>${Array.from({length:3},()=>'<span class="skeleton"></span>').join('')}</div>`:classFlowBody(entry,data=>classRosterResults(view,data.students),'Loading Class List')}</div></section>`,null,
+    {description:['Life and Works of Rizal',view.section.teacher_name,view.section.academic_term?.trim()].filter(Boolean).join(' · '),action:classRosterManagement(view)});
   if(managementOpen)document.getElementById(settingsId).open=true;
   if(searchFocused)document.getElementById('class-roster-search').focus({preventScroll:true});
 }

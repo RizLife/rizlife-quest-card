@@ -111,7 +111,7 @@ try {
   await check('owned classes expose readable actions while shared classes hide administration',async()=>{
     await page.evaluate(()=>{location.hash=classFlowUrl({section:1});});
     await page.locator('.class-roster-table tbody tr').first().waitFor();
-    await page.getByText('Class settings',{exact:true}).click();
+    await page.getByLabel('Class settings',{exact:true}).click();
     await page.evaluate(()=>teacherSections());
     assert.equal(await page.locator('#class-settings-1').evaluate(el=>el.open),true,'Background renders must preserve an open class menu');
     await page.getByRole('button',{name:'Manage invitation code',exact:true}).waitFor();
@@ -119,7 +119,7 @@ try {
     await page.evaluate(()=>{location.hash=classFlowUrl({scope:'shared',faculty:'faculty-2',section:3});});
     await page.getByRole('heading',{name:'AB233 · Rizal',exact:true}).waitFor();
     assert.equal(await page.getByRole('button',{name:'Manually enroll student',exact:true}).count(),0);
-    assert.equal(await page.getByRole('button',{name:'View invitation code',exact:true}).count(),0);
+    assert.equal(await page.getByRole('button',{name:'View code',exact:true}).count(),0);
   });
   await check('navy, gold, secondary, destructive and disabled action pairs meet text contrast',async()=>{
     const ratios=await page.evaluate(()=>{
@@ -264,13 +264,13 @@ try {
     await page.getByRole('button',{name:'Clear search'}).click();
     await page.getByRole('link',{name:/Antonio Reyes/}).click();
     await page.getByRole('link',{name:/AB233/}).click();
-    await page.getByRole('table',{name:'Class roster'}).waitFor();
+    await page.getByRole('table',{name:'Class List'}).waitFor();
     assert.equal(await page.locator('.class-roster-table tbody tr').count(),30);
     assert.equal(await page.getByLabel('Sort students').inputValue(),'pending');
     assert.equal(await page.locator('.class-roster-table tbody tr').first().evaluate(node=>getComputedStyle(node).display),'grid');
-    await page.getByRole('button',{name:'Completed',exact:true}).click();
+    await page.getByRole('button',{name:/^Completed (?:0|[1-9]\d*)$/}).click();
     await page.getByRole('heading',{name:'No matching students'}).waitFor();
-    await page.getByRole('button',{name:'Pending review',exact:true}).click();
+    await page.getByRole('group',{name:'Filter Class List'}).getByRole('button',{name:/^Pending review/}).click();
     await page.getByRole('searchbox',{name:'Search students'}).fill('2026-3-30');
     await page.waitForFunction(()=>document.querySelectorAll('.class-roster-table tbody tr').length===1);
     await page.locator('.class-roster-table tbody a').click();
@@ -283,7 +283,7 @@ try {
     await page.locator('.quest-board').waitFor();
     assert.match(await page.locator('.quest-board-head').textContent(),/2026-3-30/);
     await page.goBack();
-    await page.getByRole('table',{name:'Class roster'}).waitFor();
+    await page.getByRole('table',{name:'Class List'}).waitFor();
     await page.goto(studentUrl);
     await page.locator('.quest-board').waitFor();
   });
@@ -371,7 +371,7 @@ try {
     await unshared.click();
     await page.getByRole('heading',{name:'No classes shared with you',exact:true}).waitFor();
     assert.equal(await page.locator('.faculty-class-directory .class-tile').count(),0);
-    await page.getByRole('link',{name:'Back to Shared classes',exact:true}).click();
+    await page.getByRole('navigation',{name:'Breadcrumb'}).getByRole('link',{name:'Shared classes',exact:true}).click();
     await page.getByRole('link',{name:/Antonio Reyes/}).waitFor();
     await capture('shared-faculty-desktop');
     await page.getByRole('link',{name:/Antonio Reyes/}).click();
@@ -380,9 +380,9 @@ try {
     assert.equal(await page.getByRole('link',{name:/AB231/}).count(),0);
     await capture('shared-class-cards-desktop');
     await page.getByRole('link',{name:/AB233/}).click();
-    await page.getByRole('table',{name:'Class roster'}).waitFor();
-    assert.equal(await page.getByRole('button',{name:'View invitation code'}).count(),0);
-    await page.getByRole('link',{name:'Back to Antonio Reyes'}).click();
+    await page.getByRole('table',{name:'Class List'}).waitFor();
+    assert.equal(await page.getByRole('button',{name:'View code'}).count(),0);
+    await page.getByRole('navigation',{name:'Breadcrumb'}).getByRole('link',{name:'Antonio Reyes',exact:true}).click();
     await page.getByRole('heading',{name:'Antonio Reyes',exact:true}).waitFor();
 
     await page.goto(origin+'/#reviews');
@@ -409,9 +409,32 @@ try {
 
     await page.setViewportSize({width:1440,height:1000});
     await page.goto(origin+'/#class?scope=owned&section=1');
-    await page.getByRole('table',{name:'Class roster'}).waitFor();
+    await page.getByRole('table',{name:'Class List'}).waitFor();
+    const crumbs=page.getByRole('navigation',{name:'Breadcrumb'});
+    assert.equal(await crumbs.getByRole('link',{name:'My classes',exact:true}).count(),1);
+    assert.equal(await page.getByRole('link',{name:/^Back to /}).count(),0);
+    const listFilters=page.getByRole('group',{name:'Filter Class List'});
+    await listFilters.getByRole('button',{name:'All students 30',exact:true,pressed:true}).waitFor();
+    await listFilters.getByRole('button',{name:'Pending review 30',exact:true}).waitFor();
+    const bell=page.getByRole('button',{name:/^Notifications, \d+ unread$/});
+    assert.match(await bell.getAttribute('title'),/unread/);
     await capture('class-roster-desktop');
-    await page.getByText('Class settings',{exact:true}).click();
+    for(const [width,height] of [[1366,620],[768,1024],[375,667],[320,568]]){
+      await page.setViewportSize({width,height});
+      await page.evaluate(()=>window.scrollTo(0,0));
+      const search=await page.getByRole('searchbox',{name:'Search students'}).boundingBox();
+      if(width>=375)assert.ok(search.y+search.height<=height,`Class List search below the fold at ${width} × ${height}`);
+      else await page.getByRole('searchbox',{name:'Search students'}).scrollIntoViewIfNeeded();
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      if(width!==320)await capture(`class-list-${width}x${height}`);
+    }
+    await page.evaluate(()=>window.scrollTo(0,0));
+    await page.getByLabel('Class settings',{exact:true}).click();
+    const menu=await page.locator('.class-management-menu > div').boundingBox();
+    assert.ok(menu.x>=0&&menu.x+menu.width<=320);
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({width:1440,height:1000});
+    await page.getByLabel('Class settings',{exact:true}).click();
     await capture('class-settings-desktop');
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('.class-management-menu').evaluate(menu=>menu.open),false);
@@ -424,7 +447,7 @@ try {
       if(route.request().method()==='POST'){active=true;return route.fulfill({json:{code:testCode,sectionName:'AB231 · Rizal'}});}
       return route.fulfill({json:{active,recoverable:active,code:active?testCode:null}});
     });
-    await page.getByRole('button',{name:'View invitation code'}).click();
+    await page.getByRole('button',{name:'View code'}).click();
     await page.getByRole('button',{name:'Create code',exact:true}).click();
     await page.getByText(testCode,{exact:true}).waitFor();
     await capture('invitation-code-desktop');
@@ -450,13 +473,14 @@ try {
     await page.getByRole('button',{name:'Create class',exact:true}).click();
     const editor=page.locator('.class-editor-dialog');
     await editor.getByLabel('Class name').fill('IT243 · Fixture class');
-    await editor.getByLabel('Academic term (optional)').fill('Test semester');
     await editor.getByRole('button',{name:'Create class',exact:true}).click();
     await page.getByRole('heading',{name:'IT243 · Fixture class',exact:true}).waitFor();
+    assert.doesNotMatch(await page.locator('.teacher-page-header').textContent(),/Term not specified/);
     await page.getByRole('alert').getByText('Roster temporarily unavailable.').waitFor();
     failRoster=false;
     await page.getByRole('button',{name:'Try again',exact:true}).click();
     await page.getByRole('heading',{name:'No students enrolled yet',exact:true}).waitFor();
+    await listFilters.getByRole('button',{name:'All students 0',exact:true,pressed:true}).waitFor();
     await capture('class-empty-desktop');
     await page.setViewportSize({width:375,height:900});
     await capture('class-empty-mobile');
