@@ -305,6 +305,11 @@ test('PostgreSQL migration, academic scale, role policies and transactional revi
       assert.equal((await scalar('select code from section_join_codes where section_id=1 and revoked_at is null')).code,first);
       await db.query('select replace_owned_class_code($1,1,$2,$3)',[owner,second,'b'.repeat(64)]);
       assert.equal((await scalar('select code from section_join_codes where section_id=1 and revoked_at is null')).code,second);
+      await assert.rejects(db.query("insert into section_join_codes(section_id,code,code_hash,created_by,expires_at) values(1,'RZ-111111-222222',$1,$2,'9999-12-31')",['c'.repeat(64),owner]),{code:'23505'});
+      await asUser('authenticated',learner,async()=>{
+        await assert.rejects(db.query('select code from section_join_codes'),{code:'42501'});
+        await assert.rejects(db.query('select replace_owned_class_code($1,1,$2,$3)',[learner,first,'d'.repeat(64)]),{code:'42501'});
+      });
     });
   } finally {await db.close()}
 });

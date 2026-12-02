@@ -398,6 +398,7 @@ async function runClassAction(action,button){
     menu.open=false;
     menu.querySelector('summary').focus({preventScroll:true});
   }
+  if(action==='invite')return openJoinCodeManager(section.id);
   const entry=classRosterEntry(view);
   const studentId=button.dataset.student,name=button.dataset.name;
   let management=entry.data?.management;
@@ -414,6 +415,28 @@ async function runClassAction(action,button){
   actions[action]?.();
 }
 
+function classInvitationContents(entry){
+  const status=entry.data;
+  const label=entry.loading?'Loading code':entry.error?'Retry code status':status?.active?'View code':status?.revoked?'Generate new code':'Create code';
+  const description=entry.loading?'Checking invitation code status.':entry.error?'Invitation code status could not be loaded.':status?.active?'Active · Ready to invite students':status?.revoked?'Previous code revoked. Generate a new code to invite students.':'Create a code to invite students.';
+  return `<div class="class-tile-icon" aria-hidden="true">${icons.ticket}</div><div><h2 id="class-invitation-title">Class invitation code</h2><p ${entry.error?'role="alert"':''}>${description}</p></div><button type="button" class="button primary" ${entry.loading?'disabled aria-busy="true"':''} onclick="${entry.error?'retryClassInvitationStatus()':"runClassAction('invite',this)"}">${entry.loading?'':status?.active?icons.key:icons.plus}${label}</button>`;
+}
+
+function updateClassInvitationStatus(sectionId,status){
+  if(!state.sections.some(section=>section.owned&&String(section.id)===String(sectionId)))return;
+  const entry={loading:false,data:{active:Boolean(status.active),revoked:Boolean(status.revoked)},hash:appRoute.hash};
+  state.facultyPages[`class-flow:${state.user.id}:invitation:${sectionId}`]=entry;
+  const panel=document.querySelector('.class-enrollment[data-section-id]');
+  if(panel?.dataset.sectionId===String(sectionId))panel.innerHTML=classInvitationContents(entry);
+}
+
+function retryClassInvitationStatus(){
+  const view=classFlowLocation();
+  if(!view.section?.owned)return;
+  delete state.facultyPages[`class-flow:${state.user.id}:invitation:${view.section.id}`];
+  renderClassRoster(view);
+}
+
 function renderClassRoster(view){
   const entry=classRosterEntry(view),settings=classFlowSettings(view.section.id);
   const students=entry.data?.students;
@@ -422,7 +445,7 @@ function renderClassRoster(view){
   const settingsId=`class-settings-${view.section.id}`;
   const managementOpen=document.getElementById(settingsId)?.open;
   const searchFocused=document.activeElement?.id==='class-roster-search';
-  const invitation=view.section.owned?`<section class="class-enrollment" aria-labelledby="class-invitation-title"><div class="class-tile-icon" aria-hidden="true">${icons.ticket}</div><div><h2 id="class-invitation-title">Class invitation code</h2><p>Invite students to join.</p></div><button type="button" class="button primary" onclick="runClassAction('invite',this)">${icons.key}View code</button></section>`:'';
+  const invitation=view.section.owned?`<section class="class-enrollment" data-section-id="${view.section.id}" aria-labelledby="class-invitation-title">${classInvitationContents(classFlowEntry(`invitation:${view.section.id}`,signal=>api(`/teacher/sections/${view.section.id}/join-code`,{signal}).then(({active,revoked})=>({active,revoked}))))}</section>`:'';
   classFlowShell(view,view.section.name,`${invitation}<section class="scholar-panel class-list-panel class-flow-panel" aria-labelledby="class-list-heading">
     <div class="list-toolbar"><h2 id="class-list-heading">Class List</h2>${enrolled==null?'':`<span>${formatCount(enrolled)} ${enrolled===1?'student':'students'}</span>`}</div>
     <div class="class-roster-filters" ${students?.length===0?'hidden':''}>

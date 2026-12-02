@@ -284,12 +284,22 @@ function studentRegistrationName(body) {
   return `${firstName}${middleInitial ? ` ${middleInitial}.` : ''} ${lastName}`;
 }
 
-async function createStoredJoinCode(sectionId, teacherId) {
+async function createStoredJoinCode(sectionId, teacherId, replace = true) {
   let useLegacy=false;
   for (let attempt=0;attempt<3;attempt++) {
     const code=createJoinCode();
     const hash=hashJoinCode(normalizeJoinCode(code));
-    if(!useLegacy){
+    if(!replace){
+      // Creation is idempotent: never revoke an existing code, including a
+      // code created by another request after this page loaded.
+      const current=await admin.from('section_join_codes').select('code').eq('section_id',sectionId).is('revoked_at',null).maybeSingle();
+      if(current.error)throw current.error;
+      if(current.data){
+        if(!current.data.code)throw new HttpError(409,'An active legacy code already exists. View it to replace it.');
+        return {code:current.data.code};
+      }
+    }
+    if(replace&&!useLegacy){
       const {error}=await admin.rpc('replace_owned_class_code',{p_actor:teacherId,p_section:sectionId,p_code:code,p_hash:hash});
       if(!error)return {code};
       if(error.code==='23505'&&attempt<2)continue;
@@ -719,7 +729,9 @@ async function handleApi(req, res, url) {
       return send(res,200,{active,revoked:Boolean(data?.revoked_at),code:active?data.code||null:null,recoverable:Boolean(active&&data?.code),createdAt:data?.created_at||null});
     }
     if (req.method === 'POST') {
-      const {code}=await createStoredJoinCode(section.id,teacher.id);
+      const body=await parseBody(req);
+      if(body.replace!==undefined&&typeof body.replace!=='boolean')throw new HttpError(400,'Invalid invitation code action.');
+      const {code}=await createStoredJoinCode(section.id,teacher.id,body.replace===true);
       return send(res,201,{code,sectionName:section.name});
     }
     if (req.method === 'DELETE') {

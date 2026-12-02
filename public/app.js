@@ -1240,9 +1240,9 @@ async function decideSubmission(button){
 }
 function teacherSections(){if(state.teacher?.serverPaged)return renderFacultyDirectory();const selected=state.sections.find(s=>Number(s.id)===Number(state.sectionId));const term=state.studentSearch.toLowerCase();let students=state.teacher.students.filter(s=>(state.classScope==='all'||(state.classScope==='owned'?s.owned:!s.owned))&&`${s.name} ${s.email||''} ${s.student_number||''} ${s.section_name||''}`.toLowerCase().includes(term));if(state.studentStatus==='revision')students=students.filter(s=>s.rejected>0);if(state.studentStatus==='review')students=students.filter(s=>s.submitted>0);if(state.studentStatus==='complete')students=students.filter(s=>s.taskCount&&s.verified===s.taskCount);students.sort((a,b)=>state.studentSort==='progress'?(b.verified/Math.max(1,b.taskCount)-a.verified/Math.max(1,a.taskCount)):state.studentSort==='recent'?(new Date(b.recent_at||0)-new Date(a.recent_at||0)):a.name.localeCompare(b.name));const pageSize=25,totalPages=Math.max(1,Math.ceil(students.length/pageSize));state.studentPage=Math.min(state.studentPage,totalPages);const pageItems=students.slice((state.studentPage-1)*pageSize,state.studentPage*pageSize),scope=selected?.name||'All accessible classes';shell(`<div class="teacher-page">${teacherPageHeader('Learning community','Classes','Manage each class roster and enrollment.',`<div class="header-actions">${sectionSelector()}<button class="button primary" onclick="openSectionForm()">${icons.plus}Create class</button></div>`)}${classScopeControls()}<section class="section-grid compact-sections">${state.sections.filter(s=>state.classScope==='all'||(state.classScope==='owned'?s.owned:!s.owned)).map(s=>`<button class="section-card ${Number(s.id)===Number(state.sectionId)?'active':''}" onclick="changeSection(${s.id})"><span class="section-card-mark">${icons.people}</span><b>${escapeHtml(s.name)}</b><span>${s.studentCount} students · ${s.taskCount} quests</span><small>${s.owned?"My class":`Shared by ${escapeHtml(s.teacher_name)}`}${s.academic_term?` / ${escapeHtml(s.academic_term)}`:''}</small></button>`).join('')}</section><section class="scholar-panel class-list-panel"><div class="list-toolbar"><div><span class="teacher-eyebrow">Student directory</span><h2>${escapeHtml(scope)}</h2><p>Showing ${students.length} of ${state.teacher.students.length} enrollment records</p></div>${selected?.owned?`<div class="header-actions"><button class="button secondary" onclick="openStudentForm()">Enroll student</button><button class="button primary" onclick="openJoinCodeManager()">Class invitation code</button></div>`:''}</div><div class="directory-filters"><label class="search-box">${icons.search}<input id="student-search" value="${escapeHtml(state.studentSearch)}" oninput="searchStudents(this,event)" placeholder="Search name or email" aria-label="Search students"></label><select aria-label="Filter students" onchange="state.studentStatus=this.value;state.studentPage=1;teacherSections()"><option value="all">All statuses</option><option value="revision" ${state.studentStatus==='revision'?'selected':''}>Needs revision</option><option value="review" ${state.studentStatus==='review'?'selected':''}>Awaiting review</option><option value="complete" ${state.studentStatus==='complete'?'selected':''}>Journey complete</option></select><select aria-label="Sort students" onchange="state.studentSort=this.value;state.studentPage=1;teacherSections()"><option value="name">Alphabetical</option><option value="progress" ${state.studentSort==='progress'?'selected':''}>Progress</option><option value="recent" ${state.studentSort==='recent'?'selected':''}>Recent activity</option></select></div>${sectionStudentRows(pageItems)}${pagination('student',state.studentPage,totalPages,students.length)}${selected?.owned?`<div class="class-actions"><button class="button secondary" onclick="openSectionForm(${selected.id})">Edit section</button><button class="button danger-text" onclick="deleteClass(${selected.id})">Delete section</button></div>`:''}</section></div>`)}
 function searchStudents(input,event){if(state.teacher?.serverPaged)return facultySearch('student',input,event);state.studentSearch=input.value;state.studentPage=1;if(event?.isComposing)return;const start=input.selectionStart,end=input.selectionEnd;teacherSections();restoreSearchFocus('#student-search',start,end)}
-async function openJoinCodeManager(){
-  const section=state.sections.find(item=>item.owned&&String(item.id)===String(state.sectionId));
-  if(!section)return;
+async function openJoinCodeManager(sectionId=state.sectionId){
+  const section=state.sections.find(item=>item.owned&&String(item.id)===String(sectionId));
+  if(!section||document.getElementById('modal'))return;
   const layer=openModal(modalSkeleton()),dialog=layer.querySelector('.dialog');
   dialog.classList.add('class-editor-dialog');
   dialog.dataset.sectionId=section.id;
@@ -1254,7 +1254,7 @@ async function loadJoinCodeManager(dialog){
   dialog.focus({preventScroll:true});
   try{
     const status=await api('/teacher/sections/'+dialog.dataset.sectionId+'/join-code');
-    if(dialog.isConnected)renderJoinCodeManager(dialog,status);
+    if(dialog.isConnected){updateClassInvitationStatus(dialog.dataset.sectionId,status);renderJoinCodeManager(dialog,status);}
   }catch(error){
     if(!dialog.isConnected)return;
     dialog.innerHTML=`${dialogHeader('Class invitation code',dialog.dataset.sectionName)}<p class="form-error" role="alert">${escapeHtml(error.message)}</p><div class="dialog-actions"><button type="button" class="button primary" onclick="loadJoinCodeManager(this.closest('.dialog'))">Try again</button></div>`;
@@ -1276,7 +1276,7 @@ function renderJoinCodeManager(dialog,{active,code,recoverable,revoked}){
     <p class="dialog-description">Share this code with your students. New registrations require your approval.</p>
     ${status}<p class="form-error" id="join-manager-error" role="alert" tabindex="-1"></p>
     ${recoverable?`<button type="button" class="button primary full" onclick="copyJoinCode(this)">${icons.copy}Copy invitation code</button>`:''}
-    <div class="class-code-actions"><button type="button" class="button ${active?'secondary':'primary'}" onclick="updateJoinCode(this,'POST')">${active?icons.replace:''}${active?'Replace code':'Create code'}</button>
+    <div class="class-code-actions"><button type="button" class="button ${active?'secondary':'primary'}" onclick="updateJoinCode(this,'POST')">${active?icons.replace:icons.plus}${active?'Replace code':revoked?'Generate new code':'Create code'}</button>
     ${active?`<button type="button" class="button danger-text" onclick="updateJoinCode(this,'DELETE')">${icons.revoke}Revoke code</button>`:''}</div>
     ${active?'<p class="class-code-note">The code remains valid until you replace or revoke it.</p>':''}`;
   dialog.querySelector('.icon-btn').focus({preventScroll:true});
@@ -1289,6 +1289,7 @@ async function copyJoinCode(button){
 }
 async function updateJoinCode(button,method){
   const dialog=button.closest('.dialog');
+  const actor=state.user.id;
   if(button.disabled)return;
   const existing=Boolean(dialog.querySelector('.danger-text'));
   const revoke=method==='DELETE';
@@ -1304,7 +1305,8 @@ async function updateJoinCode(button,method){
   dialog.focus({preventScroll:true});
   const path='/teacher/sections/'+dialog.dataset.sectionId+'/join-code';
   try{
-    const result=await api(path,{method});
+    const result=await api(path,{method,...(method==='POST'?{body:JSON.stringify({replace:existing})}:{})});
+    if(state.user?.id===actor)updateClassInvitationStatus(dialog.dataset.sectionId,{active:!revoke,revoked:revoke});
     if(dialog.isConnected)renderJoinCodeManager(dialog,{active:!revoke,revoked:revoke,code:result.code,recoverable:Boolean(result.code)});
     showToast(method==='DELETE'?'Invitation code revoked.':'Invitation code ready.');
   }catch(failure){if(dialog.isConnected){error.textContent=failure.message;controls.forEach(control=>control.disabled=false);error.focus();}}

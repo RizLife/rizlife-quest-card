@@ -982,3 +982,13 @@ Verification: 136 automated tests passed; syntax checks passed. Local fixture br
 - [Teacher Tasks desktop](screenshots/quest-journey/teacher-tasks-desktop.png)
 - [Teacher Tasks mobile](screenshots/quest-journey/teacher-tasks-mobile.png)
 - [Shared class empty grid](screenshots/quest-journey/teacher-shared-empty.png)
+
+## Dynamic class invitation code status
+
+The owner-only invitation card reads the existing `/teacher/sections/:id/join-code` endpoint. It displays a disabled `Loading code` button until status arrives, then `Create code`, `View code`, or `Generate new code` for a revoked code. Failed reads offer `Retry code status` rather than implying that no code exists. The current backend treats codes as permanent until revoked or replaced; expiry labels were not introduced.
+
+The existing modal, copy control, replacement confirmation and revoke control are retained. Successful mutations update the matching class card and its status cache immediately. Status caches retain only active/revoked flags, not code text. The modal opens directly for its explicit owned section without fetching unrelated dashboard data. A second modal cannot be opened while one is present.
+
+POST creation now sends `replace:false`. It reuses an existing active code and retries uniqueness conflicts without revocation, so concurrent or repeated creation requests do not silently replace a code. Explicit regeneration sends `replace:true` and retains the existing replacement RPC/compatibility path. The existing unique hash and one-active-code-per-section indexes, server teacher/ownership checks, and table grants remain authoritative. Student registration and code redemption were not changed. No SQL migration is required.
+
+Validation includes backend helper tests for concurrent creation, per-section persistence and legacy-code protection; endpoint tests for student/non-owner rejection; and local PostgreSQL checks for uniqueness, owner-only replacement, rollback on replacement failure, and denied student table/RPC access. The loopback browser script covers loading/errors, create, immediate label update, actual clipboard readback, view, refresh, replace, revoke, regenerate, shared-class UI and 375/768/1440px layouts. Browser responses are isolated fixtures; these are not live Supabase integration results. No genuine academic records were changed.
