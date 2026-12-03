@@ -35,6 +35,7 @@ function fixture(size=20,submissions=[],published=quests){
   const ask=(question,tool,body={},overrides={})=>runAssistant({
     teacher:{id:'faculty',role:'teacher',active:true},body:{question,...body},
     contextKey:'fixture-signing-key',admin,access:{sections:async()=>classes},
+    classify:async({question})=>({route:'work',language:'en',requests:[{kind:tool?.action==='correct'?'followup':'records',text:question}]}),
     readQuests:async selected=>published.filter(quest=>selected.some(section=>section.id===quest.section_id)),
     complete:async()=>{assert.ok(tool,'Unexpected model call');return {calls:[{type:'function',function:{name:'lookup_rizlife',arguments:JSON.stringify(tool)}}]};},
     ...overrides,

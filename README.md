@@ -189,14 +189,16 @@ academic records or production data are changed by this migration.
 ### Ask Rizal
 
 Ask Rizal uses the existing `OPENROUTER_API_KEY` in the local environment and
-Vercel. The existing DeepSeek V4 Flash model can reply directly to conversational
-and general educational questions or select validated read-only tools for faculty
-requests that need records. The server resolves classes,
+Vercel. The existing DeepSeek V4 Flash model classifies teacher requests for
+RizLife records, portal help, and genuine follow-ups. Off-topic requests get
+a short redirect. Mixed requests pass only the validated RizLife portions
+to the read-only lookup planner. The server resolves classes,
 calculates counts, checks permissions, and builds the response cards. Academic
 records and invitation codes from Supabase stay on the RizLife server and the
-authorized browser. The provider receives the current question with common
-private identifiers redacted, the previous lookup type, and whether a student
-reference exists, without the chat transcript. Simple greetings are handled locally.
+authorized browser. The provider receives redacted input and limited context
+about previous lookups without the chat transcript. Simple greetings and
+acknowledgments are handled locally. The server renders the response using
+verified records and approved portal guidance.
 
 The faculty workspace supports class search, progress, pending reviews,
 published quests, and owner-only invitation codes. RizLife has no quest due-date
@@ -238,6 +240,8 @@ retain priority. Run `npm run test:assistant:live` for real authenticated HTTP
 checks against the configured database and AI service. This requires
 `RIZLIFE_QA_OWNER_EMAIL` and `RIZLIFE_QA_OWNER_PASSWORD` for an authorized test
 teacher with an owned class, plus the existing Supabase and OpenRouter settings.
+Use `npm run test:assistant:live -- --domain` to check off-topic redirects
+and mixed requests with the configured test faculty account.
 Use `npm run test:assistant:live -- --academic` to check class selection,
 student rosters, and continuation against that teacher’s records.
 The script reads academic records and creates no accounts or academic data.

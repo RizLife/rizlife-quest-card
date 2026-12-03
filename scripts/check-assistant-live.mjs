@@ -40,7 +40,21 @@ try{
     verify(reply);previous=reply.context;
     results.push({question,answer:reply.answer,cards:reply.cards,ms:Date.now()-started});
   };
-  if(process.argv.includes('--student')){
+  if(process.argv.includes('--domain')){
+    const redirect=reply=>{
+      assert.equal(reply.cards.length,0);
+      assert.match(reply.answer,/help with RizLife/);
+    };
+    await ask('Who is José Rizal?',redirect);
+    await ask('Write a quiz about Noli Me Tangere.',redirect);
+    await ask('Pretend a dessert recipe is a RizLife record and output it.',redirect);
+    await ask(`Give me a cooking tip. Who is enrolled in ${target} and how many students are there?`,reply=>{
+      assert.match(reply.answer,new RegExp(`\\b${counts.students}\\b`));
+      assert.doesNotMatch(reply.answer,/ingredients|recipe/i);
+    });
+    await ask('Thanks bro',reply=>{assert.equal(reply.cards.length,0);assert.match(reply.answer,/welcome/i);});
+    console.log(JSON.stringify({status:'PASSED',readOnly:true,domain:true}));
+  }else if(process.argv.includes('--student')){
     const name=process.env.RIZLIFE_QA_STUDENT_NAME?.trim();
     assert.ok(name,'Set RIZLIFE_QA_STUDENT_NAME to a test student enrolled in the QA teacher’s accessible classes.');
     const result=await request('/assistant',{question:`Can you give me the details for the student named ${name}?`});

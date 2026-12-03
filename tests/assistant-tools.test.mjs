@@ -31,6 +31,17 @@ function fixture({available=sections,codeData={active:true,code},activity}={}){
   };
   base.readStudentProgress=async student=>({email:null,activities:student.activities});
   const ask=(data,body={},overrides={})=>runAssistant({...base,body:{question:`${data?.action==='invitation'?'Show the invitation code':'Look up'} ${data?.classNames?.join(' and ')||''}.`,...body},
+    classify:async({question})=>{
+      const kinds=[...new Set((Array.isArray(data)?data:[data]).map(item=>
+        ['guide','capabilities'].includes(item?.action)?'workflow':
+        ['correct','explain','verify','retarget'].includes(item?.action)?'followup':'records'))];
+      if(data?.action==='cancel')return {route:'cancel',language:'fil'};
+      if(kinds.length>1){
+        const boundary=question.lastIndexOf(' and tell me ');
+        return {route:'work',language:'en',requests:[{kind:'records',text:question.slice(0,boundary)},{kind:'workflow',text:question.slice(boundary+5)}]};
+      }
+      return {route:'work',language:'en',requests:[{kind:kinds[0]||'records',text:question}]};
+    },
     complete:async request=>{received.push(request);return {calls:(Array.isArray(data)?data:[data]).map(call),text:'Model greeting'};},...overrides});
   return {ask,received,owners};
 }
@@ -324,8 +335,8 @@ test('acknowledgments after an academic answer are text-only even if a stray cla
   const first=await ask(plan('classes'),{question:'Who handles IT242?'},{access});
   assert.equal(first.cards[0].kind,'classes');
   for(const question of ['ok nc','Salamat po','oh cool, noted','hehe nice','ty','gets ko na']){
-    const response=await ask([],{question,page:{sectionId:1},context:first.context},{access,complete:async()=>({calls:[],text:'Glad to hear it!'})});
-    assert.equal(response.answer,'Glad to hear it!');
+    const response=await ask([],{question,page:{sectionId:1},context:first.context},{access,complete:async()=>assert.fail('Unexpected planning'),classify:async()=>assert.fail('Unexpected classification')});
+    assert.match(response.answer,/Got it|Sige|welcome|Walang anuman/);
     assert.deepEqual(response.cards,[]);
     assert.equal(response.context,first.context);
   }
@@ -337,17 +348,18 @@ test('acknowledgments after an academic answer are text-only even if a stray cla
   assert.equal(reads,1);
 });
 
-test('education, clarification, and farewell do not fetch records or carry stale context to the next topic',async()=>{
+test('out-of-domain requests redirect and cancellation clears context without fetching records',async()=>{
   const {ask}=fixture();
   const first=await ask(plan('summary'),{question:'Show IT242 progress.'});
   const access={sections:async()=>{throw Error('Unexpected read');}};
-  const direct=async(question,text)=>ask([],{question,context:first.context,page:{sectionId:1}},{access,complete:async()=>({calls:[],text})});
-  const education=await direct('Who is José Rizal?','José Rizal was a Filipino writer and reform advocate.');
-  assert.match(education.answer,/writer/);
+  const direct=async(question,route)=>ask([],{question,context:first.context,page:{sectionId:1}},{access,
+    classify:async()=>({route,language:'en'}),complete:async()=>assert.fail('Unexpected planning')});
+  const education=await direct('Who is José Rizal?','outside');
+  assert.match(education.answer,/help with RizLife/);
   assert.equal(education.context,null);
   assert.deepEqual(education.cards,[]);
-  assert.match((await direct('asdfgh','Could you rephrase that?')).answer,/rephrase/);
-  const cancelled=await ask(plan('cancel',{reply:'Walang anuman!'}),{question:'Wala na, thanks',context:first.context},{access});
+  assert.match((await direct('asdfgh','unclear')).answer,/check in RizLife/);
+  const cancelled=await ask(plan('cancel'),{question:'Wala na, thanks',context:first.context},{access});
   assert.equal(cancelled.context,null);
   assert.deepEqual(cancelled.cards,[]);
   const follow=await ask(plan('summary',{reference:'previous'}),{question:'How is it doing?',context:cancelled.context});
@@ -364,7 +376,7 @@ test('correction keeps only pending intent, explanation reads nothing, and verif
   assert.equal(count,1);
   const verified=await ask(plan('verify'),{question:'Are you sure about that number?',context:explained.context,page:{sectionId:2}},{enrollments});
   assert.match(verified.answer,/IT242: 2/);
-  const correction=await ask(plan('correct',{reply:'Aling section ang ibig mong sabihin?'}),{question:'Wait ibang section pala',context:verified.context});
+  const correction=await ask(plan('correct'),{question:'Wait ibang section pala',context:verified.context});
   assert.deepEqual(correction.cards,[]);
   const unclear=await ask(plan('verify'),{question:'Double check that?',context:correction.context},{enrollments});
   assert.match(unclear.answer,/Which result/);

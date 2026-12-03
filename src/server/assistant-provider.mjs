@@ -2,10 +2,10 @@ import {HttpError} from './http.mjs';
 
 export const assistantModel='deepseek/deepseek-v4-flash';
 
-export async function assistantCompletion({messages,tools,appUrl,fetcher=fetch,key=process.env.OPENROUTER_API_KEY,report=console.info}){
+export async function assistantCompletion({messages,tools,appUrl,fetcher=fetch,key=process.env.OPENROUTER_API_KEY,
+  report=console.info,signal=AbortSignal.timeout(19_000),toolChoice='auto',tokenBudgets=[500,900]}){
   if(!key?.trim())throw new HttpError(503,'Ask Rizal is temporarily unavailable because its AI service is not configured.');
-  const signal=AbortSignal.timeout(19_000);
-  for(const budget of [500,900]){
+  for(const [attempt,budget] of tokenBudgets.entries()){
     const started=Date.now();
     let response,result;
     try{
@@ -13,7 +13,7 @@ export async function assistantCompletion({messages,tools,appUrl,fetcher=fetch,k
         method:'POST',signal,
         headers:{authorization:`Bearer ${key.trim()}`,'content-type':'application/json','HTTP-Referer':appUrl,'X-Title':'RizLife Ask Rizal'},
         body:JSON.stringify({model:assistantModel,stream:false,temperature:0.2,max_tokens:budget,reasoning:{enabled:false},
-          messages,...(tools?{tools,tool_choice:'auto',provider:{require_parameters:true}}:{})})
+          messages,...(tools?{tools,tool_choice:toolChoice,provider:{require_parameters:true}}:{})})
       });
       result=await response.json().catch(error=>{if(signal.aborted||error?.name==='TimeoutError')throw error;return null;});
     }catch(error){
@@ -38,7 +38,7 @@ export async function assistantCompletion({messages,tools,appUrl,fetcher=fetch,k
     if(status===402)throw new HttpError(503,'Ask Rizal has no available AI service credits.');
     if(status===429)throw new HttpError(429,'The AI service is busy. Please wait a moment and try again.');
     if(accepted)return {text:text.slice(0,1200),calls};
-    if(response.ok&&!result?.error&&finish==='length'&&budget===500)continue;
+    if(response.ok&&!result?.error&&finish==='length'&&attempt+1<tokenBudgets.length)continue;
     if(finish==='content_filter')throw new HttpError(422,'Ask Rizal could not process that question. Try rephrasing it.');
     throw new HttpError(502,'Ask Rizal could not read the AI service’s reply. Please try again.');
   }

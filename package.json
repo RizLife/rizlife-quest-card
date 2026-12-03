@@ -15,7 +15,7 @@
     "test:faculty-browser": "node scripts/check-faculty-browser.mjs",
     "test:class-browser": "node scripts/check-class-browser.mjs",
     "test:task-refinement": "node scripts/check-task-refinement.mjs",
-    "check:assistant": "node --check src/server/assistant.mjs && node --check src/server/assistant-students.mjs && node --check src/server/assistant-academic.mjs && node --check src/server/assistant-entities.mjs && node --check src/server/assistant-records.mjs && node --check src/server/assistant-provider.mjs && node --check src/server/env.mjs && node --check scripts/check-assistant-live.mjs",
+    "check:assistant": "node --check src/server/assistant.mjs && node --check src/server/assistant-domain.mjs && node --check src/server/assistant-students.mjs && node --check src/server/assistant-academic.mjs && node --check src/server/assistant-entities.mjs && node --check src/server/assistant-records.mjs && node --check src/server/assistant-provider.mjs && node --check src/server/env.mjs && node --check scripts/check-assistant-live.mjs",
     "test:assistant:live": "node scripts/check-assistant-live.mjs"
   },
   "dependencies": {

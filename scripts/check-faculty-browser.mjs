@@ -626,6 +626,10 @@ try {
       requests++;
       const body=route.request().postDataJSON();
       assert.equal('history' in body,false);
+      if(requests===13){
+        assert.equal(body.question,'Who is José Rizal?');
+        return route.fulfill({json:{answer:'I can help with RizLife classes, student progress, submissions, and portal navigation. What would you like to check?',context:null,cards:[]}});
+      }
       if(requests===12){
         assert.equal(body.studentFollowUp,'missing');
         assert.equal(body.context,'student-context');
@@ -820,6 +824,11 @@ try {
     await profile.getByRole('button',{name:'Show missing activities'}).click();
     await panel.getByText('Test Learner has 1 missing activity.').waitFor();
     assert.ok(await profile.getByRole('button',{name:'Show missing activities'}).isDisabled());
+    await composer.fill('Who is José Rizal?');
+    await panel.getByRole('button',{name:'Send message'}).click();
+    await answer.getByText(/I can help with RizLife classes/).waitFor();
+    assert.equal(await answer.locator('.assistant-card').count(),0);
+    assert.equal(await panel.locator('.assistant-messages').evaluate(node=>node.scrollWidth<=node.clientWidth),true);
     await panel.getByRole('button',{name:'Minimize Ask Rizal'}).click();
     await panel.waitFor({state:'hidden'});
   });

@@ -57,6 +57,7 @@ function setup(extra=[]){
     teacher:{id:'teacher',role:'teacher',active:true},
     body:{question,...body},admin,contextKey:'student-fixture-key',
     access:{sections:async()=>allowed},
+    classify:async({question})=>({route:'work',language:'en',requests:[{kind:'records',text:question}]}),
     complete:async request=>{
       received.push(request.messages.at(-1).content);
       return {text:'Model text',calls:plan?[{type:'function',function:{name:'lookup_rizlife',arguments:JSON.stringify({action:'student',...plan})}}]:[]};
