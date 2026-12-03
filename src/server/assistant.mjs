@@ -652,38 +652,23 @@ export async function runAssistant({teacher,body,admin,access,getCode,appUrl,com
     const legacyStatus={not_started:'missing',incomplete:'missing',complete:'completed',follow_up:'incomplete'}[plan.action];
     const studentTarget=Boolean(plan.studentName||plan.previousStudent||identifier);
     if((studentActions.includes(plan.action)||plan.action==='student_query')&&studentTarget){
-      if(identifier?.ambiguous){
-        results.push(clearsTarget('Please provide one student ID or school email at a time.','student'));
-        continue;
-      }
+      if(identifier?.ambiguous)return clearsTarget('Please provide one student ID or school email at a time.','student');
       const {scope,message}=sectionForStudent(plan,sections,page,previous,safeQuestion);
-      if(message){results.push(clearsTarget(message,'student'));continue;}
+      if(message)return clearsTarget(message,'student');
       const lookup=identifier?{kind:identifier.kind,value:identifier.value}:plan.studentName?{kind:'name',value:plan.studentName}:
         previous?.studentId?{id:previous.studentId}:null;
-      if(!lookup){
-        results.push(clearsTarget('Which student would you like me to check?','student'));
-        continue;
-      }
+      if(!lookup)return clearsTarget('Which student would you like me to check?','student');
       const requested=plan.activityName||plan.academic?.filters?.[0]?.activity;
       if(plan.academic?.filters?.length>1||plan.academic?.dateFrom||plan.academic?.dateThrough){
-        if(!filtersAreExplicit(plan.academic,safeQuestion)){
-          results.push(clearsTarget('Which activities and dates would you like me to check?','student'));
-          continue;
-        }
-        results.push(await searchStudent(lookup,{academic:plan.academic},scope));
-        continue;
+        if(!filtersAreExplicit(plan.academic,safeQuestion))
+          return clearsTarget('Which activities and dates would you like me to check?','student');
+        return searchStudent(lookup,{academic:plan.academic},scope);
       }
-      if(requested&&!literalEntity(safeQuestion,requested)){
-        results.push(clearsTarget('Which activity would you like me to check?','student'));
-        continue;
-      }
+      if(requested&&!literalEntity(safeQuestion,requested))
+        return clearsTarget('Which activity would you like me to check?','student');
       const view=requested?'task':plan.studentView||({not_started:'missing',follow_up:'missing',incomplete:'missing',complete:'completed'}[plan.action])||'profile';
-      if(view==='task'&&!requested){
-        results.push(clearsTarget('Which task would you like me to check?','student'));
-        continue;
-      }
-      results.push(await searchStudent(lookup,{view,activity:requested},scope));
-      continue;
+      if(view==='task'&&!requested)return clearsTarget('Which task would you like me to check?','student');
+      return searchStudent(lookup,{view,activity:requested},scope);
     }
     if(plan.action==='student_query'||(legacyStatus&&plan.activityName&&!plan.studentName)){
       const options=plan.academic||{filters:[{activity:plan.activityName,status:legacyStatus}]};
