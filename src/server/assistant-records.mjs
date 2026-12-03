@@ -23,7 +23,7 @@ export async function readAssistantActivity(admin,sections,withNames=false){
 
   const nameById=new Map(students.map(row=>[row.id,row.name]));
   const classById=new Map(sections.map(section=>[Number(section.id),{section,learners:new Map(),questCount:0,pending:0,approved:0,publishedApproved:0,completed:0}]));
-  const questById=new Map(quests.map(quest=>[Number(quest.id),{...quest,pending:0}]));
+  const questById=new Map(quests.map(quest=>[Number(quest.id),{...quest,pending:0,approved:0}]));
   for(const {section_id,student_id} of members){
     if(nameById.has(student_id))classById.get(Number(section_id))?.learners.set(student_id,{name:nameById.get(student_id),attempted:0,approved:0});
   }
@@ -33,7 +33,7 @@ export async function readAssistantActivity(admin,sections,withNames=false){
     const learner=group?.learners.get(attempt.student_id);
     if(!learner)continue;
     if(attempt.status==='submitted'){group.pending++;quest.pending++;}
-    if(attempt.status==='verified')group.approved++;
+    if(attempt.status==='verified'){group.approved++;quest.approved++;}
     if(!quest.active)continue;
     learner.attempted++;
     if(attempt.status==='verified'){learner.approved++;group.publishedApproved++;}

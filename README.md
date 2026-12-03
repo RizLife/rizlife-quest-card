@@ -201,6 +201,11 @@ expires after 20 minutes, and record reads are fresh. Ask Rizal uses the existin
 schema and class policies. To run its focused browser check, start the fixture
 server and run `npm run test:faculty-browser -- --assistant-only`.
 
+Ask Rizal binds explicit section identifiers from the current message before it
+can use page or conversation references. A failed lookup clears the prior class
+selection. Named lookups confirm the supplied name against authorized records.
+Invitation cards and their Copy buttons verify the returned class identity.
+
 `node scripts/check-staging-collaboration.mjs` exercises the actual local HTTP
 server against a separately designated development/staging Supabase project.
 It refuses to start without the local credentials, dedicated account configuration

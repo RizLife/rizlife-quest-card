@@ -233,7 +233,7 @@ async function readTeacherJoinCode(teacherId,sectionId,verifiedSection=null){
     .order('revoked_at',{ascending:false,nullsFirst:true}).order('created_at',{ascending:false}).limit(1).maybeSingle();
   if(error)throw error;
   const active=Boolean(data&&!data.revoked_at);
-  return {active,revoked:Boolean(data?.revoked_at),code:active?data.code||null:null,recoverable:Boolean(active&&data?.code),createdAt:data?.created_at||null};
+  return {active,revoked:Boolean(data?.revoked_at),code:active?data.code||null:null,recoverable:Boolean(active&&data?.code),createdAt:data?.created_at||null,section:{id:section.id,name:section.name}};
 }
 
 async function createStoredJoinCode(sectionId, teacherId, replace = true) {

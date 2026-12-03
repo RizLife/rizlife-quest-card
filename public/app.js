@@ -1586,7 +1586,7 @@ function assistantCard(card){
       if(card.section?.owned!==true||!assistantSectionLink(card.section))return '';
       const code=card.status==='Active'&&typeof card.code==='string'&&/^RZ-[A-F0-9]{6}-[A-F0-9]{6}$/.test(card.code)?card.code:'';
       return box(card.section.name,`<p>${text(card.section.facultyName)} <span class="assistant-code-status">${text(card.status)}</span></p>
-        ${code?`<code>${code}</code><button class="button secondary" type="button" data-section="${card.section.id}" onclick="copyAssistantCode(this)">${icons.copy}Copy code</button><span class="assistant-copy-status" role="status"></span>`:''}${link(card.section,'class','Open class settings')}`,'Class invitation records');
+        ${code?`<code>${code}</code><button class="button secondary" type="button" data-section="${card.section.id}" data-section-name="${text(card.section.name)}" onclick="copyAssistantCode(this)">${icons.copy}Copy code</button><span class="assistant-copy-status" role="status"></span>`:''}${link(card.section,'class','Open class settings')}`,'Class invitation records');
     }
     case 'classes': return box('Classes',classes(card.sections),'Class directory');
     case 'summary':
@@ -1611,16 +1611,19 @@ function assistantCard(card){
 async function copyAssistantCode(button){
   if(state.user?.role!=='teacher'||button.disabled)return;
   const status=button.parentElement.querySelector('.assistant-copy-status'),code=button.parentElement.querySelector('code');
-  const classId=Number(button.dataset.section),messages=state.assistantMessages;
+  const classId=Number(button.dataset.section),sectionName=button.dataset.sectionName,messages=state.assistantMessages;
   const refreshCards=(value,label)=>{
     for(const message of messages)for(const card of message.cards||[]){
-      if(card.kind==='invitation'&&card.section.id===classId){card.code=value;card.status=label;}
+      if(card.kind==='invitation'&&card.section.id===classId&&card.section.name===sectionName){card.code=value;card.status=label;}
     }
   };
   button.disabled=true;
   try{
     const current=await api(`/teacher/sections/${classId}/join-code`);
     if(messages!==state.assistantMessages)return;
+    if(!sectionName||Number(current.section?.id)!==classId||current.section.name!==sectionName){
+      refreshCards(null,'Code unavailable');code.textContent='Code unavailable';status.textContent='The class no longer matches this card. Request a new code.';return;
+    }
     if(!current.active||!/^RZ-[A-F0-9]{6}-[A-F0-9]{6}$/.test(current.code||'')){
       refreshCards(null,current.revoked?'Revoked':'Code unavailable');
       code.textContent='Code unavailable';status.textContent='This code is no longer active or available.';return;

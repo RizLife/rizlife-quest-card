@@ -626,6 +626,15 @@ try {
       requests++;
       const body=route.request().postDataJSON();
       assert.equal('history' in body,false);
+      if(requests===4){
+        assert.equal(body.question,'How about for IT241?');
+        return route.fulfill({json:{answer:'I couldn’t find IT241 among your accessible classes. Please double-check the section name.',context:'missing-target',cards:[]}});
+      }
+      if(requests===5){
+        assert.equal(body.question,'What classes do I have then?');
+        assert.equal(body.context,'missing-target');
+        return route.fulfill({json:{answer:'Here’s the active class in this scope.',cards:[{kind:'classes',sections:[{id:2,name:'Illustrative IT243',owned:true,facultyName:'Faculty fixture'}]}]}});
+      }
       if(requests===1){
         assert.equal(body.question,'Summarize my classes.');
         await pending;
@@ -658,13 +667,18 @@ try {
     assert.equal(await panel.locator('.assistant-typing').count(),0);
     assert.equal(await panel.locator('.assistant-card').count(),2);
     assert.match(await panel.getByRole('link',{name:'Open class settings'}).getAttribute('href'),/\/classes\/my-classes\/1$/);
-    await page.route('**/api/teacher/sections/1/join-code',route=>route.fulfill({json:{active:true,code:'RZ-ABC123-123DEF'}}));
+    await page.route('**/api/teacher/sections/1/join-code',route=>route.fulfill({json:{active:true,code:'RZ-ABC123-123DEF',section:{id:1,name:'Illustrative IT242'}}}));
     await page.evaluate(()=>{navigator.clipboard.writeText=async value=>{window.copiedAssistantCode=value;};});
     await panel.getByRole('button',{name:'Copy code'}).click();
     await panel.getByText('Current code copied.').waitFor();
     assert.equal(await page.evaluate(()=>window.copiedAssistantCode),'RZ-ABC123-123DEF');
     await panel.locator('.assistant-card').first().scrollIntoViewIfNeeded();
     await page.screenshot({path:resolve(output,'ask-rizal-invitation-desktop.png')});
+    await page.unroute('**/api/teacher/sections/1/join-code');
+    await page.route('**/api/teacher/sections/1/join-code',route=>route.fulfill({json:{active:true,code:'RZ-654321-123DEF',section:{id:2,name:'Wrong class'}}}));
+    await panel.getByRole('button',{name:'Copy code'}).click();
+    await panel.getByText('The class no longer matches this card. Request a new code.').waitFor();
+    assert.equal(await page.evaluate(()=>window.copiedAssistantCode),'RZ-ABC123-123DEF');
     await page.unroute('**/api/teacher/sections/1/join-code');
     await composer.fill('First line');
     await composer.press('Shift+Enter');
@@ -696,6 +710,21 @@ try {
     await page.setViewportSize({width:390,height:420});
     await page.waitForFunction(()=>document.querySelector('#rizal-assistant').getBoundingClientRect().height<=420);
     assert.ok((await composer.boundingBox()).y+(await composer.boundingBox()).height<=420);
+    await composer.fill('How about for IT241?');
+    await panel.getByRole('button',{name:'Send message'}).click();
+    const answer=panel.locator('.assistant-message.assistant').last();
+    await answer.getByText(/find IT241/).waitFor();
+    assert.equal(await answer.locator('.assistant-card').count(),0);
+    assert.equal(await panel.locator('.assistant-card').count(),2);
+    assert.equal(requests,4);
+    await composer.fill('What classes do I have then?');
+    await panel.getByRole('button',{name:'Send message'}).click();
+    await answer.getByRole('link',{name:'Illustrative IT243'}).waitFor();
+    assert.match(await answer.getByRole('link',{name:'Illustrative IT243'}).getAttribute('href'),/\/classes\/my-classes\/2$/);
+    assert.equal(await answer.getByRole('button',{name:'Copy code'}).count(),0);
+    await page.setViewportSize({width:390,height:700});
+    await answer.scrollIntoViewIfNeeded();
+    await page.screenshot({path:resolve(output,'ask-rizal-missing-class.png')});
     await panel.getByRole('button',{name:'Minimize Ask Rizal'}).click();
     await panel.waitFor({state:'hidden'});
   });

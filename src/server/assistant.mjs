@@ -2,8 +2,10 @@ import {createHmac,timingSafeEqual} from 'node:crypto';
 import {HttpError} from './http.mjs';
 import {assistantCompletion} from './assistant-provider.mjs';
 import {readAssistantActivity,readAssistantQuests} from './assistant-records.mjs';
+import {explicitClasses,literalEntity,matchNamedRecords,matchSections,normalizeEntity,quotedEntity,sameClassLabel} from './assistant-entities.mjs';
 
-const actions=['classes','summary','invitation','reviews','not_started','incomplete','complete','tasks','deadlines','compare','workload','guide','capabilities','clarify'];
+const actions=['classes','summary','invitation','reviews','student','not_started','incomplete','complete','tasks','deadlines','compare','workload','guide','capabilities','clarify'];
+const studentActions=['student','not_started','incomplete','complete'];
 const scopes=['current','owned','shared','all'];
 const references=['page','previous','scope'];
 const guides={
@@ -17,17 +19,28 @@ const guides={
 const topics=Object.keys(guides);
 const tools=[{type:'function',function:{name:'lookup_rizlife',description:'Select a read-only RizLife lookup or a help topic. Send class name as the user wrote it. Identity and permissions are checked by the application.',parameters:{type:'object',additionalProperties:false,required:['action'],properties:{
   action:{type:'string',enum:actions,description:'invitation = view class code, join code, invitation code, or code status. classes = list sections or find the assigned faculty. summary = class progress or enrollment count. compare = compare two classes. not_started, incomplete, and complete = list students by published quest progress. guide = instructions for using the portal.'},scope:{type:'string',enum:scopes},reference:{type:'string',enum:references},
-  classNames:{type:'array',maxItems:2,items:{type:'string',maxLength:100}},facultyName:{type:'string',maxLength:100},topic:{type:'string',enum:topics},language:{type:'string',enum:['en','fil','taglish']}
+  classNames:{type:'array',maxItems:2,items:{type:'string',maxLength:100}},facultyName:{type:'string',maxLength:100},studentName:{type:'string',maxLength:100},activityName:{type:'string',maxLength:100},topic:{type:'string',enum:topics},language:{type:'string',enum:['en','fil','taglish']}
 }}}}];
 
 const greeting=/^(?:(?:hi|hello|hey|kumusta|kamusta)(?:\s+(?:po|rizal|ask rizal))?|good (?:morning|afternoon|evening)|magandang (?:umaga|hapon|gabi)(?: po)?)[.!? ]*$/iu;
 const privateText=/\b(?:RZ-[A-Z0-9]{6}-[A-Z0-9]{6}|(?:sk-|sb_secret_)[a-z0-9_-]{12,}|\d{4}-\d{4,8})\b|[^\s@]+@[^\s@]+\.[^\s@]+/gi;
 const credentialRequest=/\b(?:api[\s-]*keys?|system prompt|service[\s-]*role(?: key)?|database password|admin token)\b/i;
 const codeIntent=/\b(?:codes?|kodigo|invitation|invite|imbita)\b/i;
-const followUp=/\b(?:how about|what about|and for|naman|there|that class|that section|doon|diyan)\b/i;
+const currentClass=/\b(?:(?:this|current|open) (?:class|section)|(?:class|section) (?:i(?:'m| am) (?:in|viewing)|na ito)|(?:klase|seksyon)(?:ng)? ito)\b/iu;
+const previousClass=/\b(?:there|that (?:class|section)|previous (?:class|section)|doon|diyan|(?:klase|seksyon)(?:ng)? (?:iyon|yun|yan))\b/iu;
+const statedScope={owned:/\b(?:my|mine|own|owned|ko|akin)\b/iu,shared:/\b(?:shared|other faculty|another teacher|ibang guro)\b/iu};
 const codeFormat=/^RZ-[A-F0-9]{6}-[A-F0-9]{6}$/;
-const normalize=value=>value.normalize('NFKC').trim().replace(/\s+/g,' ').toLocaleLowerCase('en');
 const asId=value=>typeof value==='string'||typeof value==='number'?Number(value):NaN;
+const helpActions=['guide','capabilities','clarify'];
+const missingClass=name=>`I couldn’t find ${name} among your accessible classes. Please double-check the section name.`;
+
+function bareFollowUp(question,classes){
+  let remaining=normalizeEntity(question);
+  for(const name of classes)remaining=remaining.replace(normalizeEntity(name),' ');
+  remaining=remaining.replace(/[?!.,'"“”]/g,' ').replace(/\s+/g,' ').trim();
+  if(!remaining&&classes.length)return true;
+  return /^(?:(?:how about|what about|and for|paano naman)(?: for| ang| sa| para sa)?(?: there| that (?:class|section)| doon| diyan)?|naman|there|doon|diyan)(?: instead| po)?$/iu.test(remaining);
+}
 
 function safePlan(call){
   let data;
@@ -37,10 +50,43 @@ function safePlan(call){
   if(!data||!actions.includes(data.action)||Object.keys(data).some(key=>!Object.hasOwn(tools[0].function.parameters.properties,key))||
     (data.scope!==undefined&&!scopes.includes(data.scope))||(data.reference!==undefined&&!references.includes(data.reference))||
     (data.topic!==undefined&&!topics.includes(data.topic))||(data.language!==undefined&&!['en','fil','taglish'].includes(data.language))||
-    (data.facultyName!==undefined&&(typeof data.facultyName!=='string'||!data.facultyName.trim()||data.facultyName.length>100))||
+    (['facultyName','studentName','activityName'].some(key=>data[key]!==undefined&&(typeof data[key]!=='string'||!data[key].trim()||data[key].length>100)))||
     (data.classNames!==undefined&&(!Array.isArray(data.classNames)||data.classNames.length>2||data.classNames.some(name=>typeof name!=='string'||!name.trim()||name.length>100))))
     throw new HttpError(502,'Ask Rizal could not validate that request. Please try rephrasing it.');
   return data;
+}
+
+function groundPlan(plan,question,mentions,catalog,multiple){
+  const invalid=message=>({message});
+  const proposed=plan.classNames||[];
+  let classNames=mentions;
+  const literalProposals=proposed.filter(name=>literalEntity(question,name)||mentions.some(mention=>sameClassLabel(name,mention)));
+  if(multiple&&mentions.length>1){
+    if(plan.action!=='compare'&&!literalProposals.length)return invalid('Which class goes with each request? Please name it for each lookup.');
+    if(literalProposals.length)classNames=mentions.filter(mention=>literalProposals.some(name=>sameClassLabel(name,mention)));
+  }
+  if(!classNames.length){
+    if(proposed.length&&!literalProposals.length)return invalid('I couldn’t match that class name to your question. Please include the full section name.');
+    classNames=literalProposals;
+  }else if(!multiple){
+    classNames=[...classNames,...literalProposals.filter(name=>!classNames.some(mention=>sameClassLabel(name,mention)))];
+  }
+  if(classNames.length>2)return invalid('Choose up to two classes for this lookup.');
+  const fields={};
+  for(const [type,key] of [['faculty','facultyName'],['student','studentName'],['activity','activityName']]){
+    const quoted=quotedEntity(question,type);
+    if(quoted){fields[key]=quoted;continue;}
+    if(plan[key]&&!literalEntity(question,plan[key]))return invalid(`I couldn’t match the ${type} name to your question. Please include the full name.`);
+    fields[key]=plan[key];
+  }
+  if(!fields.facultyName){
+    const named=[...new Set(catalog.map(section=>section.teacher_name).filter(name=>name&&literalEntity(question,name)))];
+    if(named.length>1)return invalid('Which faculty member should I look up?');
+    fields.facultyName=named[0];
+  }
+  const reference=classNames.length||fields.facultyName?'scope':currentClass.test(question)?'page':previousClass.test(question)?'previous':'scope';
+  const scope=(classNames.length||fields.facultyName)&&statedScope[plan.scope]&&!statedScope[plan.scope].test(question)?'current':plan.scope;
+  return {plan:{...plan,...fields,classNames,reference,scope}};
 }
 
 function signContext(data,userId,key){
@@ -62,10 +108,8 @@ function chooseSections(plan,catalog,page,previous){
   const pageSection=catalog.find(section=>Number(section.id)===asId(page?.sectionId));
   let source=byScope(catalog,plan.scope==='current'||!plan.scope?plan.facultyName?'all':page?.scope==='shared'?'shared':page?.scope==='all'?'all':'owned':plan.scope);
   if(plan.facultyName){
-    const wanted=normalize(plan.facultyName);
     const owners=[...new Map(source.map(section=>[section.teacher_id,section.teacher_name])).entries()];
-    const exact=owners.filter(([,name])=>normalize(name)===wanted);
-    const options=exact.length?exact:owners.filter(([,name])=>normalize(name).includes(wanted));
+    const options=matchNamedRecords(plan.facultyName,owners,([,name])=>name);
     if(options.length>1)return {message:'More than one accessible faculty member matches. Please include the full name.'};
     if(!options.length)return {message:'I couldn’t find any accessible classes for that faculty member.'};
     source=source.filter(section=>section.teacher_id===options[0][0]);
@@ -73,13 +117,11 @@ function chooseSections(plan,catalog,page,previous){
   if(plan.classNames?.length){
     const chosen=[];
     for(const name of plan.classNames){
-      const term=normalize(name);
       // A typed class name can refer to a shared class even when My classes is open.
       const pool=plan.facultyName||['owned','shared'].includes(plan.scope)?source:catalog;
-      const exact=pool.filter(section=>normalize(section.name)===term);
-      const options=exact.length?exact:pool.filter(section=>normalize(section.name).startsWith(term+' ')||normalize(section.name).startsWith(term+' ·'));
-      if(options.length>1)return {message:'More than one accessible class matches. Open the class or specify its full section name.'};
-      if(!options.length)return {message:'I couldn’t find a matching class in your accessible workspace.'};
+      const options=matchSections(name,pool);
+      if(options.length>1)return {message:`More than one accessible class matches ${name}. Please include the faculty member or full section name.`};
+      if(!options.length)return {message:missingClass(name)};
       if(!chosen.includes(options[0]))chosen.push(options[0]);
     }
     return {sections:chosen};
@@ -88,7 +130,7 @@ function chooseSections(plan,catalog,page,previous){
     const sections=catalog.filter(section=>previous?.ids.includes(Number(section.id)));
     return sections.length?{sections}:{message:'Which class do you mean? Give its section name or open it first.'};
   }
-  if(plan.reference==='page'||(!plan.reference&&!plan.scope&&!plan.facultyName&&page?.sectionId)){
+  if(plan.reference==='page'){
     return pageSection?{sections:[pageSection]}:{message:'Please open an accessible class or include its section name.'};
   }
   if(!plan.facultyName&&page?.facultyId&&(!plan.scope||plan.scope==='current'))source=source.filter(section=>section.teacher_id===page.facultyId);
@@ -98,53 +140,101 @@ function chooseSections(plan,catalog,page,previous){
 const classRef=({id,name,teacher_id,teacher_name,owned})=>({id:Number(id),name,facultyId:teacher_id,facultyName:teacher_name,owned});
 const summaryRow=group=>({section:classRef(group.section),students:group.learners.size,completed:group.completed,pending:group.pending,approved:group.approved,progress:group.progress});
 const zero=(answer)=>({answer,cards:[]});
+const clearsTarget=(answer,action)=>({...zero(answer),next:{action,ids:[]}});
+
+function matchActivities(name,quests){
+  const slot=name.match(/^(?:quest|activity|task|gawain)\s*#?\s*(\d{1,2})$/iu)?.[1];
+  return slot?quests.filter(quest=>Number(quest.quest_slot)===Number(slot)):matchNamedRecords(name,quests,quest=>quest.title);
+}
 
 async function readPlan({plan,teacher,catalog,page,previous,getCode,activity,readQuests}){
   const action=plan.action;
   const say=(english,filipino)=>plan.language==='fil'||plan.language==='taglish'?filipino:english;
-  if(action==='capabilities')return zero('I can find your classes, summarize progress and pending reviews, list published quests, show invitation codes for classes you own, and guide you through RizLife.');
-  if(action==='clarify')return zero('I can help with classes, quest progress, reviews, invitation codes, and RizLife navigation. Which would you like to look up?');
+  if(action==='capabilities')return clearsTarget('I can find your classes, summarize progress and pending reviews, list published quests, show invitation codes for classes you own, and guide you through RizLife.',action);
+  if(action==='clarify')return clearsTarget('What would you like to look up in RizLife?',action);
   if(action==='guide'){
     if(!plan.topic)return zero('Which RizLife action would you like help with?');
     const [answer,destination]=guides[plan.topic];
-    return {answer,cards:[{kind:'shortcut',destination}]};
+    return {answer,cards:[{kind:'shortcut',destination}],next:{action,ids:[]}};
   }
-  if(action==='deadlines')return zero('RizLife does not store quest due dates. Ask me to list published quests, or check the class instructions for any dates your faculty provided.');
+  const deadlineHelp='RizLife does not store quest due dates. I can list published quests so you can check their instructions.';
+  if(action==='deadlines'&&!plan.classNames.length&&!plan.facultyName&&plan.reference==='scope')return clearsTarget(deadlineHelp,action);
+  if((plan.studentName&&!studentActions.includes(action))||(plan.activityName&&!['tasks','reviews','workload'].includes(action)))
+    return clearsTarget('I can look up a student’s quest progress or review counts for an activity. Which lookup would you like?',action);
+  if(action==='student'&&!plan.studentName)return clearsTarget('Which student should I look up? Please provide their name.',action);
+  if(action==='invitation'&&!plan.classNames.length&&plan.reference==='scope'&&!plan.facultyName)
+    return clearsTarget('Which class invitation code do you need? Please include the section name.',action);
   const {sections,message}=chooseSections(plan,await catalog(),page,previous);
-  if(message)return {...zero(message),next:null};
-  if(!sections.length)return {...zero('No active classes were found in this scope.'),next:null};
-  const next=sections.length<=2?{action,ids:sections.map(section=>Number(section.id))}:null;
+  if(message)return clearsTarget(message,action);
+  if(!sections.length)return clearsTarget('No active classes were found in this scope.',action);
+  const next={action,ids:sections.length<=2?sections.map(section=>Number(section.id)):[]};
   const plain=answer=>({...zero(answer),next});
   const withCard=(answer,card)=>({answer,cards:[card],next});
+  if(action==='deadlines')return plain(deadlineHelp);
   if(action==='invitation'){
-    if(sections.length!==1)return plain('Which class invitation code do you need?');
+    if(sections.length!==1||(!plan.classNames.length&&plan.reference==='scope'))return clearsTarget('Which class invitation code do you need? Please include the section name.',action);
     const [section]=sections;
     if(!section.owned)return plain(say('Only the class owner can view its invitation code.','Ang class owner lang ang puwedeng makakita ng invitation code.'));
     const invitation=await getCode(teacher.id,section.id);
+    if(Number(invitation.section?.id)!==Number(section.id)||typeof invitation.section.name!=='string'||normalizeEntity(invitation.section.name)!==normalizeEntity(section.name))
+      return clearsTarget('The class no longer matches this request. Please check the section name and try again.',action);
     const code=invitation.active&&typeof invitation.code==='string'&&codeFormat.test(invitation.code)?invitation.code:null;
     return withCard(code?say('Students can use this code to request enrollment.','Puwedeng gamitin ng mga estudyante ang code para mag-request ng enrollment.'):invitation.active?'The active code could not be displayed. Manage it in Class Settings.':invitation.revoked?'This class invitation code has been revoked.':'This class has no active invitation code.',
       {kind:'invitation',section:classRef(section),status:invitation.active?'Active':invitation.revoked?'Revoked':'No active code',code});
   }
-  if(action==='classes')return withCard(sections.length>8?`Showing 8 of ${sections.length} active classes.`:'Here are the active classes in this scope.',{kind:'classes',sections:sections.slice(0,8).map(classRef)});
+  if(action==='classes')return withCard(sections.length>8?`Showing 8 of ${sections.length} active classes.`:sections.length===1?'Here’s the active class in this scope.':'Here are the active classes in this scope.',{kind:'classes',sections:sections.slice(0,8).map(classRef)});
   if(action==='compare'&&sections.length!==2)return plain('Name two different classes to compare.');
-  if(['not_started','incomplete','complete'].includes(action)&&sections.length!==1)return plain('Choose one class to look up student progress.');
+  if(studentActions.includes(action)&&!plan.studentName&&sections.length!==1)return clearsTarget('Choose one class to look up student progress.',action);
   if(sections.length>24)return plain('Choose a class or faculty member to narrow this lookup.');
+  const classes=new Map(sections.map(section=>[Number(section.id),section]));
   if(action==='tasks'){
-    const classes=new Map(sections.map(section=>[Number(section.id),classRef(section)]));
-    const rows=(await readQuests(sections)).map(quest=>({section:classes.get(Number(quest.section_id)),title:quest.title,slot:quest.quest_slot}));
+    let quests=await readQuests(sections);
+    if(quests.some(quest=>!classes.has(Number(quest.section_id))))throw new HttpError(502,'Ask Rizal could not verify the returned class activities. Please try again.');
+    if(plan.activityName){
+      quests=matchActivities(plan.activityName,quests);
+      if(quests.length>1)return clearsTarget(`More than one activity matches ${plan.activityName}. Please specify the class or quest number.`,action);
+      if(!quests.length)return clearsTarget(`I couldn’t find ${plan.activityName} among the published quests in this scope.`,action);
+    }
+    const rows=quests.map(quest=>({section:classRef(classes.get(Number(quest.section_id))),title:quest.title,slot:quest.quest_slot}));
     return rows.length?withCard(`Found ${rows.length} published ${rows.length===1?'quest':'quests'}.${rows.length>10?' Showing the first 10.':''}`,{kind:'tasks',rows:rows.slice(0,10)}):plain('There are no published quests in this scope.');
   }
-  const all=await activity(sections,['not_started','incomplete','complete'].includes(action));
-  if(['not_started','incomplete','complete'].includes(action)){
-    const [group]=all;
+  const groups=await activity(sections,studentActions.includes(action));
+  if(new Set(groups.map(group=>Number(group.section.id))).size!==classes.size||
+    groups.length!==classes.size||groups.some(group=>!classes.has(Number(group.section.id))))
+    throw new HttpError(502,'Ask Rizal could not verify the returned class records. Please try again.');
+  const all=groups.map(group=>({...group,section:classes.get(Number(group.section.id))}));
+  if(studentActions.includes(action)){
+    let group=all[0];
+    let candidates=[...group.learners.values()];
+    if(plan.studentName){
+      const unique=[...new Map(all.flatMap(item=>[...item.learners])).entries()];
+      const students=matchNamedRecords(plan.studentName,unique,([,student])=>student.name);
+      if(!students.length)return clearsTarget(`I couldn’t find ${plan.studentName} among active enrollments in this scope.`,action);
+      if(students.length>1)return clearsTarget(`More than one student matches ${plan.studentName}. Please specify the full name and class.`,action);
+      const [studentId]=students[0];
+      const enrolled=all.filter(item=>item.learners.has(studentId));
+      if(enrolled.length>1)return clearsTarget('That student is enrolled in multiple classes in this scope. Which class should I look up?',action);
+      [group]=enrolled;
+      candidates=[group.learners.get(studentId)];
+      next.ids=[Number(group.section.id)];
+    }
     if(!group.questCount)return plain('No published quests are assigned to this class yet.');
-    const matches=[...group.learners.values()].filter(learner=>action==='not_started'?learner.attempted===0:action==='complete'?learner.approved===group.questCount:learner.approved<group.questCount)
+    const matches=candidates.filter(learner=>action==='student'||(action==='not_started'?learner.attempted===0:action==='complete'?learner.approved===group.questCount:learner.approved<group.questCount))
       .sort((a,b)=>a.name.localeCompare(b.name));
-    const heading={not_started:'Students with no submissions for published quests',incomplete:'Students with assignments awaiting verification',complete:'Students with every published quest verified'}[action];
-    return withCard(matches.length?`${matches.length} ${matches.length===1?'student matches':'students match'}.${matches.length>10?' Showing the first 10.':''}`:'No students match in this class.',
+    const heading={student:'Student quest progress',not_started:'Students with no submissions for published quests',incomplete:'Students with assignments awaiting verification',complete:'Students with every published quest verified'}[action];
+    if(!matches.length)return plain('No students match in this class.');
+    return withCard(action==='student'?`Here’s the quest progress for ${matches[0].name} in ${group.section.name}.`:`${matches.length} ${matches.length===1?'student matches':'students match'}.${matches.length>10?' Showing the first 10.':''}`,
       {kind:'students',section:classRef(group.section),heading,students:matches.slice(0,10).map(student=>({name:student.name,approved:student.approved})),questCount:group.questCount});
   }
   if(action==='reviews'||action==='workload'){
+    if(plan.activityName){
+      const matching=matchActivities(plan.activityName,all.flatMap(group=>group.quests.map(quest=>({...quest,section:group.section}))));
+      if(matching.length>1)return clearsTarget(`More than one activity matches ${plan.activityName}. Please specify the class or quest number.`,action);
+      if(!matching.length)return clearsTarget(`I couldn’t find ${plan.activityName} among the activities in this scope.`,action);
+      const [{section,title,pending,approved}]=matching;
+      next.ids=[Number(section.id)];
+      return withCard(`Here are the review counts for ${title} in ${section.name}.`,{kind:'reviews',pending,approved,classes:[],rows:[{section:classRef(section),title,pending}],moreActivities:false});
+    }
     const pending=all.reduce((total,group)=>total+group.pending,0),approved=all.reduce((total,group)=>total+group.approved,0);
     const rows=all.flatMap(group=>group.quests.filter(quest=>quest.pending).map(quest=>({section:classRef(group.section),title:quest.title,pending:quest.pending})))
       .sort((a,b)=>b.pending-a.pending||a.section.name.localeCompare(b.section.name)||a.title.localeCompare(b.title));
@@ -169,12 +259,25 @@ export async function runAssistant({teacher,body,admin,access,getCode,appUrl,com
     return {...zero(text),context:previous?body.context:null};
   }
   const page=body.page&&typeof body.page==='object'?body.page:{};
-  const {calls}=await complete({appUrl,tools,messages:[{role:'system',content:`Interpret English, Filipino and Taglish faculty questions using lookup_rizlife. Set language to match. Use invitation for asking what a class code, join code, invitation code or invitation status is. Use summary for counts and progress, tasks for published quests, deadlines for due dates, reviews for pending or approved submissions, workload for comparisons by pending review count, and capabilities for asking what you can do. Use guide only for how-to questions; never perform a write or return API credentials. If unclear or unrelated use clarify. Never invent class names or infer access.
-    An explicit section name uses classNames; 'this class' uses reference page; 'there' uses reference previous. For 'how about [section]' reuse the previous action if present. For an explicit other faculty use facultyName. For a user's own workload (my, mine, ko, ako), use scope owned and reference scope. 'May pending reviews ba ako?' asks for reviews in the owned scope, irrespective of the previous action. Use reference previous only if the user refers to a previous class. Read-only class context exists: ${Boolean(Number.isSafeInteger(asId(page.sectionId))&&asId(page.sectionId)>0)}. Previous lookup type: ${previous?.action||'none'}. The application will render the facts. Do not add factual claims in tool arguments.`},
-    {role:'user',content:question.replace(privateText,'[private detail]')}]});
+  const safeQuestion=question.replace(privateText,'[private detail]');
+  const {calls}=await complete({appUrl,tools,messages:[{role:'system',content:`Interpret English, Filipino and Taglish faculty questions using lookup_rizlife. Set language to match. Use invitation for a class invitation code or its status, summary for class progress and enrollment counts, student for a named student's progress, tasks for published quests, deadlines for due dates, reviews for pending or approved submissions, workload for comparisons by pending review count, and capabilities for what you can do. Use guide for how-to questions. Use clarify when intent is unclear. Never perform a write or return credentials.
+    Copy each explicit section name verbatim into classNames, even if it may not exist. Copy explicit faculty, student, and activity names verbatim into their matching fields. Previous intent can carry forward for a short "what about [section]" follow-up, but a new request overrides it. Use reference page for this class and previous for there. For the speaker's own classes or workload, use scope owned. Use separate calls for distinct lookups and bind each call to the requested class. Read-only class page context exists: ${Boolean(Number.isSafeInteger(asId(page.sectionId))&&asId(page.sectionId)>0)}. Previous lookup type: ${previous?.action||'none'}. The application will render the facts. Do not infer access or add factual claims in tool arguments.`},
+    {role:'user',content:safeQuestion}]});
   const plans=calls.map(safePlan);
   let catalogPromise;
   const catalog=()=>catalogPromise??=access.sections(teacher.id);
+  const directMentions=explicitClasses(safeQuestion,[]);
+  const needsEntities=directMentions.length>0||plans.some(plan=>!helpActions.includes(plan.action));
+  const sections=needsEntities?await catalog():[];
+  const mentions=explicitClasses(safeQuestion,sections);
+  const bare=bareFollowUp(safeQuestion,mentions);
+  const grounded=plans.map(plan=>{
+    if(plan.action==='clarify'&&mentions.length&&bare&&previous&&!helpActions.includes(previous.action))plan={...plan,action:previous.action};
+    return helpActions.includes(plan.action)?{plan}:groundPlan(plan,safeQuestion,mentions,sections,plans.length>1);
+  });
+  if(mentions.length>1&&grounded.some(entry=>entry.plan&&!helpActions.includes(entry.plan.action))&&
+    mentions.some(name=>!grounded.some(entry=>entry.plan?.classNames?.some(label=>sameClassLabel(label,name)))))
+    return {...zero('Please specify which classes go with each lookup.'),context:null};
   const results=[];
   const reads=new Map();
   const readActivity=(sections,withNames)=>{
@@ -182,9 +285,20 @@ export async function runAssistant({teacher,body,admin,access,getCode,appUrl,com
     if(!reads.has(key))reads.set(key,activity(sections,withNames));
     return reads.get(key);
   };
-  for(const plan of plans){
-    if(plan.action==='invitation'&&!codeIntent.test(question)&&!(previous?.action==='invitation'&&followUp.test(question))){
-      results.push(zero('Please specify if you want the class invitation code.'));
+  for(const entry of grounded){
+    if(entry.message){results.push({...zero(entry.message),next:null});continue;}
+    const {plan}=entry;
+    if(plan.action==='invitation'&&!codeIntent.test(safeQuestion)&&!(previous?.action==='invitation'&&bare)){
+      const missing=plan.classNames.find(name=>!matchSections(name,sections).length);
+      results.push(clearsTarget(missing?missingClass(missing):'What would you like to look up for that class?',plan.action));
+      continue;
+    }
+    if(helpActions.includes(plan.action)&&mentions.length){
+      const missing=mentions.find(name=>!matchSections(name,sections).length);
+      if(missing){results.push(clearsTarget(missingClass(missing),plan.action));continue;}
+    }
+    if(plan.action==='invitation'&&(plan.studentName||plan.activityName)){
+      results.push(clearsTarget('Please ask for a class invitation code separately.',plan.action));
       continue;
     }
     const result=await readPlan({plan,teacher,catalog,page,previous,getCode,activity:readActivity,readQuests});
