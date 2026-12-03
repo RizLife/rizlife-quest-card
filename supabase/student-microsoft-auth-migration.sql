@@ -2,9 +2,11 @@ begin;
 
 -- An empty settings table leaves the existing login policy active.
 create table if not exists public.student_microsoft_settings (
-  singleton boolean primary key default true check (singleton),
-  tenant_id uuid not null check (tenant_id <> '9188040d-6c67-4c5b-b112-36a304b66dad')
+  singleton boolean primary key default true check (singleton)
 );
+-- Preserve an existing activation row when upgrading from the tenant-specific version.
+alter table public.student_microsoft_settings add column if not exists tenant_id uuid;
+alter table public.student_microsoft_settings alter column tenant_id drop not null;
 create table if not exists public.student_microsoft_identities (
   user_id uuid primary key references auth.users(id) on delete cascade,
   tenant_id uuid not null,
@@ -24,36 +26,42 @@ revoke all on public.student_microsoft_settings, public.student_microsoft_identi
   public.student_microsoft_sessions from public, anon, authenticated;
 grant select, delete on public.student_microsoft_sessions to service_role;
 
+create or replace function public.rizlife_verified_microsoft_identity(identity_data jsonb, address text)
+returns boolean language sql immutable set search_path = '' as $$
+  select identity_data#>>'{custom_claims,tid}' ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+    and identity_data->>'iss' = 'https://login.microsoftonline.com/' || (identity_data#>>'{custom_claims,tid}') || '/v2.0'
+    and identity_data#>>'{custom_claims,oid}' ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+    and identity_data#>>'{custom_claims,xms_edov}' in ('true', '1')
+    and identity_data->'email_verified' = 'true'::jsonb
+    and lower(identity_data->>'email') = lower(address)
+    and lower(address) ~ '^[^@[:space:]]+@student[.]apc[.]edu[.]ph$';
+$$;
+revoke all on function public.rizlife_verified_microsoft_identity(jsonb, text) from public, anon, authenticated;
+
 -- Before Supabase issues an OAuth token, reject invalid institutional accounts
 -- and any OAuth attempt linked to a faculty profile. Password sign-in is unaffected.
 create or replace function public.rizlife_student_access_token_hook(event jsonb)
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 declare
-  tenant uuid;
+  enabled boolean;
   actor uuid := (event->>'user_id')::uuid;
 begin
-  select tenant_id into tenant from public.student_microsoft_settings;
-  if tenant is not null and event->>'authentication_method' = 'password'
+  select exists (select 1 from public.student_microsoft_settings) into enabled;
+  if enabled and event->>'authentication_method' = 'password'
     and exists (select 1 from public.profiles where id = actor and role = 'student') then
     return jsonb_build_object('error', jsonb_build_object('http_code', 403,
       'message', 'Students must sign in with their official APC Microsoft account.'));
   end if;
-  if tenant is not null and event->>'authentication_method' = 'oauth' then
+  if enabled and event->>'authentication_method' = 'oauth' then
     if exists (select 1 from public.profiles where id = actor and role = 'teacher')
       or not exists (
         select 1 from auth.identities i join auth.users u on u.id = i.user_id
         where i.user_id = actor and i.provider = 'azure'
-          and i.identity_data->>'iss' = 'https://login.microsoftonline.com/' || tenant || '/v2.0'
-          and i.identity_data#>>'{custom_claims,tid}' = tenant::text
-          and i.identity_data#>>'{custom_claims,acct}' = '0'
-          and i.identity_data#>>'{custom_claims,xms_edov}' in ('true', '1')
-          and i.identity_data->'email_verified' = 'true'::jsonb
-          and lower(i.identity_data->>'email') = lower(u.email)
-          and lower(u.email) ~ '^[^@[:space:]]+@student[.]apc[.]edu[.]ph$'
+          and public.rizlife_verified_microsoft_identity(i.identity_data, u.email)
           and u.email_confirmed_at is not null
           and not exists (select 1 from public.student_microsoft_identities linked
-            where linked.user_id = actor and (linked.tenant_id <> tenant
-              or linked.subject_id::text is distinct from i.identity_data#>>'{custom_claims,oid}'))
+            where linked.user_id = actor and (linked.tenant_id::text is distinct from lower(i.identity_data#>>'{custom_claims,tid}')
+              or linked.subject_id::text is distinct from lower(i.identity_data#>>'{custom_claims,oid}')))
       ) then
       return jsonb_build_object('error', jsonb_build_object('http_code', 403,
         'message', 'Use your official APC student Microsoft account.'));
@@ -68,8 +76,13 @@ grant execute on function public.rizlife_student_access_token_hook(jsonb) to sup
 create or replace function public.record_student_microsoft_session(p_user uuid, p_session uuid, p_tenant uuid, p_subject uuid)
 returns text language plpgsql security definer set search_path = '' as $$
 begin
-  if not exists (select 1 from public.student_microsoft_settings where tenant_id = p_tenant)
+  if not exists (select 1 from public.student_microsoft_settings)
     or not exists (select 1 from auth.sessions where id = p_session and user_id = p_user)
+    or not exists (select 1 from auth.identities i join auth.users u on u.id = i.user_id
+      where i.user_id = p_user and i.provider = 'azure' and u.email_confirmed_at is not null
+        and lower(i.identity_data#>>'{custom_claims,tid}') = p_tenant::text
+        and lower(i.identity_data#>>'{custom_claims,oid}') = p_subject::text
+        and public.rizlife_verified_microsoft_identity(i.identity_data, u.email))
     or exists (select 1 from public.profiles where id = p_user and role <> 'student') then
     return null;
   end if;
@@ -99,8 +112,8 @@ declare
   needs_code boolean;
 begin
   if not exists (select 1 from public.student_microsoft_sessions s
-    join public.student_microsoft_settings cfg ON cfg.tenant_id = s.tenant_id
-    where s.id = p_session and s.user_id = p_user and s.tenant_id = p_tenant) then
+    where s.id = p_session and s.user_id = p_user and s.tenant_id = p_tenant)
+    or not exists (select 1 from public.student_microsoft_settings) then
     return jsonb_build_object('status', 'denied');
   end if;
   select lower(email) into school_email from auth.users where id = p_user for update;
@@ -148,7 +161,6 @@ returns boolean language sql stable security definer set search_path = '' as $$
       (p.role = 'teacher' and coalesce(auth.jwt()->'amr', '[]'::jsonb) @> '[{"method":"password"}]')
       or (p.role = 'student' and nullif(btrim(p.student_number), '') is not null and exists (
         select 1 from public.student_microsoft_sessions s
-        join public.student_microsoft_settings cfg on cfg.tenant_id = s.tenant_id
         where s.user_id = p.id and s.id::text = auth.jwt()->>'session_id'
       ))
     )

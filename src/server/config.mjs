@@ -16,7 +16,8 @@ export const config = {
   publicDirectory: fileURLToPath(new URL('../../public/', import.meta.url)),
   supabaseUrl: process.env.SUPABASE_URL,
   publicKey: process.env.SUPABASE_PUBLISHABLE_KEY,
-  microsoftTenant: (process.env.APC_MICROSOFT_TENANT_ID || '').trim().toLowerCase(),
+  microsoftStudentSignIn: (process.env.MICROSOFT_STUDENT_SIGN_IN || '').trim().toLowerCase() === 'true'
+    || Boolean(process.env.APC_MICROSOFT_TENANT_ID?.trim()),
   appUrl: process.env.APP_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : `http://localhost:${Number(process.env.PORT || 8765)}`),
 };
 
