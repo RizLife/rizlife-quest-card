@@ -187,8 +187,9 @@ academic records or production data are changed by this migration.
 ### Ask Rizal
 
 Ask Rizal uses the existing `OPENROUTER_API_KEY` in the local environment and
-Vercel. The existing DeepSeek V4 Flash model selects
-validated read-only tools for faculty questions. The server resolves classes,
+Vercel. The existing DeepSeek V4 Flash model can reply directly to conversational
+and general educational questions or select validated read-only tools for faculty
+requests that need records. The server resolves classes,
 calculates counts, checks permissions, and builds the response cards. Academic
 records and invitation codes from Supabase stay on the RizLife server and the
 authorized browser. The provider receives the current question with common
@@ -206,6 +207,10 @@ Ask Rizal binds explicit section identifiers from the current message before it
 can use page or conversation references. A failed lookup clears the prior class
 selection. Named lookups confirm the supplied name against authorized records.
 Invitation cards and their Copy buttons verify the returned class identity.
+Acknowledgments can retain the previous lookup without reading records again.
+Canceling clears that lookup, and a correction without a replacement target
+clears its class and student references. Rechecks reread the prior authorized
+scope, and explanations describe the relevant metric without fetching new data.
 
 Student references use signed, user-bound IDs and are resolved against fresh
 enrollment data. Lookups include missing/returned work, student lists across

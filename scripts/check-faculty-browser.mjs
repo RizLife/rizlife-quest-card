@@ -626,6 +626,11 @@ try {
       requests++;
       const body=route.request().postDataJSON();
       assert.equal('history' in body,false);
+      if(requests===7){
+        assert.equal(body.question,'ok nc');
+        assert.equal(body.context,'fresh-context');
+        return route.fulfill({json:{answer:'Glad to hear it!',context:'fresh-context',cards:[]}});
+      }
       if(requests===6){
         assert.equal(body.question,'List IT242 quests and progress.');
         assert.equal(body.context,null);
@@ -751,6 +756,11 @@ try {
     assert.equal(await panel.locator('.assistant-messages').evaluate(node=>node.scrollWidth<=node.clientWidth),true);
     await panel.getByRole('heading',{name:'Quest completion'}).scrollIntoViewIfNeeded();
     await page.screenshot({path:resolve(output,'ask-rizal-progress-mobile.png')});
+    await composer.fill('ok nc');
+    await panel.getByRole('button',{name:'Send message'}).click();
+    await answer.getByText('Glad to hear it!').waitFor();
+    assert.equal(await answer.locator('.assistant-card').count(),0);
+    assert.equal(await panel.locator('.assistant-card').count(),3);
     await panel.getByRole('button',{name:'Minimize Ask Rizal'}).click();
     await panel.waitFor({state:'hidden'});
   });

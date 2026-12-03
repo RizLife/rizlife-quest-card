@@ -47,6 +47,11 @@ try{
     const row=reply.cards.find(card=>card.kind==='summary')?.rows[0];
     assert.equal(row?.section.id,Number(section.id));assert.equal(row.students,counts.students);assert.equal(row.progress,ground.progress);
   });
+  await ask('ok nc',reply=>{
+    assert.equal(reply.cards.length,0);
+    assert.ok(reply.answer.trim());
+    assert.doesNotMatch(reply.answer,/active class|invitation code|rephrase/i);
+  });
   await ask('How many submissions need reviewing there?',reply=>{
     const card=reply.cards.find(card=>card.kind==='reviews');assert.equal(card?.pending,ground.pending);
   });

@@ -1063,3 +1063,25 @@ No authenticated live academic chatbot responses are available for this report. 
 ### Remaining acceptance work
 
 Supply an authorized test teacher with an owned class through `RIZLIFE_QA_OWNER_EMAIL` / `RIZLIFE_QA_OWNER_PASSWORD` in the ignored environment file and restore OpenRouter connectivity, then run `npm run test:assistant:live`. It uses real HTTP authentication, the configured provider, and current records, and writes successful response evidence to ignored `.openai/assistant-qa/live-results.json`. Add designated reviewer/student accounts for broader live role probes and test ambiguous/empty classes where such records actually exist. No accounts, academic data, policies, or schema migrations were created or changed as part of this assistant work. Changes are local and uncommitted; no deployment was performed.
+
+## Ask Rizal conversational routing audit
+
+The reported behavior was an active-class card after `ok nc`. Source tracing found that all non-greeting messages reached OpenRouter with required tool selection. A valid `classes` call then read the authorized catalog and generated the reported card. The browser rendered the card attached to that response through its ordinary rendering path. Source tracing identifies a path that explains the report. The original provider call payload was unavailable, so its exact selected arguments could not be independently confirmed.
+
+The same model now receives optional tools and may answer directly. The prompt gives the latest intent priority, separates social and educational turns from academic lookups, and distinguishes clarification, correction, cancellation, explanation, and recheck. Direct text carries no cards and never invokes record readers. A small whole-turn guard protects common social expressions if the model mistakenly calls an academic tool. That guard does not generate the ordinary model reply. A clarification no longer silently becomes an academic lookup. The explicit retarget action can reuse the prior operation for a short section switch.
+
+The signed context still stores bounded references rather than a transcript. An acknowledgment may preserve the last academic scope. A cancellation clears it. A correction can retain the pending operation while dropping prior class and student targets. An explanation describes the prior metric without querying records. A recheck reads current records for the prior authorized scope and refuses to substitute a partially inaccessible scope. Activity-filtered queries and invitation codes need an explicit repeat before recheck. Topic changes through direct answers clear academic context. General educational replies use model knowledge and have no connection to the faculty data readers.
+
+Catalog, student, and invitation readers remain read-only and run behind the faculty authorization boundary. Bulk invitation code requests are bounded to eight owned active classes and each code is checked through the existing owner-only reader. Shared-class requests receive a restriction message. Grouped cards use the existing copy action, which revalidates the latest class and code. Existing response escaping and per-message card rendering are preserved. No provider, database schema, or portal policy changed.
+
+| Conversation | Observed regression result |
+| --- | --- |
+| Class lookup, followed by `ok nc` | A fixture model reply of “Glad to hear it!” appears as text. The catalog read count stays at one, and the new browser message has no card. A stray classes or verify call is blocked before record retrieval. |
+| `How many students in IT242?`, then `Are you sure about that number?` | The fixture enrollment answer changes from 1 to 2 after a fresh read. The open IT243 page does not change the result scope. |
+| `Wait ibang section pala`, then `How about IT243?` | The correction asks which section the teacher meant. An explicit follow-up reuses the enrollment operation for IT243. |
+| `How about IT241?` when the fixture does not have IT241 | The assistant reports that it cannot find IT241 among accessible classes and makes no enrollment read for a substitute. |
+| A class summary followed by `Who is José Rizal?` or `Wala na, thanks` | The educational answer and cancellation stay text-only, and the previous academic context clears. |
+
+The automated suite and JavaScript syntax checks passed. The focused Edge regression using the loopback fixture passed at mobile, tablet and desktop sizes, including the acknowledgment after cards. These tests exercise provider response parsing, actual server routing and deterministic readers with synthetic inputs, and the browser rendering path. They do not certify live model interpretation. There is no separately configured linter, TypeScript checker, or bundler in this repository.
+
+The live command includes the acknowledgment regression. It remains blocked on missing authorized teacher credentials in the local environment. A read-only OpenRouter connection probe also returned ECONNRESET with network permission. No live provider response, unauthorized data access, or production deployment was observed.

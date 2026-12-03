@@ -43,3 +43,11 @@ test('tool-call-only results work and malformed, empty, rate-limited and timeout
   await assert.rejects(assistantCompletion({...config,fetcher:async()=>Response.json({}, {status:402})}),{status:503});
   await assert.rejects(assistantCompletion({...config,fetcher:async()=>{throw new DOMException('Timing', 'TimeoutError');}}),{status:504});
 });
+
+test('the provider may reply conversationally when tools are available',async()=>{
+  const result=await assistantCompletion({...config,tools:[{}],fetcher:async(_,options)=>{
+    assert.equal(JSON.parse(options.body).tool_choice,'auto');
+    return reply({content:'Glad to hear it!'});
+  }});
+  assert.deepEqual(result,{text:'Glad to hear it!',calls:[]});
+});

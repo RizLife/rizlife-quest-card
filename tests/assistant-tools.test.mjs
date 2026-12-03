@@ -278,3 +278,74 @@ test('a follow-up retains all three previously summarized classes without substi
   const follow=await ask(plan('summary',{reference:'previous'}),{question:'What is their progress now?',context:first.context,page:{sectionId:1}});
   assert.deepEqual(follow.cards[0].rows.map(row=>row.section.id),[1,2,3]);
 });
+
+test('acknowledgments after an academic answer are text-only even if a stray class tool is selected',async()=>{
+  const {ask}=fixture();
+  let reads=0;
+  const access={sections:async()=>{reads++;return sections;}};
+  const first=await ask(plan('classes'),{question:'Who handles IT242?'},{access});
+  assert.equal(first.cards[0].kind,'classes');
+  for(const question of ['ok nc','Salamat po','oh cool, noted','hehe nice','ty','gets ko na']){
+    const response=await ask([],{question,page:{sectionId:1},context:first.context},{access,complete:async()=>({calls:[],text:'Glad to hear it!'})});
+    assert.equal(response.answer,'Glad to hear it!');
+    assert.deepEqual(response.cards,[]);
+    assert.equal(response.context,first.context);
+  }
+  const mistaken=await ask(plan('classes'),{question:'ok nc',context:first.context,page:{sectionId:1}},{access});
+  assert.deepEqual(mistaken.cards,[]);
+  assert.doesNotMatch(mistaken.answer,/class/i);
+  const mistakenVerify=await ask(plan('verify'),{question:'ok nc',context:first.context},{access});
+  assert.deepEqual(mistakenVerify.cards,[]);
+  assert.equal(reads,1);
+});
+
+test('education, clarification, and farewell do not fetch records or carry stale context to the next topic',async()=>{
+  const {ask}=fixture();
+  const first=await ask(plan('summary'),{question:'Show IT242 progress.'});
+  const access={sections:async()=>{throw Error('Unexpected read');}};
+  const direct=async(question,text)=>ask([],{question,context:first.context,page:{sectionId:1}},{access,complete:async()=>({calls:[],text})});
+  const education=await direct('Who is José Rizal?','José Rizal was a Filipino writer and reform advocate.');
+  assert.match(education.answer,/writer/);
+  assert.equal(education.context,null);
+  assert.deepEqual(education.cards,[]);
+  assert.match((await direct('asdfgh','Could you rephrase that?')).answer,/rephrase/);
+  const cancelled=await ask(plan('cancel',{reply:'Walang anuman!'}),{question:'Wala na, thanks',context:first.context},{access});
+  assert.equal(cancelled.context,null);
+  assert.deepEqual(cancelled.cards,[]);
+  const follow=await ask(plan('summary',{reference:'previous'}),{question:'How is it doing?',context:cancelled.context});
+  assert.match(follow.answer,/Which class/);
+});
+
+test('correction keeps only pending intent, explanation reads nothing, and verification refreshes the bound scope',async()=>{
+  const {ask}=fixture();
+  let count=0;
+  const enrollments=async selected=>selected.map(section=>({section,students:++count}));
+  const first=await ask(plan('enrollment'),{question:'How many students in IT242?'},{enrollments});
+  const explained=await ask(plan('explain'),{question:'What does that mean?',context:first.context},{enrollments,access:{sections:async()=>{throw Error('Unexpected read');}}});
+  assert.match(explained.answer,/active students/);
+  assert.equal(count,1);
+  const verified=await ask(plan('verify'),{question:'Are you sure about that number?',context:explained.context,page:{sectionId:2}},{enrollments});
+  assert.match(verified.answer,/IT242: 2/);
+  const correction=await ask(plan('correct',{reply:'Aling section ang ibig mong sabihin?'}),{question:'Wait ibang section pala',context:verified.context});
+  assert.deepEqual(correction.cards,[]);
+  const unclear=await ask(plan('verify'),{question:'Double check that?',context:correction.context},{enrollments});
+  assert.match(unclear.answer,/Which result/);
+  const redirected=await ask(plan('retarget',{classNames:['IT243']}),{question:'How about IT243?',context:correction.context},{enrollments});
+  assert.match(redirected.answer,/IT243: 3/);
+  const missing=await ask(plan('retarget',{classNames:['IT241']}),{question:'How about IT241?',context:redirected.context},{enrollments});
+  assert.match(missing.answer,/find IT241/);
+  assert.equal(count,3);
+});
+
+test('bulk invitation request reads only owned active classes and shared scope reads no codes',async()=>{
+  const {ask,owners}=fixture({available:[...sections,{...sections[0],id:3,name:'IT244'}]});
+  const bulk=await ask(plan('invitation',{allOwnedCodes:true}),{question:'Give me all the class codes.'});
+  assert.deepEqual(bulk.cards[0].rows.map(row=>row.section.id),[1,3]);
+  assert.deepEqual(owners,[['owner',1],['owner',3]]);
+  const shared=await ask(plan('invitation',{allOwnedCodes:true}),{question:'Give me all shared class codes.'});
+  assert.deepEqual(shared.cards,[]);
+  assert.match(shared.answer,/Only class owners/);
+  const ordinary=await ask(plan('invitation',{allOwnedCodes:true}),{question:'Give me the class code.'});
+  assert.deepEqual(ordinary.cards,[]);
+  assert.equal(owners.length,2);
+});

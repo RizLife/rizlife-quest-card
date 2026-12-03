@@ -13,7 +13,7 @@ export async function assistantCompletion({messages,tools,appUrl,fetcher=fetch,k
         method:'POST',signal,
         headers:{authorization:`Bearer ${key.trim()}`,'content-type':'application/json','HTTP-Referer':appUrl,'X-Title':'RizLife Ask Rizal'},
         body:JSON.stringify({model:assistantModel,stream:false,temperature:0.2,max_tokens:budget,reasoning:{enabled:false},
-          messages,...(tools?{tools,tool_choice:'required',provider:{require_parameters:true}}:{})})
+          messages,...(tools?{tools,tool_choice:'auto',provider:{require_parameters:true}}:{})})
       });
       result=await response.json().catch(error=>{if(signal.aborted||error?.name==='TimeoutError')throw error;return null;});
     }catch(error){
@@ -29,7 +29,8 @@ export async function assistantCompletion({messages,tools,appUrl,fetcher=fetch,k
     const text=(typeof message?.content==='string'?message.content:Array.isArray(message?.content)?message.content
       .filter(part=>part?.type==='text'&&typeof part.text==='string').map(part=>part.text).join(' '):'').trim();
     const calls=Array.isArray(message?.tool_calls)?message.tool_calls:[];
-    const accepted=response.ok&&!result?.error&&!['length','error','content_filter'].includes(finish)&&(tools?(calls.length>0&&calls.length<=4):Boolean(text));
+    const accepted=response.ok&&!result?.error&&!['length','error','content_filter'].includes(finish)&&
+      (calls.length?Boolean(tools&&calls.length<=4):Boolean(text)&&finish!=='tool_calls');
     report('ask-rizal.provider',{status,finish,outcome:accepted?'ok':'failed',ms:Date.now()-started,
       ...(Number.isFinite(result?.usage?.prompt_tokens)?{inputTokens:result.usage.prompt_tokens}:{}),
       ...(Number.isFinite(result?.usage?.completion_tokens)?{outputTokens:result.usage.completion_tokens}:{})});

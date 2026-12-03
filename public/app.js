@@ -1565,6 +1565,7 @@ function assistantCard(card){
   const box=(heading,body,source)=>`<section class="assistant-card" aria-label="${text(heading)}"><h3>${text(heading)}</h3>${body}<small class="assistant-source">${text(source)}</small></section>`;
   const classes=(items,page='class')=>`<ul>${list(items,8).map(section=>`<li>${link(section,page,text(section.name))}<span>${text(section.facultyName)}</span></li>`).join('')}</ul>`;
   switch(card?.kind){
+    case 'invitations': return list(card.rows,8).filter(row=>row.kind==='invitation').map(assistantCard).join('');
     case 'invitation': {
       if(card.section?.owned!==true||!assistantSectionLink(card.section))return '';
       const code=card.status==='Active'&&typeof card.code==='string'&&/^RZ-[A-F0-9]{6}-[A-F0-9]{6}$/.test(card.code)?card.code:'';
@@ -1599,7 +1600,10 @@ async function copyAssistantCode(button){
   const classId=Number(button.dataset.section),sectionName=button.dataset.sectionName,messages=state.assistantMessages;
   const refreshCards=(value,label)=>{
     for(const message of messages)for(const card of message.cards||[]){
-      if(card.kind==='invitation'&&card.section.id===classId&&card.section.name===sectionName){card.code=value;card.status=label;}
+      const invitations=card.kind==='invitations'?card.rows:[card];
+      for(const entry of invitations||[]){
+        if(entry.kind==='invitation'&&entry.section.id===classId&&entry.section.name===sectionName){entry.code=value;entry.status=label;}
+      }
     }
   };
   button.disabled=true;
