@@ -23,7 +23,7 @@ export function emailAddress(value, label = 'Email address') {
   return email;
 }
 
-export function manualEnrollmentFields(body) {
+export function studentProfileFields(body) {
   const part=(value,label,optional=false)=>{
     if(optional&&(value==null||value===''))return '';
     if(typeof value!=='string')throw new HttpError(400,`Enter a valid ${label.toLowerCase()}.`);
@@ -40,6 +40,11 @@ export function manualEnrollmentFields(body) {
   ].filter(Boolean).join(' '),'Full name',100);
   if(typeof body.studentNumber!=='string')throw new HttpError(400,'Student ID is required.');
   const studentNumber=requiredText(body.studentNumber,'Student ID',100);
+  return {name,studentNumber};
+}
+
+export function manualEnrollmentFields(body) {
+  const {name,studentNumber}=studentProfileFields(body);
   const email=emailAddress(body.email,'School email');
   if(!email.endsWith('@student.apc.edu.ph'))throw new HttpError(400,'Use the student’s official @student.apc.edu.ph email address.');
   return {name,studentNumber,email};

@@ -77,7 +77,7 @@ async function api(path, options={}, allowRefresh=true) {
     const refreshed=await sessionRefresh;
     if(refreshed)return api(path,options,false);
   }
-  if(!response.ok){if(response.status===401&&path!=='/login')signOut(false);const error=new Error(result.error||'The request could not be completed.');error.status=response.status;throw error;}
+  if(!response.ok){if(response.status===401&&!['/login','/auth/microsoft/setup'].includes(path))signOut(false);const error=new Error(result.error||'The request could not be completed.');error.status=response.status;throw error;}
   if(path.startsWith('/teacher/dashboard?')&&result&&typeof result==='object'&&typeof dashboardQueries!=='undefined')dashboardQueries.set(result,dashboardQueryKey(path));
   if(options.method&&!['GET','HEAD'].includes(options.method.toUpperCase())&&state.user&&!['/refresh','/login','/logout','/assistant'].includes(path)){if(state.user.role==='teacher')invalidateFacultyPages();window.publishLiveChange?.();}
   return result;
@@ -238,9 +238,23 @@ function authLayout(content, registration=false) {
 function passwordControl(id, label, autocomplete, extra='') {
   return `<div class="form-field"><label for="${id}">${label}</label><div class="password-field"><input id="${id}" name="${id}" type="password" autocomplete="${autocomplete}" required ${extra}><button type="button" class="password-toggle" onclick="togglePassword('${id}',this)" aria-label="Show ${label.toLowerCase()}" aria-controls="${id}" aria-pressed="false">${authSymbols.eye}</button></div><span class="field-error" id="${id}-error"></span></div>`;
 }
-function loginPage() {
+let microsoftStudentSignIn = false;
+const microsoftSignInMessages = {
+  cancelled:'Microsoft sign-in was cancelled or the account was refused. Try again with your official APC student account.',
+  denied:'Use your official @student.apc.edu.ph Microsoft account. If you already did, ask your teacher to check your enrollment.',
+  expired:'That Microsoft sign-in request expired. Please start again.',
+  failed:'Microsoft sign-in could not be completed. Try again, or contact your course administrator if it continues.',
+  unavailable:'Microsoft sign-in is temporarily unavailable. Please contact your course administrator.',
+};
+
+function microsoftSignInButton() {
+  return `<a class="button secondary full microsoft-sign-in" href="/api/auth/microsoft/start"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path fill="#f25022" d="M1 1h8v8H1z"/><path fill="#7fba00" d="M11 1h8v8h-8z"/><path fill="#00a4ef" d="M1 11h8v8H1z"/><path fill="#ffb900" d="M11 11h8v8h-8z"/></svg>Continue with Microsoft</a>`;
+}
+
+function loginPage(microsoftMessage = '') {
   authLayout(`<form class="auth-card" id="login-form" onsubmit="signIn(event)" novalidate>
     <span class="auth-label dark">RizLife Academic Workspace</span><h1 class="auth-title" id="auth-title" tabindex="-1">Welcome back.</h1><p class="form-intro">Sign in to your RizLife account.</p>
+    ${microsoftStudentSignIn ? `<div class="microsoft-student-sign-in"><p class="microsoft-account-hint">Students, use your official APC Microsoft account.</p>${microsoftSignInButton()}${microsoftMessage ? `<p class="form-error microsoft-error" role="alert">${escapeHtml(microsoftMessage)}</p>` : ''}</div><h2 class="faculty-sign-in-heading">Faculty sign-in</h2>` : ''}
     <div class="form-field"><label for="login-email">Email address</label><input id="login-email" name="email" type="email" autocomplete="email" placeholder="name@apc.edu.ph" required maxlength="200" aria-describedby="login-email-error"><span class="field-error" id="login-email-error"></span></div>
     ${passwordControl('login-password','Password','current-password','aria-describedby="login-password-error"')}
     <p class="form-error" id="login-error" role="alert" aria-atomic="true"></p><button type="submit" class="button primary full" id="login-button">Sign in</button>
@@ -268,6 +282,11 @@ function registrationActions(step) {
   return `<div class="registration-actions">${step?`<button class="button secondary" type="button" onclick="goToRegistrationStep(${step-1})">Back</button>`:''}<button class="button primary" type="submit" ${step===2?'id="register-submit"':''}>${step===2?'Submit registration':'Continue'}</button></div>`;
 }
 function registrationPage() {
+  if (microsoftStudentSignIn) {
+    authLayout(`<section class="auth-card microsoft-setup"><span class="auth-label dark">Student registration</span><h1 class="auth-title" id="auth-title" tabindex="-1">Create your student account.</h1><p class="form-intro">Sign in with your official APC Microsoft account to verify your school email. Have the class invitation code from your teacher ready.</p>${microsoftSignInButton()}<p class="auth-switch">Already have an account? <button type="button" class="auth-link" onclick="loginPage()">Sign in</button></p></section>`, true);
+    document.querySelector('#auth-title').focus({preventScroll:true});
+    return;
+  }
   authLayout(`<form class="auth-card registration-card" id="registration-form" data-step="0" onsubmit="registerStudent(event)" novalidate>
     <span class="auth-label dark">Student registration</span><div id="registration-stepper">${registrationStepper()}</div>
     <fieldset id="registration-step-0" aria-labelledby="identity-title"><legend class="auth-sr-only">Student identity</legend>
@@ -482,7 +501,9 @@ async function signIn(event) {
     appRoute.hash = 'overview';
     await loadData();
   } catch (failure) {
-    error.textContent = authRequestError(failure);
+    error.textContent = microsoftStudentSignIn && [401, 403].includes(failure.status)
+      ? 'Check your faculty email and password. Students sign in with Microsoft.'
+      : authRequestError(failure);
     document.querySelector('#auth-request-status').textContent = '';
     form.dataset.submitting = 'false';
     form.removeAttribute('aria-busy');
@@ -1820,5 +1841,107 @@ function enhanceStudentProgress(){const progress=app.querySelector('.journey-pro
 function enhanceProgressMoments(){enhanceTeacherProgress();enhanceStudentProgress()}
 const progressObserver=new MutationObserver(enhanceProgressMoments);progressObserver.observe(app,{childList:true,subtree:true});
 
-async function start(){const query=new URLSearchParams(location.search),confirmationUrl=query.get('confirmation_url'),hash=new URLSearchParams(appRoute.hash.slice(1)),invitePath=location.pathname==='/accept-invite';if(confirmationUrl)return invitationLandingPage(confirmationUrl);if(hash.get('type')==='invite'&&hash.get('access_token')&&hash.get('refresh_token'))return acceptInvitation(hash);if(invitePath)return errorScreen('This invitation link is incomplete, invalid, or has expired. Open the latest invitation sent by your teacher.');try{state.user=(await api('/me')).user;await loadData();}catch(error){if(error.status===401)loginPage();else errorScreen(error.message)}}
+function microsoftSetupNotice(title, description, actions) {
+  authLayout(`<section class="auth-card microsoft-setup"><span class="auth-label dark">Student account</span><h1 class="auth-title" id="auth-title" tabindex="-1">${title}</h1><p class="form-intro">${description}</p>${actions}</section>`, true);
+  document.querySelector('#auth-title').focus({preventScroll:true});
+}
+
+async function leaveMicrosoftSetup(button) {
+  button.disabled = true;
+  try {
+    await api('/logout', {method:'POST', signal:AbortSignal.timeout(15000)});
+    location.replace('/');
+  } catch {
+    button.disabled = false;
+    document.querySelector('#student-setup-error').textContent = 'Could not sign out. Please try again.';
+  }
+}
+
+const setupExit = `<p id="student-setup-error" class="form-error" role="alert"></p><p class="auth-switch"><button class="auth-link" type="button" onclick="leaveMicrosoftSetup(this)">Sign out</button></p>`;
+
+async function studentSetup(result) {
+  try {
+    const account = result || await api('/auth/microsoft/setup');
+    if (account.status === 'ready') return location.replace('/');
+    if (account.status === 'pending') return microsoftSetupNotice('Waiting for teacher approval', 'Your school email is verified. You can access your class once your teacher approves your enrollment.', `<button class="button secondary full" type="button" onclick="studentSetup()">Check approval status</button>${setupExit}`);
+    if (account.status === 'rejected') return microsoftSetupNotice('Registration was not approved', 'Ask your teacher to review your enrollment details.', setupExit);
+
+    const field = (name, label, value, attributes) => `<div class="form-field"><label for="setup-${name}">${label}</label><input id="setup-${name}" name="${name}" value="${escapeHtml(String(value || '').slice(0, 200))}" ${attributes}></div>`;
+    authLayout(`<form class="auth-card microsoft-setup" onsubmit="submitMicrosoftSetup(event)"><span class="auth-label dark">Student account setup</span><h1 class="auth-title" id="auth-title" tabindex="-1">Complete your student profile.</h1><p class="form-intro">Enter your details as they appear on your APC student record.</p>
+      <div class="microsoft-name-fields">${field('firstName','First name',account.firstName,'autocomplete="given-name" maxlength="100" required')}${field('lastName','Last name',account.lastName,'autocomplete="family-name" maxlength="100" required')}</div>
+      ${field('middleName','Middle name (optional)',account.middleName,'autocomplete="additional-name" maxlength="100"')}
+      ${field('studentNumber','Student ID','','maxlength="100" required')}
+      ${field('email','Verified APC email',account.email,'type="email" readonly')}
+      ${account.needsCode ? field('code','Class invitation code','','maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false" required') : ''}
+      <button class="button primary full" type="submit">${account.needsCode ? 'Request teacher approval' : 'Save and continue'}</button>${setupExit}</form>`, true);
+    document.querySelector('#auth-title').focus({preventScroll:true});
+  } catch (error) {
+    if (error.status === 401) return location.replace('/?microsoft=expired');
+    microsoftSetupNotice('Student setup is unavailable', escapeHtml(error.message), `<button class="button secondary full" type="button" onclick="studentSetup()">Try again</button>${setupExit}`);
+  }
+}
+
+async function submitMicrosoftSetup(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const submit = form.querySelector('button[type="submit"]');
+  if (submit.disabled) return;
+  const error = form.querySelector('#student-setup-error');
+  const {firstName,middleName,lastName,studentNumber,code} = Object.fromEntries(new FormData(form));
+  submit.disabled = true;
+  form.setAttribute('aria-busy', 'true');
+  error.textContent = '';
+  try {
+    const data = await api('/auth/microsoft/setup', {method:'POST', signal:AbortSignal.timeout(25000), body:JSON.stringify({firstName,middleName,lastName,studentNumber,code})});
+    await studentSetup(data);
+  } catch (failure) {
+    if (failure.status === 401) return location.replace('/?microsoft=expired');
+    error.textContent = failure.message;
+  } finally {
+    submit.disabled = false;
+    form.removeAttribute('aria-busy');
+  }
+}
+
+async function loadAuthOptions() {
+  const options = await api('/auth/options', {}, false).catch(() => ({}));
+  microsoftStudentSignIn = options.microsoftStudentSignIn === true;
+}
+
+async function start() {
+  const query = new URLSearchParams(location.search);
+  const confirmationUrl = query.get('confirmation_url');
+  const hash = new URLSearchParams(appRoute.hash.slice(1));
+  const invitePath = location.pathname === '/accept-invite';
+  if (location.pathname === '/student-setup') {
+    microsoftStudentSignIn = true;
+    return studentSetup();
+  }
+  if (query.has('microsoft')) {
+    await loadAuthOptions();
+    history.replaceState(null, '', '/');
+    return loginPage(microsoftSignInMessages[query.get('microsoft')] || microsoftSignInMessages.failed);
+  }
+  if (invitePath || confirmationUrl || hash.get('type') === 'invite') {
+    await loadAuthOptions();
+    if (microsoftStudentSignIn) {
+      history.replaceState(null, '', '/accept-invite');
+      return microsoftSetupNotice('Join your class', 'Sign in with your official APC Microsoft account to access your enrollment.', microsoftSignInButton());
+    }
+    if (confirmationUrl) return invitationLandingPage(confirmationUrl);
+    if (hash.get('type') === 'invite' && hash.get('access_token') && hash.get('refresh_token')) return acceptInvitation(hash);
+    if (invitePath) return errorScreen('This invitation link is incomplete, invalid, or has expired. Open the latest invitation sent by your teacher.');
+  }
+  try {
+    const session = await api('/me');
+    state.user = session.user;
+    microsoftStudentSignIn = session.microsoftStudentSignIn === true;
+    await loadData();
+  } catch (error) {
+    if (error.status === 409) return location.replace('/student-setup');
+    if (error.status !== 401) return errorScreen(error.message);
+    await loadAuthOptions();
+    loginPage();
+  }
+}
 start();

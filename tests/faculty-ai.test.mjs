@@ -12,7 +12,7 @@ test('assistant route rejects student and inactive faculty before body/context/p
   for(const [role,active,status] of [['anonymous',true,401],['student',true,403],['teacher',false,403],['teacher',true,200]]){
     let paidCalls=0,reads=0;
     const profile={id:'u',name:'Test',role,active};
-    const query={select(){return query},eq(){return query},single:async()=>({data:profile})};
+    const query={select(){return query},eq(){return query},maybeSingle:async()=>({data:profile})};
     const requireUser=createAuthorizer({admin:{from:()=>query},createAuthClient:()=>({auth:{getUser:async()=>({data:{user:{id:'u'}}})}})});
     const context=vm.createContext({req:{method:'POST',headers:role==='anonymous'?{}:{authorization:'Bearer token'}},res:{},path:'/api/assistant',requireUser,limitAssistant:()=>{},parseBody:async()=>{reads++;return {question:'Help'}},
       assistantInFlight:new Set(),admin:{},access:{},readTeacherJoinCode:()=>{},config:{},runAssistant:async()=>{paidCalls++;return {answer:'Faculty help'};},send:(_,status)=>status});

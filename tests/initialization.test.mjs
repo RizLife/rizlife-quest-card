@@ -41,7 +41,7 @@ test('failed application script exposes a reload action and stops the loader',()
 test('startup holds initial branding until session discovery, then hands off without a delay',async()=>{
   const session=deferred();let handedOff=false;
   const context=vm.createContext({URLSearchParams,location:{search:'',hash:'',pathname:'/'},state:{user:null},api:()=>session.promise,loadData:async()=>{handedOff=true},loginPage:()=>assert.fail('Unexpected login'),errorScreen:()=>assert.fail('Unexpected error')});
-  runClient(extract('async function start(){','\nstart();'),context);
+  runClient(extract('async function loadAuthOptions()','\nstart();'),context);
   const pending=runClient('start()',context);
   assert.equal(handedOff,false);
   session.resolve({user:{id:'a',role:'student'}});
@@ -54,7 +54,7 @@ test('startup distinguishes expired sessions from temporary network failures',as
     let login=0,recovery=0;
     const error=Object.assign(new Error('Please retry'),{status});
     const context=vm.createContext({URLSearchParams,location:{search:'',hash:'',pathname:'/'},state:{},api:async()=>{throw error},loginPage:()=>login++,errorScreen:()=>recovery++});
-    runClient(extract('async function start(){','\nstart();'),context);
+    runClient(extract('async function loadAuthOptions()','\nstart();'),context);
     await runClient('start()',context);
     assert.equal(login,status===401?1:0);
     assert.equal(recovery,status===401?0:1);

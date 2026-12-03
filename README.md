@@ -2,6 +2,8 @@
 
 Rizal Life is a role-based course workspace for managing learning tasks, student evidence, teacher reviews, and verified progress. It uses Supabase Auth, PostgreSQL, and private Supabase Storage, with a small Node.js server that keeps administrative credentials out of the browser.
 
+For institutional student sign-in, see [APC Microsoft authentication setup](docs/microsoft-student-auth.md).
+
 ## Requirements
 
 - Node.js 22 or newer

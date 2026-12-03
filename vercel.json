@@ -44,6 +44,10 @@
       "destination": "/index.html"
     },
     {
+      "source": "/student-setup",
+      "destination": "/index.html"
+    },
+    {
       "source": "/api/:path*",
       "destination": "/api"
     },

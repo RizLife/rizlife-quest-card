@@ -11,12 +11,14 @@ import {facultyReviews,studentReviewWorkspace} from './student-reviews.mjs';
 import {optionalMetadata,optionalMetadataByIds,latestQuestMetadata} from './workspace-compat.mjs';
 import { facultyDisplayName } from './faculty-name.mjs';
 import { createAuthorizer } from './auth.mjs';
+import { microsoftAuth, sessionClaims } from './microsoft-auth.mjs';
 import { HttpError, getCookies, parseJsonBody as parseBody, sendJson as send } from './http.mjs';
-import { emailAddress, httpUrl, requiredText as assertText, manualEnrollmentFields } from './validation.mjs';
+import { emailAddress, httpUrl, requiredText as assertText, manualEnrollmentFields, studentProfileFields } from './validation.mjs';
 
 const root = config.publicDirectory;
 const access = facultyAccess(admin);
-const requireUser = createAuthorizer({ admin, createAuthClient });
+const microsoft = microsoftAuth({ admin, config, createAuthClient });
+const requireUser = createAuthorizer({ admin, createAuthClient, microsoft });
 const loginAttempts = new Map();
 const assistantAttempts = new Map();
 const assistantInFlight = new Set();
@@ -332,7 +334,42 @@ async function handleApi(req, res, url) {
   const path = url.pathname;
   enforceSameOrigin(req);
 
+  if (req.method === 'GET' && path === '/api/auth/options') {
+    return send(res, 200, {microsoftStudentSignIn:microsoft.enabled});
+  }
+
+  if (req.method === 'GET' && path === '/api/auth/microsoft/start') {
+    const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim().toLowerCase();
+    const {location, cookies} = microsoft.begin(host);
+    res.writeHead(303, {location, 'cache-control':'no-store', ...(cookies ? {'set-cookie':cookies} : {})});
+    return res.end();
+  }
+
+  if (req.method === 'GET' && path === '/api/auth/microsoft/callback') {
+    let result;
+    try {
+      result = await microsoft.callback(req, url);
+    } catch (error) {
+      console.error('Microsoft sign-in could not complete', error.code || error.name || 'Unknown error');
+      result = {location:'/?microsoft=failed', cookies:[microsoft.clearCookie()]};
+    }
+    const cookies = [...result.cookies, ...(result.session ? sessionCookies(result.session) : [])];
+    res.writeHead(303, {location:result.location, 'set-cookie':cookies, 'cache-control':'no-store', 'referrer-policy':'no-referrer'});
+    return res.end();
+  }
+
+  if (['GET', 'POST'].includes(req.method) && path === '/api/auth/microsoft/setup') {
+    let payload;
+    if (req.method === 'POST') {
+      limitAuthentication(req);
+      const body = await parseBody(req);
+      payload = {...studentProfileFields(body), codeHash:body.code ? hashJoinCode(normalizeJoinCode(body.code)) : null};
+    }
+    return send(res, 200, await microsoft.setupAccount(req, payload));
+  }
+
   if (req.method === 'POST' && path === '/api/register') {
+    if (microsoft.enabled) throw new HttpError(403, 'Continue with Microsoft to create your student account.');
     limitAuthentication(req);
     const body = await parseBody(req);
     const name = studentRegistrationName(body);
@@ -369,6 +406,10 @@ async function handleApi(req, res, url) {
     });
     if (error || !data.session) throw new HttpError(401, 'Invalid email or password.');
     const { data:profile } = await admin.from('profiles').select('*').eq('id',data.user.id).single();
+    if (microsoft.enabled && profile?.role !== 'teacher') {
+      await createAuthClient().auth.admin.signOut(data.session.access_token, 'local');
+      throw new HttpError(403, 'Students must sign in with their official APC Microsoft account.');
+    }
     if (!profile?.active) {
       const { data:request } = await admin.from('pending_student_requests').select('status').eq('student_id',data.user.id).maybeSingle();
       if (request?.status==='pending') throw new HttpError(403,'Your account is waiting for teacher approval.');
@@ -381,6 +422,7 @@ async function handleApi(req, res, url) {
   }
 
   if (req.method === 'POST' && path === '/api/invitations/session') {
+    if (microsoft.enabled) throw new HttpError(403, 'Continue with Microsoft to access your class invitation.');
     limitAuthentication(req);
     const body = await parseBody(req);
     const accessToken = assertText(body.accessToken,'Invitation access token',10000);
@@ -398,6 +440,7 @@ async function handleApi(req, res, url) {
   }
 
   if (req.method === 'POST' && path === '/api/invitations/password') {
+    if (microsoft.enabled) throw new HttpError(403, 'Student accounts use Microsoft sign-in.');
     const student = await requireUser(req,'student');
     const body = await parseBody(req);
     const password = validatePassword(body.password);
@@ -411,10 +454,38 @@ async function handleApi(req, res, url) {
     const refreshToken = String(body.refreshToken || getCookies(req).rizlife_refresh || '');
     const { data, error } = await createAuthClient().auth.refreshSession({ refresh_token:refreshToken });
     if (error || !data.session) throw new HttpError(401, 'Please sign in again.');
+    if (microsoft.enabled) {
+      const { data:profile, error:profileError } = await admin.from('profiles').select('role,active').eq('id',data.user.id).maybeSingle();
+      if (profileError) throw profileError;
+      if (profile?.role === 'teacher') {
+        if (!profile.active || !sessionClaims(data.session.access_token).amr?.some(({method}) => method === 'password')) throw new HttpError(401, 'Please sign in again.');
+      } else {
+        await microsoft.requireInstitutionalSession(data.user, data.session.access_token);
+      }
+    }
     return send(res, 200, { ok: true }, { 'set-cookie': sessionCookies(data.session) });
   }
 
   if (req.method === 'POST' && path === '/api/logout') {
+    if (microsoft.enabled) {
+      const cookies = getCookies(req);
+      const client = createAuthClient();
+      let accessToken = cookies.rizlife_access;
+      if (!accessToken && cookies.rizlife_refresh) {
+        const {data} = await client.auth.refreshSession({refresh_token:cookies.rizlife_refresh});
+        accessToken = data.session?.access_token;
+      }
+      if (accessToken) {
+        const {data:{user}} = await client.auth.getUser(accessToken);
+        if (user) {
+          const faculty = sessionClaims(accessToken).amr?.some(({method}) => method === 'password');
+          if (!faculty) await microsoft.revoke(accessToken);
+          const {error} = await admin.auth.admin.signOut(accessToken, faculty ? 'global' : 'local');
+          if (error && error.status !== 401 && error.status !== 404) throw error;
+        }
+      }
+      return send(res, 200, {ok:true}, {'set-cookie':clearSessionCookies()});
+    }
     const token = requireUser(req).catch(() => null);
     const body = await parseBody(req);
     const user = await token;
@@ -429,7 +500,7 @@ async function handleApi(req, res, url) {
 
   if (req.method === 'GET' && path === '/api/me') {
     const user = await requireUser(req);
-    return send(res, 200, { user:{ id:user.id, name:user.name, email:user.email, role:user.role, avatarUrl:await signedAvatarUrl(user.avatar_path) } });
+    return send(res, 200, { microsoftStudentSignIn:microsoft.enabled, user:{ id:user.id, name:user.name, email:user.email, role:user.role, avatarUrl:await signedAvatarUrl(user.avatar_path) } });
   }
 
   if (req.method === 'GET' && path === '/api/profile') {
@@ -1041,7 +1112,7 @@ export async function handleRequest(req,res) {
     setSecurityHeaders(res);
     const url = new URL(req.url, 'http://localhost');
     if (url.pathname.startsWith('/api/')) return await handleApi(req,res,url);
-    const filePath = normalize(join(root, (/^\/(?:overview|tasks|reviews|classes|quests|submissions)(?:\/|$)/.test(url.pathname)||['/', '/accept-invite'].includes(url.pathname)) ? 'index.html' : url.pathname.slice(1)));
+    const filePath = normalize(join(root, (/^\/(?:overview|tasks|reviews|classes|quests|submissions)(?:\/|$)/.test(url.pathname)||['/', '/accept-invite', '/student-setup'].includes(url.pathname)) ? 'index.html' : url.pathname.slice(1)));
     const pathFromRoot = relative(root, filePath);
     if (pathFromRoot.startsWith('..') || isAbsolute(pathFromRoot)) throw new HttpError(403, 'Forbidden.');
     const file = await readFile(filePath);
