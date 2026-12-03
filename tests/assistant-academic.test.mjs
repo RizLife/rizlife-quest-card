@@ -18,7 +18,7 @@ function fixture(size=20,submissions=[],published=quests){
   const tables={
     section_students:[...students.map(student=>({section_id:1,student_id:student.id})),{section_id:2,student_id:students[0]?.id},{section_id:1,student_id:'withdrawn'}],
     profiles:[...students,{id:'withdrawn',name:'Withdrawn student',role:'student',active:false}],
-    submissions,
+    submissions,quests:published,
   };
   const reads=[];
   const admin={from(table){
@@ -156,7 +156,7 @@ test('dated attempts use Manila calendar days and preserve latest-attempt semant
   assert.match(result.answer,/2 of 3/);
   assert.match(result.answer,/Manila/);
   const named=await ask('Did student “Learner 2” submit Task 2 in IT242?',{...plan({filters:academic.filters},['IT242']),studentName:'Learner 2'});
-  assert.equal(named.cards[0].rows[0].status,'Verified');
+  assert.match(named.answer,/Task 2.*Verified/);
 });
 
 test('a missing activity prompts for authorized choices without reading submissions',async()=>{

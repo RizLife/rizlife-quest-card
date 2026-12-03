@@ -1589,21 +1589,22 @@ function assistantAcademicRows(rows){
 }
 
 function assistantAcademicRoster(card){
+  const item=card.kind==='student_activities'?'activities':'students';
   const rows=Array.isArray(card.rows)?card.rows:[];
   const shown=card.expanded?rows:rows.slice(0,5);
   const more=card.total>5||rows.length>5;
   return `<ol class="assistant-roster">${assistantAcademicRows(shown)}</ol>
     ${more?`<div class="assistant-roster-controls">
-      ${card.expanded&&card.nextPage?`<button type="button" class="button secondary" onclick="loadAssistantRoster(this)">Show more students</button>`:''}
-      <button type="button" class="button secondary" aria-expanded="${Boolean(card.expanded)}" onclick="toggleAssistantRoster(this)">${card.expanded?'Show less':card.total<=25?`View all ${card.total} students (+${card.total-5} more)`:'Show more students'}</button>
+      ${card.expanded&&card.nextPage?`<button type="button" class="button secondary" onclick="loadAssistantRoster(this)">Show more ${item}</button>`:''}
+      <button type="button" class="button secondary" aria-expanded="${Boolean(card.expanded)}" onclick="toggleAssistantRoster(this)">${card.expanded?'Show less':card.total<=25?`View all ${card.total} ${item} (+${card.total-5} more)`:`Show more ${item}`}</button>
     </div>`:''}
-    <small role="status" class="assistant-roster-count">Showing ${shown.length} of ${card.total} students</small>`;
+    <small role="status" class="assistant-roster-count">Showing ${shown.length} of ${card.total} ${item}</small>`;
 }
 
 let assistantRosterSequence=0;
 function assistantRosterEntry(button){
   const panel=button.closest('.assistant-academic-roster');
-  const card=state.assistantMessages.flatMap(message=>message.cards||[]).find(item=>item.viewId===panel?.dataset.roster&&item.kind==='academic_students');
+  const card=state.assistantMessages.flatMap(message=>message.cards||[]).find(item=>item.viewId===panel?.dataset.roster&&['academic_students','student_activities'].includes(item.kind));
   return {panel,card};
 }
 
@@ -1623,7 +1624,7 @@ async function loadAssistantRoster(button){
   card.loading=true;
   button.disabled=true;
   const count=panel.querySelector('.assistant-roster-count');
-  count.textContent='Loading students…';
+  count.textContent=card.kind==='student_activities'?'Loading activities…':'Loading students…';
   try{
     const result=await api('/assistant',{method:'POST',signal:AbortSignal.timeout(15_000),body:JSON.stringify({resultPage:card.nextPage})});
     if(messages!==state.assistantMessages)return;
@@ -1649,6 +1650,11 @@ function chooseAssistantOption(button){
   void sendAssistantText(button.textContent.trim(),null,Number(button.dataset.choice));
 }
 
+function chooseAssistantStudentFollowUp(button){
+  if(state.assistantSending||button.disabled||button.dataset.context!==state.assistantContext)return;
+  void sendAssistantText(button.textContent.trim(),null,null,button.dataset.studentView);
+}
+
 function assistantCard(card){
   const text=value=>escapeHtml(typeof value==='string'?value:'');
   const count=value=>Number.isSafeInteger(value)&&value>=0?formatCount(value):'—';
@@ -1662,6 +1668,30 @@ function assistantCard(card){
   switch(card?.kind){
     case 'choices': return `<div class="assistant-choices" role="group" aria-label="Choose ${text(card.entity)}">${assistantExpandable(list(card.options,16),option=>
       `<button type="button" class="button secondary" data-choice="${Number.isSafeInteger(option.id)?option.id:''}" data-context="${text(card.context)}" onclick="chooseAssistantOption(this)" ${state.assistantSending||card.context!==state.assistantContext?'disabled':''}><span>${text(option.label)}</span>${option.detail?` <small>${text(option.detail)}</small>`:''}</button>`,'options')}</div>`;
+    case 'student_profile': {
+      const student=card.student||{}, stats=card.stats||{};
+      const sectionLinks=list(card.sections,24);
+      const links=sectionLinks.map(section=>{
+        if(!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(student.id||'')||!assistantSectionLink(section))return '';
+        const href=classFlowUrl({page:'reviews',scope:section.owned?'owned':'shared',section:section.id,faculty:section.owned?null:section.facultyId,student:student.id});
+        return `<a class="assistant-card-link" onclick="toggleAssistant(false,{restoreFocus:false})" href="${escapeHtml(href)}">View student profile${sectionLinks.length>1?` · ${text(section.name)}`:''}</a>`;
+      }).join('');
+      const followUps=card.context?`<div class="assistant-choices" role="group" aria-label="Student follow-ups">${[
+        ['missing','Show missing activities'],['progress','Summarize academic progress'],['pending','Show pending submissions'],
+      ].map(([view,label])=>`<button type="button" class="button secondary" data-student-view="${view}" data-context="${text(card.context)}"
+        onclick="chooseAssistantStudentFollowUp(this)" ${state.assistantSending||card.context!==state.assistantContext?'disabled':''}>${label}</button>`).join('')}</div>`:'';
+      return box(student.name,`<dl class="assistant-profile-fields"><div><dt>Student ID</dt><dd>${text(student.number||'Not recorded')}</dd></div>
+        <div><dt>School email</dt><dd>${text(student.email||'Unavailable')}</dd></div>
+        <div><dt>Sections</dt><dd>${text((card.sections||[]).map(section=>section.name).join(', '))}</dd></div>
+        <div><dt>Enrollment</dt><dd>Active</dd></div></dl>
+        <dl class="assistant-academic-stats assistant-profile-stats"><div><dt>Verified</dt><dd>${count(stats.completed)}/${count(card.total)}</dd></div>
+        <div><dt>Pending review</dt><dd>${count(stats.pending)}</dd></div><div><dt>Not submitted</dt><dd>${count(stats.missing)}</dd></div>
+        <div><dt>Returned</dt><dd>${count(stats.returned)}</dd></div></dl>${links}${followUps}`,'Active enrollment and published activities');
+    }
+    case 'student_activities': {
+      if(!card.viewId)card.viewId=String(++assistantRosterSequence);
+      return box(card.title,`<div class="assistant-academic-roster" data-roster="${card.viewId}">${assistantAcademicRoster(card)}</div>`,'Published activities and latest submissions');
+    }
     case 'academic_students': {
       if(!card.viewId)card.viewId=String(++assistantRosterSequence);
       const progress=Number.isSafeInteger(card.submitted)&&Number.isSafeInteger(card.enrolled)&&card.enrolled>0
@@ -1883,7 +1913,7 @@ function resetAssistantConversation(){
   document.getElementById('assistant-input')?.focus();
 }
 
-async function sendAssistantText(text,retry=null,choice=null) {
+async function sendAssistantText(text,retry=null,choice=null,studentFollowUp=null) {
   text=text.trim();
   if(!text||state.assistantSending||state.user?.role!=='teacher')return;
   const userId=state.user.id,messages=state.assistantMessages,page=retry?.page||assistantPage(),context=retry?.context??state.assistantContext;
@@ -1897,15 +1927,17 @@ async function sendAssistantText(text,retry=null,choice=null) {
   setAssistantControlsDisabled(true);
   try {
     const selected=retry?.choice??choice;
-    const result=await api('/assistant',{method:'POST',signal:AbortSignal.timeout(28_000),body:JSON.stringify({question:text,context,page,...(selected!==null?{choice:selected}:{})})});
+    const followUp=retry?.studentFollowUp??studentFollowUp;
+    const result=await api('/assistant',{method:'POST',signal:AbortSignal.timeout(28_000),body:JSON.stringify({question:text,context,page,...(selected!==null?{choice:selected}:{}),...(followUp?{studentFollowUp:followUp}:{})})});
     if(current()){
       if(typeof result.answer!=='string'||!result.answer.trim())throw new Error('Ask Rizal returned an unreadable reply. Please try again.');
       state.assistantContext=typeof result.context==='string'?result.context:null;
-      const cards=Array.isArray(result.cards)?result.cards.map(card=>card.kind==='choices'?{...card,context:state.assistantContext}:card):[];
+      const cards=Array.isArray(result.cards)?result.cards.map(card=>card.kind==='choices'||(card.kind==='student_profile'&&result.cards.length===1)
+        ?{...card,context:state.assistantContext}:card):[];
       messages.push({role:'assistant',text:result.answer,cards});
     }
   } catch(error) {
-    if(current())showAssistantFeedback({text,page,context,choice:retry?.choice??choice,message:error.message||'Could not send your question. Try again.',retryable:!error.status||error.status===409||error.status===429||error.status>=500});
+    if(current())showAssistantFeedback({text,page,context,choice:retry?.choice??choice,studentFollowUp:retry?.studentFollowUp??studentFollowUp,message:error.message||'Could not send your question. Try again.',retryable:!error.status||error.status===409||error.status===429||error.status>=500});
   } finally {
     if(current()){
       state.assistantSending=false;

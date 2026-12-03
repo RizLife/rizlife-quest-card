@@ -214,6 +214,11 @@ and can return counts, percentages, comparisons, or names. Queries for names
 show five students first, then load up to 20 more at a time. Class and activity
 choices continue the original query with current access checks. Missing
 submissions are calculated from active enrollments without an attempt.
+Student profile search defaults to all authorized active enrollments. It accepts
+names, student IDs, and confirmed APC student email where the teacher owns an
+enrolled class. Name collisions and spelling suggestions require confirmation.
+Run `npm run test:assistant:live -- --student` with the QA teacher credentials and
+`RIZLIFE_QA_STUDENT_NAME` to verify an authorized test profile and follow-up.
 Acknowledgments can retain the previous lookup without reading records again.
 Canceling clears that lookup, and a correction without a replacement target
 clears its class and student references. Rechecks reread the prior authorized

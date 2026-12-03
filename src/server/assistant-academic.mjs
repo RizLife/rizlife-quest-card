@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { HttpError } from './http.mjs';
 import { latestAttempts, rowsByIds } from './data.mjs';
 import { literalEntity, matchNamedRecords, normalizeEntity } from './assistant-entities.mjs';
+import { matchStudentNames } from './assistant-students.mjs';
 import { isMissingRelation } from './workspace-compat.mjs';
 
 export const statuses = {
@@ -77,8 +78,9 @@ export async function readAcademicQuery(admin, section, quests, query, {after=''
     .in('section_id',batch).order('student_id'),signal),[section.id]);
   const active = await rowsByIds(batch=>scoped(admin.from('profiles').select(query.studentName?'id,name':'id').eq('role','student')
     .eq('active',true).in('id',batch).order('id'),signal),[...new Set(members.map(row=>row.student_id))]);
-  const eligible=query.studentName?matchNamedRecords(query.studentName,active,row=>row.name):active;
-  if(query.studentName&&eligible.length!==1)return {studentIssue:eligible.length?'ambiguous':'missing'};
+  const matched=query.studentName?matchStudentNames(query.studentName,active):null;
+  const eligible=query.studentId?active.filter(row=>row.id===query.studentId):matched?matched.matches:active;
+  if((query.studentName||query.studentId)&&(eligible.length!==1||matched?.suggestions))return {studentIssue:eligible.length?'ambiguous':'missing'};
   const ids = [...new Set(eligible.map(row=>row.id))].sort();
   const questIds = quests.map(quest=>quest.id);
   const dateFiltered=Boolean(query.dateFrom||query.dateThrough);

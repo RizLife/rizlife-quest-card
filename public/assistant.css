@@ -136,6 +136,10 @@
 .assistant-academic-stats div { display:flex; flex-direction:column-reverse; gap:4px; background:var(--canvas); border-radius:8px; padding:10px; }
 .assistant-academic-stats dd { margin:0; color:var(--primary-dark); font-size:1.15rem; font-weight:700; }
 .assistant-academic-stats dt { font-size:.8rem; }
+.assistant-profile-fields { margin:0; display:grid; gap:8px; }
+.assistant-profile-fields div { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; }
+.assistant-profile-fields dd { margin:0; overflow-wrap:anywhere; font-weight:600; }
+.assistant-profile-fields dt { color:var(--muted); }
 .assistant-roster { list-style:none; padding:0; margin:0; }
 .assistant-card .assistant-roster li { padding-block:9px; border-bottom:1px solid var(--border); }
 .assistant-roster li strong { font-size:.75rem; font-weight:600; }

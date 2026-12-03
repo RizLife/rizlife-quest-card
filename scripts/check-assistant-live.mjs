@@ -40,7 +40,20 @@ try{
     verify(reply);previous=reply.context;
     results.push({question,answer:reply.answer,cards:reply.cards,ms:Date.now()-started});
   };
-  if(process.argv.includes('--academic')){
+  if(process.argv.includes('--student')){
+    const name=process.env.RIZLIFE_QA_STUDENT_NAME?.trim();
+    assert.ok(name,'Set RIZLIFE_QA_STUDENT_NAME to a test student enrolled in the QA teacher’s accessible classes.');
+    const result=await request('/assistant',{question:`Can you give me the details for the student named ${name}?`});
+    const card=result.cards.find(card=>card.kind==='student_profile');
+    assert.ok(card,'Expected an unambiguous authorized student profile.');
+    const enrolled=await admin.from('section_students').select('section_id').eq('student_id',card.student.id);
+    assert.ifError(enrolled.error);
+    const allowed=new Set(sections.map(item=>Number(item.id)));
+    assert.ok(card.sections.every(item=>allowed.has(item.id)&&enrolled.data.some(row=>Number(row.section_id)===item.id)));
+    const follow=await request('/assistant',{question:'What section are they enrolled in?',context:result.context});
+    assert.ok(card.sections.every(item=>follow.answer.includes(item.name)));
+    console.log(JSON.stringify({status:'PASSED',readOnly:true,student:true}));
+  }else if(process.argv.includes('--academic')){
     const quest=ground.quests.find(item=>item.active);
     assert.ok(quest&&counts.students,'Use an owned test class with active students and a published activity.');
     const task=`Task ${quest.quest_slot}`;

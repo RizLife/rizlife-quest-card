@@ -906,7 +906,7 @@ async function handleApi(req, res, url) {
     const assistantStarted=Date.now();
     try {
       const body=await parseBody(req,4096);
-      limitAssistant(teacher.id,typeof body?.resultPage==='string');
+      limitAssistant(teacher.id,typeof body?.resultPage==='string'||Number.isSafeInteger(body?.choice)||typeof body?.studentFollowUp==='string');
       const reply=await runAssistant({teacher,body,admin,access,getCode:readTeacherJoinCode,appUrl:config.appUrl});
       console.info('ask-rizal.request',{outcome:'ok',ms:Date.now()-assistantStarted,cards:reply.cards?.length||0});
       return send(res,200,reply,{'cache-control':'private, no-store'});

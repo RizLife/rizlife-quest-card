@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {runAssistant} from '../src/server/assistant.mjs';
 import {readAssistantActivity} from '../src/server/assistant-records.mjs';
+import {matchStudentNames} from '../src/server/assistant-students.mjs';
 
 const teacher={id:'owner',role:'teacher',active:true};
 const sections=[{id:1,name:'IT242',teacher_id:'owner',teacher_name:'Faculty A',owned:true},{id:2,name:'IT243',teacher_id:'other',teacher_name:'Faculty B',owned:false}];
@@ -14,6 +15,21 @@ function fixture({available=sections,codeData={active:true,code},activity}={}){
   const base={teacher,contextKey:'test-only-key',access:{sections:async()=>available},
     getCode:async(user,section)=>{owners.push([user,section]);return {section:available.find(item=>item.id===section),...codeData};},
     activity:activity|| (async selected=>selected.map(section=>({section,learners:new Map([['learner',{name:'Synthetic Learner',attempted:0,approved:0}]]),questCount:2,completed:0,pending:0,approved:0,progress:0,quests:[]})))};
+  base.findStudents=async(selected,lookup)=>{
+    const records=new Map();
+    for(const group of await base.activity(selected,true)){
+      for(const [id,learner] of group.learners){
+        const record=records.get(id)||{id,name:learner.name,sections:[],activities:[]};
+        record.sections.push(group.section);
+        const counts=[['completed',learner.approved],['pending',learner.pending||0],['returned',learner.returned||0]];
+        counts.push(['missing',Math.max(0,group.questCount-counts.reduce((sum,[,count])=>sum+count,0))]);
+        record.activities.push(...counts.flatMap(([status,count])=>Array.from({length:count},()=>({status}))));
+        records.set(id,record);
+      }
+    }
+    return lookup.id?{matches:[...records.values()].filter(row=>row.id===lookup.id)}:matchStudentNames(lookup.value,[...records.values()]);
+  };
+  base.readStudentProgress=async student=>({email:null,activities:student.activities});
   const ask=(data,body={},overrides={})=>runAssistant({...base,body:{question:`${data?.action==='invitation'?'Show the invitation code':'Look up'} ${data?.classNames?.join(' and ')||''}.`,...body},
     complete:async request=>{received.push(request);return {calls:(Array.isArray(data)?data:[data]).map(call),text:'Model greeting'};},...overrides});
   return {ask,received,owners};
@@ -111,9 +127,9 @@ test('named faculty, students, and activities return only verified matches',asyn
   const correctFaculty=await ask(plan('classes'),{question:'Which classes does Marta Santos teach?'});
   assert.equal(correctFaculty.cards[0].sections[0].id,2);
   const student=await ask(plan('student',{studentName:'Synthetic Learner'}),{question:'How is Synthetic Learner doing in IT242?'});
-  assert.equal(student.cards[0].students[0].name,'Synthetic Learner');
+  assert.equal(student.cards[0].student.name,'Synthetic Learner');
   const missingStudent=await ask(plan('student'),{question:'How is student “Missing Learner” doing in IT242?'});
-  assert.match(missingStudent.answer,/find Missing Learner/);
+  assert.match(missingStudent.answer,/find that student/);
   assert.deepEqual(missingStudent.cards,[]);
   const readQuests=async()=>[{id:22,section_id:1,title:'Rizal reflection',quest_slot:2}];
   const quest=await ask(plan('tasks'),{question:'Show task “Rizal reflection” in IT242.'},{readQuests});
@@ -175,10 +191,10 @@ test('student pronouns re-read records, explicit names override context and unkn
   const {ask}=fixture({activity:async selected=>{reads++;return selected.map(section=>({section,learners:new Map([['a',{name:'Ana Santos',attempted:1,approved:reads-1,pending:0,returned:1}]]),questCount:2,completed:0,pending:0,approved:0,progress:0,quests:[]}));}});
   const first=await ask(plan('student',{studentName:'Ana Santos'}),{question:'Show Ana Santos in IT242.'});
   const follow=await ask(plan('student',{previousStudent:true}),{question:'Kumusta ang progress niya?',context:first.context});
-  assert.equal(follow.cards[0].students[0].approved,1);
-  assert.equal(follow.cards[0].section.id,1);
+  assert.equal(follow.cards[0].stats.completed,1);
+  assert.equal(follow.cards[0].sections[0].id,1);
   const missing=await ask(plan('student',{studentName:'Missing Learner',previousStudent:true}),{question:'Show Missing Learner in IT242.',context:first.context});
-  assert.match(missing.answer,/find Missing Learner/);
+  assert.match(missing.answer,/find that student/);
   assert.deepEqual(missing.cards,[]);
   const noContext=await ask(plan('student',{previousStudent:true}),{question:'How is she doing?'});
   assert.match(noContext.answer,/Which student/);
@@ -231,7 +247,7 @@ test('separately quoted students and activities stay attached to their own looku
     ['ana',{name:'Ana Santos',attempted:1,approved:1}],['ben',{name:'Ben Cruz',attempted:0,approved:0}]
   ]),questCount:2,completed:0,pending:0,approved:1,progress:25,quests:[]}))});
   const result=await ask([plan('student',{studentName:'Ana Santos',classNames:['IT242']}),plan('student',{studentName:'Ben Cruz',classNames:['IT242']})],{question:'Show student "Ana Santos" and student "Ben Cruz" in IT242.'});
-  assert.deepEqual(result.cards.map(card=>card.students[0].name),['Ana Santos','Ben Cruz']);
+  assert.deepEqual(result.cards.map(card=>card.student.name),['Ana Santos','Ben Cruz']);
   const ambiguous=await ask(plan('student'),{question:'Show student "Ana Santos" and student "Ben Cruz" in IT242.'});
   assert.equal(ambiguous.cards.length,0);
   assert.match(ambiguous.answer,/which student/);
@@ -245,11 +261,11 @@ test('student follow-up uses stable identity after a rename and never substitute
   const first=await ask(plan('student',{studentName:'Ana Santos'}),{question:'Show Ana Santos in IT242.'});
   phase=1;
   const renamed=await ask(plan('student',{previousStudent:true}),{question:'How is she doing?',context:first.context});
-  assert.equal(renamed.cards[0].students[0].name,'Ana Reyes');
+  assert.equal(renamed.cards[0].student.name,'Ana Reyes');
   phase=2;
   const removed=await ask(plan('student',{previousStudent:true}),{question:'How is she doing?',context:first.context});
   assert.deepEqual(removed.cards,[]);
-  assert.match(removed.answer,/previously discussed student/);
+  assert.match(removed.answer,/find that student/);
 });
 
 test('model-selected conversational references resolve through the fresh access catalog',async()=>{

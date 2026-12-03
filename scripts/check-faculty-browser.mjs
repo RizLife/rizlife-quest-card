@@ -626,6 +626,18 @@ try {
       requests++;
       const body=route.request().postDataJSON();
       assert.equal('history' in body,false);
+      if(requests===12){
+        assert.equal(body.studentFollowUp,'missing');
+        assert.equal(body.context,'student-context');
+        return route.fulfill({json:{answer:'Test Learner has 1 missing activity.',context:'missing-activity-context',cards:[]}});
+      }
+      if(requests===11){
+        assert.equal(body.question,'Find Test Learner');
+        return route.fulfill({json:{answer:'Test Learner has 2 of 4 published activities verified.',context:'student-context',cards:[
+          {kind:'student_profile',student:{id:'10101010-1010-4010-8010-101010101010',name:'Test Learner',number:'APC-0042',email:null},
+            sections:[{id:1,name:'IT242',owned:true}],stats:{completed:2,pending:1,missing:1,returned:0},total:4}
+        ]}});
+      }
       if(requests===8){
         assert.match(body.question,/Task 2/);
         return route.fulfill({json:{answer:'Which class would you like me to check for Task 2?',context:'pick-context',cards:[
@@ -796,6 +808,18 @@ try {
     await panel.getByRole('button',{name:'Show less',exact:true}).click();
     assert.equal(await panel.locator('.assistant-roster li').count(),5);
     assert.equal(requests,10);
+    await composer.fill('Find Test Learner');
+    await panel.getByRole('button',{name:'Send message'}).click();
+    const profile=panel.getByRole('region',{name:'Test Learner'});
+    await profile.getByText('APC-0042').waitFor();
+    assert.equal(await profile.getByText('Unavailable').count(),1);
+    assert.match(await profile.getByRole('link',{name:'View student profile'}).getAttribute('href'),/10101010-1010-4010-8010-101010101010/);
+    assert.equal(await panel.locator('.assistant-messages').evaluate(node=>node.scrollWidth<=node.clientWidth),true);
+    await profile.scrollIntoViewIfNeeded();
+    await page.screenshot({path:resolve(output,'ask-rizal-student-profile-mobile.png')});
+    await profile.getByRole('button',{name:'Show missing activities'}).click();
+    await panel.getByText('Test Learner has 1 missing activity.').waitFor();
+    assert.ok(await profile.getByRole('button',{name:'Show missing activities'}).isDisabled());
     await panel.getByRole('button',{name:'Minimize Ask Rizal'}).click();
     await panel.waitFor({state:'hidden'});
   });
