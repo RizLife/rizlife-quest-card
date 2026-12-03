@@ -9,7 +9,21 @@ The application records the verified Supabase session and binds the account to t
 1. Use your existing **Rizlife** app registration. Copy its **Application (client) ID** from **Overview**. The screenshot shows `32458d63-8a65-4e81-a953-23e0967f18dd`.
 2. Keep **Supported account types** set to **Accounts in any organizational directory and personal Microsoft accounts**. The portal may summarize this as **All Microsoft account users**.
 3. Under **Authentication**, add a **Web** redirect URI. Copy the exact **Callback URL (for OAuth)** shown in the Supabase Azure provider panel. For the project in the screenshot, it is `https://cyjhicjpenmkgykihldm.supabase.co/auth/v1/callback`. Leave implicit grants and public client flows disabled.
-4. Configure `email` and `xms_edov` as optional **ID token** claims. If the portal does not offer `xms_edov` in **Token configuration**, add it to `optionalClaims.idToken` in the [app manifest](https://supabase.com/docs/guides/auth/social-sign-in/auth-azure). If APC restricts consent for school-managed accounts, its administrator may need to approve the app.
+4. Open **Manifest**. If the manifest has `"optionalClaims": null`, replace that property with the `optionalClaims` property from this example. If it already has other claims, add the two entries to `idToken` and preserve the existing entries. Save the manifest and start a fresh Microsoft sign-in from RizLife. Manifest changes take effect through Entra and require no Vercel redeploy. If APC restricts consent for school-managed accounts, its administrator may need to approve the app. [Supabase Azure setup guide](https://supabase.com/docs/guides/auth/social-sign-in/auth-azure#guarding-against-unverified-email-domains)
+
+   ```json
+   {
+     "optionalClaims": {
+       "idToken": [
+         {"name": "email", "source": null, "essential": false, "additionalProperties": []},
+         {"name": "xms_edov", "source": null, "essential": false, "additionalProperties": []}
+       ],
+       "accessToken": [],
+       "saml2Token": []
+     }
+   }
+   ```
+
 5. Under **Certificates & secrets**, create a client secret. Copy its **Value** directly into the Supabase dashboard. Record its expiration in your credential manager and rotate it before expiry.
 
 ## Supabase and Vercel
