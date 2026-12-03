@@ -254,7 +254,7 @@ function microsoftSignInButton() {
 function loginPage(microsoftMessage = '') {
   authLayout(`<form class="auth-card" id="login-form" onsubmit="signIn(event)" novalidate>
     <span class="auth-label dark">RizLife Academic Workspace</span><h1 class="auth-title" id="auth-title" tabindex="-1">Welcome back.</h1><p class="form-intro">Sign in to your RizLife account.</p>
-    ${microsoftStudentSignIn ? `<div class="microsoft-student-sign-in"><p class="microsoft-account-hint">Students, use your official APC Microsoft account.</p>${microsoftSignInButton()}${microsoftMessage ? `<p class="form-error microsoft-error" role="alert">${escapeHtml(microsoftMessage)}</p>` : ''}</div><h2 class="faculty-sign-in-heading">Faculty sign-in</h2>` : ''}
+    ${microsoftStudentSignIn ? `<div class="microsoft-student-sign-in"><p class="microsoft-account-hint">Students, sign in with your @student.apc.edu.ph Microsoft account.</p>${microsoftSignInButton()}${microsoftMessage ? `<p class="form-error microsoft-error" role="alert">${escapeHtml(microsoftMessage)}</p>` : ''}</div><h2 class="faculty-sign-in-heading">Faculty sign-in</h2>` : ''}
     <div class="form-field"><label for="login-email">Email address</label><input id="login-email" name="email" type="email" autocomplete="email" placeholder="name@apc.edu.ph" required maxlength="200" aria-describedby="login-email-error"><span class="field-error" id="login-email-error"></span></div>
     ${passwordControl('login-password','Password','current-password','aria-describedby="login-password-error"')}
     <p class="form-error" id="login-error" role="alert" aria-atomic="true"></p><button type="submit" class="button primary full" id="login-button">Sign in</button>

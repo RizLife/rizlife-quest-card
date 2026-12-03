@@ -5,7 +5,6 @@ const prefix = '/api/auth/microsoft';
 const verifierCookie = 'rizlife_ms_pkce';
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const studentEmail = /^[^@\s]+@student\.apc\.edu\.ph$/i;
-const personalTenant = '9188040d-6c67-4c5b-b112-36a304b66dad';
 
 // Call only with a Supabase-issued token after token exchange or getUser().
 export function sessionClaims(token) {
@@ -16,28 +15,26 @@ export function sessionClaims(token) {
   }
 }
 
-export function institutionalIdentity(user, tenant) {
-  if (!uuid.test(tenant) || tenant === personalTenant || !user?.email_confirmed_at) return null;
+export function institutionalIdentity(user) {
+  if (!user?.email_confirmed_at) return null;
   const email = user.email?.toLowerCase();
   if (!studentEmail.test(email || '')) return null;
   const identities = user.identities?.filter(({provider}) => provider === 'azure') || [];
   if (identities.length !== 1) return null;
   const identity = identities[0].identity_data;
   const claims = identity?.custom_claims;
-  return identity?.iss === `https://login.microsoftonline.com/${tenant}/v2.0`
-    && claims?.tid === tenant && uuid.test(claims.oid)
-    && [0, '0'].includes(claims.acct) && [true, 'true', '1'].includes(claims.xms_edov)
+  return uuid.test(claims?.tid) && identity.iss === `https://login.microsoftonline.com/${claims.tid}/v2.0`
+    && uuid.test(claims.oid) && [true, 'true', '1'].includes(claims.xms_edov)
     && identity.email_verified === true && identity.email?.toLowerCase() === email ? claims : null;
 }
 
 export function microsoftAuth({admin, config, createAuthClient, fetchToken = fetch}) {
-  const tenant = config.microsoftTenant;
-  const enabled = Boolean(tenant);
+  const enabled = config.microsoftStudentSignIn === true;
   const linkRequired = () => new HttpError(401, 'Students must sign in with their official APC Microsoft account.');
   const cookie = (value, age) => `${verifierCookie}=${value}; Path=${prefix}; HttpOnly; SameSite=Lax; Max-Age=${age}${new URL(config.appUrl).protocol === 'https:' ? '; Secure' : ''}`;
 
   function begin(host) {
-    if (!uuid.test(tenant) || tenant === personalTenant) return {location:'/?microsoft=unavailable'};
+    if (!enabled) return {location:'/?microsoft=unavailable'};
     const appOrigin = new URL(config.appUrl);
     if (host !== appOrigin.host) return {location:new URL(`${prefix}/start`, appOrigin).href};
     const verifier = randomBytes(32).toString('base64url');
@@ -73,11 +70,11 @@ export function microsoftAuth({admin, config, createAuthClient, fetchToken = fet
     }
     const session = await response.json();
     const {data:{user}, error} = await createAuthClient().auth.getUser(session.access_token);
-    const identity = institutionalIdentity(user, tenant);
+    const identity = institutionalIdentity(user);
     const sessionId = sessionClaims(session.access_token).session_id;
     if (error || !identity || !uuid.test(sessionId)) return {location:'/?microsoft=denied', cookies};
     const {data:location, error:recordError} = await admin.rpc('record_student_microsoft_session', {
-      p_user:user.id, p_session:sessionId, p_tenant:tenant, p_subject:identity.oid,
+      p_user:user.id, p_session:sessionId, p_tenant:identity.tid, p_subject:identity.oid,
     });
     if (recordError) throw recordError;
     if (!location) return {location:'/?microsoft=denied', cookies};
@@ -85,11 +82,11 @@ export function microsoftAuth({admin, config, createAuthClient, fetchToken = fet
   }
 
   async function requireInstitutionalSession(user, token) {
-    const identity = institutionalIdentity(user, tenant);
+    const identity = institutionalIdentity(user);
     const sessionId = sessionClaims(token).session_id;
     if (!identity || !uuid.test(sessionId)) throw linkRequired();
     const {data, error} = await admin.from('student_microsoft_sessions').select('id')
-      .eq('id', sessionId).eq('user_id', user.id).eq('tenant_id', tenant).eq('subject_id', identity.oid).maybeSingle();
+      .eq('id', sessionId).eq('user_id', user.id).eq('tenant_id', identity.tid).eq('subject_id', identity.oid).maybeSingle();
     if (error) throw error;
     if (!data) throw linkRequired();
     return {identity, sessionId};
@@ -102,7 +99,7 @@ export function microsoftAuth({admin, config, createAuthClient, fetchToken = fet
     if (error || !user) throw linkRequired();
     const {identity, sessionId} = await requireInstitutionalSession(user, token);
     const {data, error:setupError} = await admin.rpc('complete_student_microsoft_setup', {
-      p_user:user.id, p_session:sessionId, p_tenant:tenant,
+      p_user:user.id, p_session:sessionId, p_tenant:identity.tid,
       p_name:payload?.name ?? null, p_student_number:payload?.studentNumber ?? null,
       p_code_hash:payload?.codeHash ?? null,
     });

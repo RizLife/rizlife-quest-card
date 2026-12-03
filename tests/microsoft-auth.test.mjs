@@ -13,30 +13,37 @@ const session = '44444444-4444-4444-8444-444444444444';
 const teacher = '55555555-5555-4555-8555-555555555555';
 const otherStudent = '66666666-6666-4666-8666-666666666666';
 const otherSession = '77777777-7777-4777-8777-777777777777';
+const consumerTenant = '9188040d-6c67-4c5b-b112-36a304b66dad';
 const email = 'qa@student.apc.edu.ph';
 const identity = {iss:`https://login.microsoftonline.com/${tenant}/v2.0`, email, email_verified:true,
-  custom_claims:{tid:tenant, oid:subject, acct:0, xms_edov:'1', given_name:'Juana'}};
+  custom_claims:{tid:tenant, oid:subject, xms_edov:'1', given_name:'Juana'}};
 const user = {id:actor, email, email_confirmed_at:'2026-01-01', identities:[{provider:'azure', identity_data:identity}]};
 const jwt = method => `header.${Buffer.from(JSON.stringify({session_id:session, amr:[{method}]})).toString('base64url')}.signature`;
 
-test('institutional sign-in requires provider-issued member, tenant and verified school email claims', () => {
-  assert.equal(institutionalIdentity(user, tenant).given_name, 'Juana');
-  for (const patch of [{acct:1}, {tid:otherStudent}, {xms_edov:false}, {oid:undefined}]) {
+test('Microsoft sign-in accepts multiple issuers with a verified APC student email', () => {
+  assert.equal(institutionalIdentity(user).given_name, 'Juana');
+  for (const issuerTenant of [otherStudent, consumerTenant]) {
+    const altered = {...identity, iss:`https://login.microsoftonline.com/${issuerTenant}/v2.0`, custom_claims:{...identity.custom_claims,tid:issuerTenant}};
+    assert.equal(institutionalIdentity({...user,identities:[{provider:'azure',identity_data:altered}]}).tid,issuerTenant);
+  }
+  for (const patch of [{tid:otherStudent}, {xms_edov:false}, {oid:undefined}]) {
     const altered = {...identity, custom_claims:{...identity.custom_claims,...patch}};
-    assert.equal(institutionalIdentity({...user, identities:[{provider:'azure', identity_data:altered}]}, tenant), null);
+    assert.equal(institutionalIdentity({...user, identities:[{provider:'azure', identity_data:altered}]}), null);
   }
-  for (const invalidEmail of ['qa@gmail.com', 'qa@student.apc.edu.ph.example.com', 'qa@@student.apc.edu.ph', 'qa@apc.edu.ph']) {
-    assert.equal(institutionalIdentity({...user,email:invalidEmail,identities:[{provider:'azure',identity_data:{...identity,email:invalidEmail}}]}, tenant), null);
+  for (const invalidEmail of ['qa@gmail.com', 'qa@outlook.com', 'qa@student.apc.edu.ph.example.com', 'qa@@student.apc.edu.ph', 'qa@apc.edu.ph']) {
+    const altered = {...identity,email:invalidEmail,iss:`https://login.microsoftonline.com/${consumerTenant}/v2.0`,custom_claims:{...identity.custom_claims,tid:consumerTenant}};
+    assert.equal(institutionalIdentity({...user,email:invalidEmail,identities:[{provider:'azure',identity_data:altered}]}), null);
   }
-  assert.equal(institutionalIdentity({...user,identities:[],user_metadata:identity}, tenant), null);
-  assert.equal(institutionalIdentity(user, '9188040d-6c67-4c5b-b112-36a304b66dad'), null);
+  assert.equal(institutionalIdentity({...user,identities:[],user_metadata:identity}), null);
+  assert.equal(institutionalIdentity({...user,identities:[{provider:'azure',identity_data:{...identity,email_verified:false}}]}),null);
 });
 
 test('the PKCE flow exchanges only a browser-bound code, with fixed redirects for failure and success', async () => {
   let exchanged;
   let recorded;
-  const config = {microsoftTenant:tenant, appUrl:'https://rizlife.test', supabaseUrl:'https://db.test', publicKey:'publishable'};
-  const auth = microsoftAuth({config, createAuthClient:() => ({auth:{getUser:async () => ({data:{user}})}}),
+  let signedInUser = user;
+  const config = {microsoftStudentSignIn:true, appUrl:'https://rizlife.test', supabaseUrl:'https://db.test', publicKey:'publishable'};
+  const auth = microsoftAuth({config, createAuthClient:() => ({auth:{getUser:async () => ({data:{user:signedInUser}})}}),
     admin:{rpc:async (...args) => {recorded = args; return {data:'setup'};}},
     fetchToken:async (url, options) => {
       exchanged = {url:url.href,...JSON.parse(options.body)};
@@ -56,6 +63,13 @@ test('the PKCE flow exchanges only a browser-bound code, with fixed redirects fo
   assert.equal((await auth.callback({headers:{}},callback)).location, '/?microsoft=expired');
   assert.equal((await auth.callback(request,new URL('?error=access_denied',callback))).location, '/?microsoft=cancelled');
   assert.equal(exchanged, undefined);
+  signedInUser = {...user,email:'qa@outlook.com'};
+  const denied = await auth.callback(request,callback);
+  assert.equal(denied.location,'/?microsoft=denied');
+  assert.equal(denied.session,undefined);
+  assert.equal(recorded,undefined);
+  await assert.rejects(auth.setupAccount({headers:{cookie:`rizlife_access=${jwt('oauth')}`}}),{status:401});
+  signedInUser = user;
   const result = await auth.callback(request,callback);
   assert.equal(result.location, '/student-setup');
   assert.match(result.cookies[0], /Max-Age=0/);
@@ -70,7 +84,7 @@ test('workspace API rejects expired, unbound and incomplete student sessions whi
     return {select(){return this;}, eq(){return this;}, async maybeSingle(){return {data:table === 'profiles' ? profile : sessionAllowed ? {id:session} : null};}};
   }};
   const createAuthClient = () => ({auth:{getUser:async token => token === 'expired' ? {data:{user:null},error:{}} : {data:{user}}}});
-  const microsoft = microsoftAuth({config:{microsoftTenant:tenant},admin,createAuthClient});
+  const microsoft = microsoftAuth({config:{microsoftStudentSignIn:true},admin,createAuthClient});
   const authorize = createAuthorizer({admin,createAuthClient,microsoft});
   const request = (token) => ({headers:{authorization:`Bearer ${token}`}});
   await assert.rejects(authorize(request('expired')), {status:401});
@@ -99,11 +113,17 @@ test('SQL migration enforces approval, enrollment association, unique IDs and se
     grant usage on schema auth to authenticated;
   `);
   await db.exec(await readFile(new URL('../supabase/schema.sql',import.meta.url),'utf8'));
-  await db.exec(await readFile(new URL('../supabase/student-microsoft-auth-migration.sql',import.meta.url),'utf8'));
+  const migration = await readFile(new URL('../supabase/student-microsoft-auth-migration.sql',import.meta.url),'utf8');
+  await db.exec(migration);
   await db.query('insert into public.student_microsoft_settings(tenant_id) values ($1)',[tenant]);
+  await db.exec('alter table public.student_microsoft_settings alter column tenant_id set not null');
+  await db.exec(migration);
   await db.query('insert into auth.users values ($1,$2,now()),($3,$4,now()),($5,$6,now())',
     [actor,email,teacher,'faculty@apc.edu.ph',otherStudent,'enrolled@student.apc.edu.ph']);
   await db.query('insert into auth.identities values ($1,\'azure\',$2)',[actor,JSON.stringify(identity)]);
+  const otherIdentity = {...identity, email:'enrolled@student.apc.edu.ph', iss:`https://login.microsoftonline.com/${otherStudent}/v2.0`,
+    custom_claims:{...identity.custom_claims, tid:otherStudent, oid:otherStudent}};
+  await db.query('insert into auth.identities values ($1,\'azure\',$2)',[otherStudent,JSON.stringify(otherIdentity)]);
   await db.query('insert into auth.sessions values ($1,$2),($3,$4)',[session,actor,otherSession,otherStudent]);
   await db.query("insert into public.profiles(id,name,role) values ($1,'APC Faculty','teacher'),($2,'Enrolled Student','student')",[teacher,otherStudent]);
   await db.query("insert into public.sections(id,teacher_id,name) values (1,$1,'IT243')",[teacher]);
@@ -113,22 +133,26 @@ test('SQL migration enforces approval, enrollment association, unique IDs and se
   const value = async (sql, args) => (await db.query(sql,args)).rows[0].result;
   const hook = (id, authentication_method) => value('select public.rizlife_student_access_token_hook($1) result',[JSON.stringify({user_id:id,authentication_method,claims:{}})]);
   assert.deepEqual(await hook(actor,'oauth'),{claims:{}});
+  assert.deepEqual(await hook(otherStudent,'oauth'),{claims:{}});
+  await db.query("update auth.users set email = 'not-a-student@outlook.com' where id = $1",[otherStudent]);
+  assert.equal((await hook(otherStudent,'oauth')).error.http_code,403);
+  await db.query("update auth.users set email = 'enrolled@student.apc.edu.ph' where id = $1",[otherStudent]);
   assert.equal((await hook(teacher,'oauth')).error.http_code,403);
   assert.equal((await hook(otherStudent,'password')).error.http_code,403);
   assert.deepEqual(await hook(teacher,'password'),{claims:{}});
 
-  const record = (id, sid, oid = subject) => value('select public.record_student_microsoft_session($1,$2,$3,$4) result',[id,sid,tenant,oid]);
-  const setup = (number = null, hash = null, id = actor, sid = session) => value('select public.complete_student_microsoft_setup($1,$2,$3,$4,$5,$6) result',[id,sid,tenant,number ? 'APC Student' : null,number,hash]);
+  const record = (id, sid, oid = subject, issuerTenant = tenant) => value('select public.record_student_microsoft_session($1,$2,$3,$4) result',[id,sid,issuerTenant,oid]);
+  const setup = (number = null, hash = null, id = actor, sid = session, issuerTenant = tenant) => value('select public.complete_student_microsoft_setup($1,$2,$3,$4,$5,$6) result',[id,sid,issuerTenant,number ? 'APC Student' : null,number,hash]);
   assert.deepEqual(await setup(),{status:'denied'});
   assert.equal(await record(actor,session),'setup');
   assert.equal(await record(otherStudent,otherSession),null);
-  assert.equal(await record(otherStudent,otherSession,otherStudent),'setup');
+  assert.equal(await record(otherStudent,otherSession,otherStudent,otherStudent),'setup');
   assert.deepEqual(await setup(),{status:'setup',needsCode:true});
   assert.deepEqual(await setup('2026-12345','wrong'),{status:'invalid_code'});
   assert.deepEqual(await setup('2026-12345',codeHash),{status:'pending'});
   assert.deepEqual(await setup('2026-12345',codeHash),{status:'pending'});
-  await assert.rejects(setup('2026-12345',null,otherStudent,otherSession),{code:'23505'});
-  assert.deepEqual(await setup('2026-67890',null,otherStudent,otherSession),{status:'ready'});
+  await assert.rejects(setup('2026-12345',null,otherStudent,otherSession,otherStudent),{code:'23505'});
+  assert.deepEqual(await setup('2026-67890',null,otherStudent,otherSession,otherStudent),{status:'ready'});
   assert.equal(await value('select count(*)::int result from public.section_students where student_id = $1',[otherStudent]),1);
 
   async function readOwnProfile(sid) {
