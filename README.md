@@ -187,12 +187,13 @@ academic records or production data are changed by this migration.
 ### Ask Rizal
 
 Ask Rizal uses the existing `OPENROUTER_API_KEY` in the local environment and
-Vercel. The same DeepSeek V4 Flash model replies to greetings and selects
+Vercel. The existing DeepSeek V4 Flash model selects
 validated read-only tools for faculty questions. The server resolves classes,
 calculates counts, checks permissions, and builds the response cards. Academic
 records and invitation codes from Supabase stay on the RizLife server and the
 authorized browser. The provider receives the current question with common
-private identifiers redacted and the previous lookup type, without the chat transcript.
+private identifiers redacted, the previous lookup type, and whether a student
+reference exists, without the chat transcript. Simple greetings are handled locally.
 
 The faculty workspace supports class search, progress, pending reviews,
 published quests, and owner-only invitation codes. RizLife has no quest due-date
@@ -205,6 +206,24 @@ Ask Rizal binds explicit section identifiers from the current message before it
 can use page or conversation references. A failed lookup clears the prior class
 selection. Named lookups confirm the supplied name against authorized records.
 Invitation cards and their Copy buttons verify the returned class identity.
+
+Student references use signed, user-bound IDs and are resolved against fresh
+enrollment data. Lookups include missing/returned work, student lists across
+accessible classes, reviewer-attributed approvals, weighted class analytics,
+and published quest completion rankings. Up to four distinct lookups can be
+handled per question. Simple enrollment counts avoid fetching quest attempts.
+Progress percentages use verified published quest assignments; completed
+students and completed class enrollments are labeled separately. Review totals
+include latest attempts for unpublished quests as well.
+
+The server loads `.env.local` before `.env`, while deployment environment values
+retain priority. Run `npm run test:assistant:live` for real authenticated HTTP
+checks against the configured database and AI service. This requires
+`RIZLIFE_QA_OWNER_EMAIL` and `RIZLIFE_QA_OWNER_PASSWORD` for an authorized test
+teacher with an owned class, plus the existing Supabase and OpenRouter settings.
+The script reads academic records and creates no accounts or academic data.
+Successful response artifacts are saved under ignored `.openai/assistant-qa/`.
+See the Ask Rizal audit in `docs/implementation-review.md` for validation limits.
 
 `node scripts/check-staging-collaboration.mjs` exercises the actual local HTTP
 server against a separately designated development/staging Supabase project.

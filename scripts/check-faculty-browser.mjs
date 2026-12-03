@@ -626,6 +626,17 @@ try {
       requests++;
       const body=route.request().postDataJSON();
       assert.equal('history' in body,false);
+      if(requests===6){
+        assert.equal(body.question,'List IT242 quests and progress.');
+        assert.equal(body.context,null);
+        const section={id:1,name:'Illustrative IT242',facultyName:'Faculty fixture',owned:true};
+        return route.fulfill({json:{answer:'Verified class and quest progress.',context:'fresh-context',cards:[
+          {kind:'quest_progress',rows:[{section,title:'Reflection',approved:1,students:4,progress:25}]},
+          {kind:'summary',rows:[{section,students:4,notStarted:1,completed:1,pending:2,approved:3,progress:25}]},
+          {kind:'students',section,heading:'Student quest progress',questCount:2,students:[{name:'Synthetic learner',approved:0,missing:1,pending:0,returned:1}]},
+          {kind:'shortcut',destination:'reviews'}
+        ]}});
+      }
       if(requests===4){
         assert.equal(body.question,'How about for IT241?');
         return route.fulfill({json:{answer:'I couldn’t find IT241 among your accessible classes. Please double-check the section name.',context:'missing-target',cards:[]}});
@@ -660,6 +671,7 @@ try {
     await panel.getByText('Rizal is preparing a response…').waitFor();
     assert.notEqual(await panel.locator('.assistant-typing i').first().evaluate(node=>getComputedStyle(node).animationName),'none');
     assert.ok(await panel.getByRole('button',{name:'Send message'}).isDisabled());
+    assert.ok(await panel.getByRole('button',{name:'Start a new conversation'}).isDisabled());
     release();
     await panel.getByText('Class progress',{exact:true}).waitFor();
     assert.equal(await panel.locator('.assistant-bubble ul li').count(),2);
@@ -725,6 +737,20 @@ try {
     await page.setViewportSize({width:390,height:700});
     await answer.scrollIntoViewIfNeeded();
     await page.screenshot({path:resolve(output,'ask-rizal-missing-class.png')});
+    await panel.getByRole('button',{name:'Start a new conversation'}).click();
+    assert.equal(await panel.locator('.assistant-message').count(),0);
+    assert.equal(await panel.locator('.assistant-card').count(),0);
+    assert.equal(requests,5);
+    await composer.fill('List IT242 quests and progress.');
+    await panel.getByRole('button',{name:'Send message'}).click();
+    await panel.getByText('Verified class and quest progress.').waitFor();
+    assert.equal(await panel.locator('.assistant-card').count(),3);
+    assert.equal(await panel.locator('progress').count(),2);
+    assert.equal(await panel.getByText('1 missing · 0 pending review · 1 returned').count(),1);
+    assert.equal(await panel.getByRole('link',{name:'Open Reviews',exact:true}).count(),1);
+    assert.equal(await panel.locator('.assistant-messages').evaluate(node=>node.scrollWidth<=node.clientWidth),true);
+    await panel.getByRole('heading',{name:'Quest completion'}).scrollIntoViewIfNeeded();
+    await page.screenshot({path:resolve(output,'ask-rizal-progress-mobile.png')});
     await panel.getByRole('button',{name:'Minimize Ask Rizal'}).click();
     await panel.waitFor({state:'hidden'});
   });

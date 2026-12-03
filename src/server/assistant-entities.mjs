@@ -59,5 +59,9 @@ export function matchNamedRecords(name,records,label){
 }
 
 export function quotedEntity(question,type){
-  return question.match(new RegExp(quotedPattern(quotedLabels[type]),'iu'))?.[1];
+  return quotedEntities(question,type)[0];
+}
+
+export function quotedEntities(question,type){
+  return [...question.matchAll(new RegExp(quotedPattern(quotedLabels[type]),'giu'))].map(match=>match[1]);
 }

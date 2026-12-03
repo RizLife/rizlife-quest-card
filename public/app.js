@@ -1543,7 +1543,7 @@ function assistantAnswerHtml(text){
 
 function assistantMessageHtml(message,previous){
   const assistant=message.role==='assistant',grouped=previous?.role===message.role;
-  const cards=assistant&&Array.isArray(message.cards)?message.cards.slice(0,2).map(assistantCard).join(''):'';
+  const cards=assistant&&Array.isArray(message.cards)?message.cards.slice(0,4).map(assistantCard).join(''):'';
   return `<div class="assistant-message ${assistant?'assistant':'user'}${grouped?' grouped':''}${cards?' assistant-structured':''}">
     <div>${grouped?'':`<span>${assistant?'Ask Rizal':'You'}</span>`}
     <div class="assistant-bubble">${assistant?assistantAnswerHtml(message.text):`<p class="preserve-lines">${escapeHtml(message.text)}</p>`}</div>${cards}</div></div>`;
@@ -1575,11 +1575,13 @@ function assistantCard(card){
     case 'summary':
     case 'comparison': return box(card.kind==='comparison'?'Compare classes':'Class progress',`<div class="assistant-summary-grid">${list(card.rows,8).map(row=>`<article><h4>${text(row.section?.name)}</h4><p>${text(row.section?.facultyName)}</p>
       <dl><div><dt>Enrolled</dt><dd>${count(row.students)}</dd></div><div><dt>Completed</dt><dd>${count(row.completed)}</dd></div>
-      <div><dt>Pending reviews</dt><dd>${count(row.pending)}</dd></div><div><dt>Approved</dt><dd>${count(row.approved)}</dd></div><div><dt>Quest progress</dt><dd>${Number.isFinite(row.progress)?`${count(row.progress)}%`:'—'}</dd></div></dl>${link(row.section,'class','Open class')}</article>`).join('')}</div>`,'Enrollments and latest quest submissions');
+      ${Number.isSafeInteger(row.notStarted)?`<div><dt>No submissions yet</dt><dd>${count(row.notStarted)}</dd></div>`:''}<div><dt>Pending reviews</dt><dd>${count(row.pending)}</dd></div><div><dt>Approved</dt><dd>${count(row.approved)}</dd></div><div><dt>Quest progress</dt><dd>${Number.isFinite(row.progress)?`${count(row.progress)}%`:'—'}</dd></div></dl>${Number.isSafeInteger(row.progress)?`<progress max="100" value="${Math.max(0,Math.min(100,row.progress))}" aria-label="${text(row.section?.name)} verified quest assignments">${count(row.progress)}%</progress>`:''}${link(row.section,'class','Open class')}</article>`).join('')}</div>`,'Active enrollments; progress counts published quest assignments. Review totals include unpublished quests.');
     case 'reviews': return box('Review workload',`<p>${count(card.pending)} pending · ${count(card.approved)} approved</p>
       ${list(card.classes,5).length?`<ul>${list(card.classes,5).map(row=>`<li>${link(row.section,'reviews',text(row.section?.name))}<strong>${count(row.pending)} pending</strong></li>`).join('')}</ul>`:''}
       ${list(card.rows,8).length?`<ul>${list(card.rows,8).map(row=>`<li><span>${text(row.title)} <small>${text(row.section?.name)}</small></span><strong>${count(row.pending)} pending</strong></li>`).join('')}</ul>`:''}${card.moreActivities?'<p>Showing the first eight activities.</p>':''}`,'Latest submissions');
-    case 'students': return box(card.heading,`<p>${text(card.section?.name)}</p><ul>${list(card.students,10).map(student=>`<li><span>${text(student.name)}</span><strong>${count(student.approved)}/${count(card.questCount)} verified</strong></li>`).join('')}</ul>${link(card.section,'class','Open class roster')}`,'Active enrollments and published quests');
+    case 'students': return box(card.heading,`<p>${text(card.section?.name)}</p><ul>${list(card.students,10).map(student=>`<li><span>${text(student.name)}</span><strong>${count(student.approved)}/${count(card.questCount)} verified</strong>${Number.isSafeInteger(student.missing)?`<small>${count(student.missing)} missing · ${count(student.pending)} pending review · ${count(student.returned)} returned</small>`:''}</li>`).join('')}</ul>${link(card.section,'class','Open class roster')}`,'Active enrollments and published quests');
+    case 'student_groups': return box(card.heading,`<ul>${list(card.rows,10).map(row=>`<li><span>${text(row.name)}</span><strong>${count(row.approved)}/${count(row.questCount)} verified</strong><small>${count(row.missing)} missing · ${count(row.pending)} pending review · ${count(row.returned)} returned</small>${link(row.section,'class',text(row.section?.name))}</li>`).join('')}</ul>`,'Active class enrollments and published quests; students may appear in more than one class');
+    case 'quest_progress': return box('Quest completion',`<ul>${list(card.rows,10).map(row=>`<li><span>${text(row.title)} <small>${text(row.section?.name)}</small></span><strong>${count(row.approved)}/${count(row.students)} verified</strong>${Number.isSafeInteger(row.progress)?`<progress max="100" value="${Math.max(0,Math.min(100,row.progress))}" aria-label="${text(row.title)} completion">${count(row.progress)}%</progress><small>${count(row.progress)}% complete</small>`:'<small>No active enrollments</small>'}${link(row.section,'tasks','Open quests')}</li>`).join('')}</ul>`,'Published quests and latest verified submissions');
     case 'tasks': return box('Published quests',`<ul>${list(card.rows,10).map(row=>`<li><span>${count(row.slot)}. ${text(row.title)}</span>${link(row.section,'tasks',text(row.section?.name))}</li>`).join('')}</ul>`,'Published class quests');
     case 'shortcut': {
       const destinations={class:['#class?scope=owned','Open Classes'],shared:['#class?scope=shared','Open Shared classes'],reviews:['#reviews?scope=owned','Open Reviews'],tasks:['#tasks','Open Tasks']};
@@ -1655,7 +1657,7 @@ function assistantWidget(student) {
   if (!state.assistantMessages.length) state.assistantMessages=[{role:'assistant',text:'Ask me about class progress, navigating RizLife, or reviewing submissions.'}];
   return `<section class="assistant-panel ${state.assistantOpen?'open':''}" id="rizal-assistant" aria-labelledby="assistant-title" tabindex="-1" onkeydown="assistantKeydown(event)" ${state.assistantOpen?'':'hidden'}>
     <header class="assistant-head"><div class="assistant-identity"><span class="assistant-head-avatar"><img src="assets/rizal-assistant.webp" alt=""></span><div><h2 id="assistant-title">Ask Rizal</h2><p>Faculty assistant</p></div></div>
-    <div class="assistant-header-actions"><button class="icon-btn" type="button" onclick="toggleAssistant(false)" aria-label="Minimize Ask Rizal" title="Minimize">${icons.minimize}</button>
+    <div class="assistant-header-actions"><button class="icon-btn" type="button" onclick="resetAssistantConversation()" aria-label="Start a new conversation" title="New conversation" ${state.assistantSending?'disabled':''}>${icons.plus}</button><button class="icon-btn" type="button" onclick="toggleAssistant(false)" aria-label="Minimize Ask Rizal" title="Minimize">${icons.minimize}</button>
     <button class="icon-btn assistant-close" type="button" onclick="toggleAssistant(false)" aria-label="Close Ask Rizal" title="Close">${icons.close}</button></div></header>
     <div class="assistant-messages" role="log" aria-label="Conversation" tabindex="0">${assistantConversation(state.assistantSending)}</div>
     <div class="assistant-feedback"><p class="assistant-error form-error" role="alert">${escapeHtml(state.assistantFailure?.message||'')}</p><button type="button" class="text-button assistant-retry" onclick="retryAssistant()" ${state.assistantFailure?.retryable?'':'hidden'}>Retry message</button></div>
@@ -1763,6 +1765,15 @@ function retryAssistant(){
   if(failure?.retryable)void sendAssistantText(failure.text,failure);
 }
 
+function resetAssistantConversation(){
+  if(state.assistantSending||state.user?.role!=='teacher')return;
+  state.assistantContext=null;
+  state.assistantMessages=[{role:'assistant',text:'Ask me about class progress, navigating RizLife, or reviewing submissions.'}];
+  showAssistantFeedback(null);
+  renderAssistantMessages(false,true);
+  document.getElementById('assistant-input')?.focus();
+}
+
 async function sendAssistantText(text,retry=null) {
   text=text.trim();
   if(!text||state.assistantSending||state.user?.role!=='teacher')return;
@@ -1797,6 +1808,8 @@ async function sendAssistantText(text,retry=null) {
 function setAssistantControlsDisabled(disabled) {
   const input=document.getElementById('assistant-input');
   if(input)input.readOnly=disabled;
+  const reset=document.querySelector('[aria-label="Start a new conversation"]');
+  if(reset)reset.disabled=disabled;
   syncAssistantComposer();
 }
 

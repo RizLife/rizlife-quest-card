@@ -992,3 +992,74 @@ The existing modal, copy control, replacement confirmation and revoke control ar
 POST creation now sends `replace:false`. It reuses an existing active code and retries uniqueness conflicts without revocation, so concurrent or repeated creation requests do not silently replace a code. Explicit regeneration sends `replace:true` and retains the existing replacement RPC/compatibility path. The existing unique hash and one-active-code-per-section indexes, server teacher/ownership checks, and table grants remain authoritative. Student registration and code redemption were not changed. No SQL migration is required.
 
 Validation includes backend helper tests for concurrent creation, per-section persistence and legacy-code protection; endpoint tests for student/non-owner rejection; and local PostgreSQL checks for uniqueness, owner-only replacement, rollback on replacement failure, and denied student table/RPC access. The loopback browser script covers loading/errors, create, immediate label update, actual clipboard readback, view, refresh, replace, revoke, regenerate, shared-class UI and 375/768/1440px layouts. Browser responses are isolated fixtures; these are not live Supabase integration results. No genuine academic records were changed.
+
+## Ask Rizal grounding and reliability audit — 3 December 2026
+
+Implementation is complete for the changes described below. Release acceptance remains incomplete: authenticated conversations against real faculty records could not be run without a test teacher login, and this machine cannot currently connect to OpenRouter. These limits must not be treated as passing live tests.
+
+### Architecture and findings
+
+The existing implementation already used OpenRouter tool calls, server-side faculty authorization, a fresh accessible-class catalog, signed conversation state, and deterministic card rendering. The main problems were gaps in entity binding, conversational state, metric definitions, and query selection.
+
+| Issue / root cause | Implemented improvement |
+| --- | --- |
+| Student follow-ups had no persistent identity; retaining only a name could later select a namesake | Store a signed student ID, re-read active enrollments, follow renames, and refuse substitution after removal |
+| Multiple quoted students or activities always used the first quoted name | Bind each tool call to its own explicitly quoted entity; clarify unbound requests |
+| Conversational references depended heavily on a small set of phrases | Accept validated model-selected references after explicit entity and scope checks; retain up to 24 class IDs |
+| Incomplete progress was labeled as merely awaiting verification | Separate verified work, pending teacher review, missing submissions, and returned work |
+| Student lists unnecessarily required one class | Retrieve lists across authorized classes and distinguish unique students from class enrollments |
+| Reviewer totals could be mistaken for the signed-in teacher's approvals | Add reviewer-attributed counts using `reviewed_by`; explicitly describe the latest-attempt and scope limits |
+| Simple enrollment counts fetched activity records | Add a narrow enrollment reader that queries only membership and active student IDs |
+| Empty classes still fetched submissions | Skip attempt retrieval when no members exist |
+| Quest completion rankings and weighted analytics were absent | Calculate published quest rates, weighted assignment completion, completed enrollment percentages, and ranked class summaries |
+| Greetings consumed paid provider requests | Handle simple English/Filipino greetings locally |
+| Two-call and two-card limits dropped larger compound requests | Permit up to four validated calls/cards and reuse identical reads within a request |
+| No way to explicitly reset stale conversational references | Add an accessible new-conversation control that clears context and retry state |
+| `.env.local` was not loaded by the runtime | Load `.env.local`, then `.env`, preserving deployment-injected values |
+| Assistant modules were absent from the existing syntax command | Add `check:assistant` and include it in `npm run check` |
+
+### Factual definitions and supported behavior
+
+Progress uses active student enrollments and published quests. Assignment completion is verified published assignments divided by possible published assignments, weighted across classes. A completed class enrollment has every published quest verified. A class with no published quests or no enrolled students has no meaningful assignment percentage and displays no invented rate. Cross-class lists label enrollment counts so one student in multiple classes is not silently treated as multiple unique students.
+
+Review workload includes the latest attempt for each student/quest, including unpublished quests, matching the existing review workflow. Personal approvals are attributed to the actual reviewer and limited to latest attempts from active enrollments in the selected scope; this is not a lifetime review-event count. Missing or returned work is distinguished from submissions waiting on teacher verification.
+
+The existing model and provider are retained. The model interprets English, Filipino, and Taglish into allowlisted read operations. Backend calculations construct academic facts and cards. Some Filipino/Taglish responses are localized; clarification and help text can still appear in English. Real model language quality remains unverified while the provider is unreachable.
+
+RizLife has no structured quest deadline field, so deadline requests explain that limitation. The assistant offers portal navigation instructions but has no tool to enroll students, approve work, change grades, or alter academic records.
+
+### Security and performance safeguards
+
+- Active teacher authentication precedes assistant body parsing, record reads, and paid model calls. Existing campus/shared review policies remain authoritative.
+- Explicit classes and named entities take priority over prior context. Missing, ambiguous, inaccessible, and mismatched targets never fall back to the first class. The class catalog cannot safely prove whether a record outside its authorized scope exists; missing-class wording therefore describes accessible classes.
+- Invitation codes are owner-only. Card identity and current copy requests verify the class again. Failed record reads propagate as errors instead of becoming empty academic results.
+- Model output is a strictly validated allowlist, with no arbitrary SQL, identifiers supplied by the model, or write operations. User-provided names must match the current request; retrieved academic records are not sent back to the model.
+- Common private identifiers in user text are redacted before provider requests. No conversation transcript is sent. Signed context is user-bound, expires after 20 minutes, and contains IDs rather than copied academic statistics.
+- Assistant request bodies are limited to 4 KiB. Existing upload limits retain their previous behavior. HTML is escaped, navigation targets are generated locally, and responses are not cached.
+- Provider requests have a shared 19-second budget and one bounded retry only for a truncated response. Record-reader queries share an 8-second abort signal per read operation. The legacy catalog/code helpers still have their existing client behavior; this is not a new global end-to-end database deadline.
+- Catalog, activity, quest, and code reuse is confined to one request. Dynamic academic data is re-read on the next question. Queries retain bounded pagination and ID batching.
+- Existing per-user rate limiting and in-flight protection are retained. They are process-local and do not provide a distributed lock across multiple server instances. Deployment-wide controls need separate infrastructure and verification.
+- Logs report latency, sanitized error categories, response-card counts, and provider token usage when returned. Logs omit prompts, academic records, keys, and invitation codes. No production monitoring dashboard or load-test result is claimed.
+
+### Validation and observed responses
+
+| Check | Observed result |
+| --- | --- |
+| `npm test` | 164 tests passed, 0 failed; includes disposable PostgreSQL policy/scale tests and new assistant regressions |
+| `npm run check` | Passed, including assistant modules and live-check script |
+| `git diff --check` | Passed |
+| Focused faculty browser check | Passed using isolated fixtures at desktop/tablet/mobile sizes, including 360px width and a 390×420 keyboard-sized viewport |
+| Browser behaviors | Pending indicator, real pending animation, duplicate-send guard, retry without duplicate bubbles, code refresh/copy identity, escaped content, four response components, progress bars, scrolling, and context reset passed |
+| Visual inspection | Desktop invitation/comparison and mobile progress screenshots inspected under ignored `.openai/faculty-qa/` |
+| Live Supabase health | Auth settings returned HTTP 200 during the initial session; a read-only database HEAD request passed on resumption without returning academic records |
+| Live OpenRouter connectivity | Public endpoint request failed with `ECONNRESET`, including outside the sandbox; no model response was obtained |
+| `npm run test:assistant:live` | BLOCKED: `RIZLIFE_QA_OWNER_EMAIL` and `RIZLIFE_QA_OWNER_PASSWORD` are missing |
+| TypeScript / production bundle / lint | This repository has no TypeScript, bundler, or configured lint command. Native JavaScript syntax checks and production-route regression tests ran; no separate type-check, bundle build, or lint pass is claimed |
+
+Observed fixture results include: a request for absent IT241 after discussing IT243 returns “I couldn’t find IT241 among your accessible classes. Please double-check the section name.” with no card; a shared-class invitation request returns “Only the class owner can view its invitation code.”; zero enrollment returns “IT242: 0 active enrolled students.”; the weighted analytics fixture returns 25% verified assignments; and the cross-class student fixture returns “1 student matches across 2 class enrollments.” These execute the real resolver/calculation code with synthetic records and substituted tool plans. They do not demonstrate live model intent selection.
+
+No authenticated live academic chatbot responses are available for this report. Existing/nonexistent students and classes, near names, multiple entities, context switching, revoked access, empty results, provider errors, injected tool arguments, and permission checks have automated fixture coverage. Actual provider interpretation, Filipino/Taglish quality, campus account policies, real record agreement, and production latency/cost under concurrent faculty use still require live acceptance testing.
+
+### Remaining acceptance work
+
+Supply an authorized test teacher with an owned class through `RIZLIFE_QA_OWNER_EMAIL` / `RIZLIFE_QA_OWNER_PASSWORD` in the ignored environment file and restore OpenRouter connectivity, then run `npm run test:assistant:live`. It uses real HTTP authentication, the configured provider, and current records, and writes successful response evidence to ignored `.openai/assistant-qa/live-results.json`. Add designated reviewer/student accounts for broader live role probes and test ambiguous/empty classes where such records actually exist. No accounts, academic data, policies, or schema migrations were created or changed as part of this assistant work. Changes are local and uncommitted; no deployment was performed.

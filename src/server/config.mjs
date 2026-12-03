@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import './env.mjs';
 import { createClient } from '@supabase/supabase-js';
 import { fileURLToPath } from 'node:url';
 

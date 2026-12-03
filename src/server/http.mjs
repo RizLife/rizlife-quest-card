@@ -23,12 +23,12 @@ export function getCookies(request) {
   }));
 }
 
-export async function parseJsonBody(request) {
+export async function parseJsonBody(request, maxBytes = 8_000_000) {
   const chunks = [];
   let size = 0;
   for await (const chunk of request) {
     size += chunk.length;
-    if (size > 8_000_000) throw new HttpError(413, 'Request is too large. Images must be 5 MB or smaller.');
+    if (size > maxBytes) throw new HttpError(413, maxBytes === 8_000_000 ? 'Request is too large. Images must be 5 MB or smaller.' : 'Request is too large.');
     chunks.push(chunk);
   }
   try {

@@ -832,11 +832,14 @@ async function handleApi(req, res, url) {
     if(assistantInFlight.has(teacher.id))throw new HttpError(409,'Wait for the current Ask Rizal reply before sending another question.');
     limitAssistant(teacher.id);
     assistantInFlight.add(teacher.id);
+    const assistantStarted=Date.now();
     try {
-      const body=await parseBody(req);
+      const body=await parseBody(req,4096);
       const reply=await runAssistant({teacher,body,admin,access,getCode:readTeacherJoinCode,appUrl:config.appUrl});
+      console.info('ask-rizal.request',{outcome:'ok',ms:Date.now()-assistantStarted,cards:reply.cards?.length||0});
       return send(res,200,reply,{'cache-control':'private, no-store'});
     }catch(error){
+      console.info('ask-rizal.request',{outcome:'failed',ms:Date.now()-assistantStarted,status:error instanceof HttpError?error.status:502});
       if(error instanceof HttpError)throw error;
       console.error('ask-rizal.records',{code:/^[A-Z0-9]{5,8}$/.test(error?.code||'')?error.code:'unexpected'});
       throw new HttpError(502,'Ask Rizal could not access RizLife records. Please try again.');

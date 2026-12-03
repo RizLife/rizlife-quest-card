@@ -18,7 +18,8 @@ export async function assistantCompletion({messages,tools,appUrl,fetcher=fetch,k
       result=await response.json().catch(error=>{if(signal.aborted||error?.name==='TimeoutError')throw error;return null;});
     }catch(error){
       const timeout=signal.aborted||error?.name==='TimeoutError';
-      report('ask-rizal.provider',{outcome:timeout?'timeout':'network',ms:Date.now()-started});
+      const code=error?.cause?.code;
+      report('ask-rizal.provider',{outcome:timeout?'timeout':'network',ms:Date.now()-started,...(['ECONNRESET','ECONNREFUSED','ENOTFOUND','EACCES','ETIMEDOUT'].includes(code)?{code}:{})});
       if(timeout)throw new HttpError(504,'Ask Rizal took too long to respond. Please try again.');
       throw new HttpError(502,'Ask Rizal could not reach its AI service. Please try again.');
     }
@@ -28,7 +29,7 @@ export async function assistantCompletion({messages,tools,appUrl,fetcher=fetch,k
     const text=(typeof message?.content==='string'?message.content:Array.isArray(message?.content)?message.content
       .filter(part=>part?.type==='text'&&typeof part.text==='string').map(part=>part.text).join(' '):'').trim();
     const calls=Array.isArray(message?.tool_calls)?message.tool_calls:[];
-    const accepted=response.ok&&!result?.error&&!['length','error','content_filter'].includes(finish)&&(tools?(calls.length>0&&calls.length<=2):Boolean(text));
+    const accepted=response.ok&&!result?.error&&!['length','error','content_filter'].includes(finish)&&(tools?(calls.length>0&&calls.length<=4):Boolean(text));
     report('ask-rizal.provider',{status,finish,outcome:accepted?'ok':'failed',ms:Date.now()-started,
       ...(Number.isFinite(result?.usage?.prompt_tokens)?{inputTokens:result.usage.prompt_tokens}:{}),
       ...(Number.isFinite(result?.usage?.completion_tokens)?{outputTokens:result.usage.completion_tokens}:{})});

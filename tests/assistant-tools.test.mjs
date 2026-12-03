@@ -137,8 +137,9 @@ test('mismatched records cannot create cards and separately named requests keep 
 });
 
 test('illustrative faculty intents resolve to allowlisted, read-only outputs',async()=>{
-  const {ask,owners}=fixture();
-  assert.equal((await ask(null,{question:'Hello.'})).answer,'Model greeting');
+  const {ask,owners,received}=fixture();
+  assert.match((await ask(null,{question:'Hello.'})).answer,/Hello!/);
+  assert.equal(received.length,0);
   assert.match((await ask(plan('capabilities'),{question:'What can you do?'})).answer,/published quests/);
   assert.equal((await ask(plan('classes',{scope:'owned'}),{question:'What classes am I handling?'})).cards[0].sections.length,1);
   assert.equal((await ask(plan('reviews',{scope:'owned'}),{question:'May pending reviews ba ako?'})).cards[0].pending,0);
@@ -167,4 +168,113 @@ test('activity counts latest attempts, active enrolments and published quests se
   assert.equal(result.learners.get('b').attempted,0);
   assert.ok(projected.includes('id'));
   assert.doesNotMatch(projected.join(','),/email|evidence|student_number|code/);
+});
+
+test('student pronouns re-read records, explicit names override context and unknown references clarify',async()=>{
+  let reads=0;
+  const {ask}=fixture({activity:async selected=>{reads++;return selected.map(section=>({section,learners:new Map([['a',{name:'Ana Santos',attempted:1,approved:reads-1,pending:0,returned:1}]]),questCount:2,completed:0,pending:0,approved:0,progress:0,quests:[]}));}});
+  const first=await ask(plan('student',{studentName:'Ana Santos'}),{question:'Show Ana Santos in IT242.'});
+  const follow=await ask(plan('student',{previousStudent:true}),{question:'Kumusta ang progress niya?',context:first.context});
+  assert.equal(follow.cards[0].students[0].approved,1);
+  assert.equal(follow.cards[0].section.id,1);
+  const missing=await ask(plan('student',{studentName:'Missing Learner',previousStudent:true}),{question:'Show Missing Learner in IT242.',context:first.context});
+  assert.match(missing.answer,/find Missing Learner/);
+  assert.deepEqual(missing.cards,[]);
+  const noContext=await ask(plan('student',{previousStudent:true}),{question:'How is she doing?'});
+  assert.match(noContext.answer,/Which student/);
+  const substituted=await ask(plan('student',{previousStudent:true}),{question:'Show Missing Learner.',context:first.context});
+  assert.deepEqual(substituted.cards,[]);
+});
+
+test('analytics weight assignments, attribute reviewers, and separate follow-up from teacher workload',async()=>{
+  const groups=selected=>selected.map(section=>({section,learners:new Map([
+    ['a',{name:'Ana',attempted:2,approved:1,pending:1,returned:0}],
+    ['b',{name:'Ben',attempted:1,approved:0,pending:0,returned:1}]
+  ]),questCount:2,completed:0,pending:1,approved:3,approvedBy:new Map([['owner',1],['other',2]]),publishedApproved:1,progress:25,
+  quests:[{id:10,section_id:section.id,title:'Reflection',quest_slot:1,active:true,pending:1,approved:1},{id:11,section_id:section.id,title:'Timeline',quest_slot:2,active:true,pending:0,approved:0}]}));
+  const {ask}=fixture({activity:async selected=>groups(selected)});
+  const own=await ask(plan('my_approvals'),{question:'How many submissions have I approved in IT242?'});
+  assert.match(own.answer,/approved 1 latest submission/);
+  const follow=await ask(plan('follow_up'),{question:'Sino ang kailangan ng follow-up sa IT242?'});
+  assert.deepEqual(follow.cards[0].students.map(student=>student.name),['Ben']);
+  const incomplete=await ask(plan('incomplete'),{question:'Show incomplete work in IT242.'});
+  assert.equal(incomplete.cards[0].students.length,2);
+  assert.match(incomplete.cards[0].heading,/not yet verified/);
+  const analytics=await ask(plan('analytics'),{question:'What percentage is complete in IT242?'});
+  assert.match(analytics.answer,/25%/);
+  const quests=await ask(plan('quest_progress'),{question:'Which quests have low completion in IT242?'});
+  assert.equal(quests.cards[0].rows[0].title,'Timeline');
+  assert.equal(quests.cards[0].rows[1].progress,50);
+});
+
+test('simple enrollment uses only enrollment retrieval and validates class identity',async()=>{
+  const {ask}=fixture({activity:async()=>{throw Error('Unnecessary activity read');}});
+  let reads=0;
+  const result=await ask(plan('enrollment'),{question:'Ilan ang estudyante sa IT242?'},{enrollments:async selected=>{reads++;return selected.map(section=>({section,students:0}));}});
+  assert.match(result.answer,/IT242: 0 active enrolled students/);
+  assert.deepEqual(result.cards,[]);
+  assert.equal(reads,1);
+  await assert.rejects(ask(plan('enrollment'),{question:'Count IT242 students.'},{enrollments:async()=>[{section:sections[1],students:30}]}),{status:502});
+});
+
+test('up to four questions retain their cards and identical tool calls share a single read',async()=>{
+  let reads=0;
+  const {ask}=fixture();
+  const result=await ask([plan('tasks'),plan('tasks'),plan('classes'),plan('guide',{topic:'review'})],{question:'List IT242 quests and classes and tell me how to review.'},{readQuests:async()=>{reads++;return [{section_id:1,title:'Reflection',quest_slot:1}];}});
+  assert.equal(reads,1);
+  assert.deepEqual(result.cards.map(card=>card.kind),['tasks','classes','shortcut']);
+  await assert.rejects(ask(Array.from({length:5},()=>plan('summary'))),{status:502});
+});
+
+test('separately quoted students and activities stay attached to their own lookup',async()=>{
+  const {ask}=fixture({activity:async selected=>selected.map(section=>({section,learners:new Map([
+    ['ana',{name:'Ana Santos',attempted:1,approved:1}],['ben',{name:'Ben Cruz',attempted:0,approved:0}]
+  ]),questCount:2,completed:0,pending:0,approved:1,progress:25,quests:[]}))});
+  const result=await ask([plan('student',{studentName:'Ana Santos',classNames:['IT242']}),plan('student',{studentName:'Ben Cruz',classNames:['IT242']})],{question:'Show student "Ana Santos" and student "Ben Cruz" in IT242.'});
+  assert.deepEqual(result.cards.map(card=>card.students[0].name),['Ana Santos','Ben Cruz']);
+  const ambiguous=await ask(plan('student'),{question:'Show student "Ana Santos" and student "Ben Cruz" in IT242.'});
+  assert.equal(ambiguous.cards.length,0);
+  assert.match(ambiguous.answer,/which student/);
+  const tasks=await ask([plan('tasks',{activityName:'Reflection'}),plan('tasks',{activityName:'Timeline'})],{question:'Show activity "Reflection" and activity "Timeline" in IT242.'},{readQuests:async()=>[{section_id:1,title:'Reflection',quest_slot:1},{section_id:1,title:'Timeline',quest_slot:2}]});
+  assert.deepEqual(tasks.cards.map(card=>card.rows[0].title),['Reflection','Timeline']);
+});
+
+test('student follow-up uses stable identity after a rename and never substitutes a namesake',async()=>{
+  let phase=0;
+  const {ask}=fixture({activity:async selected=>selected.map(section=>({section,learners:new Map(phase===0?[['original',{name:'Ana Santos',attempted:1,approved:0}]]:phase===1?[['original',{name:'Ana Reyes',attempted:1,approved:1}],['namesake',{name:'Ana Santos',attempted:0,approved:0}]]:[['namesake',{name:'Ana Santos',attempted:0,approved:0}]]),questCount:2,completed:0,pending:0,approved:0,progress:0,quests:[]}))});
+  const first=await ask(plan('student',{studentName:'Ana Santos'}),{question:'Show Ana Santos in IT242.'});
+  phase=1;
+  const renamed=await ask(plan('student',{previousStudent:true}),{question:'How is she doing?',context:first.context});
+  assert.equal(renamed.cards[0].students[0].name,'Ana Reyes');
+  phase=2;
+  const removed=await ask(plan('student',{previousStudent:true}),{question:'How is she doing?',context:first.context});
+  assert.deepEqual(removed.cards,[]);
+  assert.match(removed.answer,/previously discussed student/);
+});
+
+test('model-selected conversational references resolve through the fresh access catalog',async()=>{
+  const {ask}=fixture();
+  const first=await ask(plan('summary'),{question:'Summarize IT243.'});
+  const follow=await ask(plan('classes',{reference:'previous'}),{question:'Who teaches it?',context:first.context});
+  assert.equal(follow.cards[0].sections[0].id,2);
+  const revoked=await ask(plan('summary',{reference:'previous'}),{question:'Is it making progress?',context:first.context},{access:{sections:async()=>[sections[0]]}});
+  assert.deepEqual(revoked.cards,[]);
+  assert.match(revoked.answer,/Which class/);
+});
+
+test('student lists span authorized classes with explicit enrollment denominators',async()=>{
+  const {ask}=fixture();
+  const result=await ask(plan('not_started',{scope:'all'}),{question:'Which students have not started across all classes?'});
+  assert.match(result.answer,/1 student matches across 2 class enrollments/);
+  assert.equal(result.cards[0].kind,'student_groups');
+  assert.deepEqual(result.cards[0].rows.map(row=>row.section.id),[1,2]);
+  assert.equal(result.cards[0].rows[0].missing,2);
+});
+
+test('a follow-up retains all three previously summarized classes without substituting a page class',async()=>{
+  const available=[...sections,{...sections[0],id:3,name:'IT244'}];
+  const {ask}=fixture({available});
+  const first=await ask(plan('summary',{scope:'all'}),{question:'Summarize all accessible classes.'});
+  const follow=await ask(plan('summary',{reference:'previous'}),{question:'What is their progress now?',context:first.context,page:{sectionId:1}});
+  assert.deepEqual(follow.cards[0].rows.map(row=>row.section.id),[1,2,3]);
 });
