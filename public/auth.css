@@ -243,4 +243,6 @@
   .auth-layout .auth-story .auth-headline { font-size: 28px; }
 }
 .auth-layout :is(input, button, a) { scroll-margin-block: 24px; }
-.auth-layout :is(.form-error, .field-error, .auth-help, .auth-description) { overflow-wrap: anywhere; }
+.auth-layout :is(.form-error, .field-error, .auth-help, .auth-description, .registration-review dd, .mobile-brand) { overflow-wrap: anywhere; }
+.invite-card :is(h1,h2,p,label,a) { overflow-wrap: anywhere; }
+.invite-card :is(input,select,textarea) { min-width:0;max-width:100%;font-size:1rem; }

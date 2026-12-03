@@ -4,7 +4,9 @@
 .task-evidence-options > label,.task-assignments > label { display:flex;align-items:center;gap:12px;padding:12px 0;min-height:48px; }
 .task-evidence-options small,.task-assignments small { display:block;color:#536078;font-size:.875rem;margin-top:4px; }
 .task-evidence-options input[type=checkbox],.task-evidence-options input[type=radio],.task-assignments input[type=checkbox] { width:20px;height:20px;accent-color:#17294f;flex:none; }
-#task-evidence-mode label { display:flex;align-items:center;gap:10px;margin:12px 0; }
+#task-evidence-mode label { display:flex;align-items:center;gap:10px;min-height:var(--control-target); }
+.task-assignments > div { display:flex;flex-wrap:wrap;gap:0 12px; }
+.task-assignments > label > span,.task-evidence-options > label > span { min-width:0;overflow-wrap:anywhere; }
 .task-assignments [hidden],.task-evidence-options [hidden] { display:none!important; }
 .task-assignments input[type=search] { width:100%;min-height:44px; }
 .task-evidence-options > label.course-task-field { flex-direction:column;align-items:stretch; }

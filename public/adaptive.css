@@ -18,7 +18,8 @@
 .student-shell .passport-chapter .quest-slot.submitted{color:#203f71}
 .student-shell .passport-chapter .quest-slot.rejected{color:#8b2931}
 .student-shell .passport-chapter .quest-slot small{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.35}
-.responsive-table{max-width:100%;overflow:auto;overscroll-behavior-inline:contain}
+.responsive-table{min-width:0;max-width:100%;overflow:auto;overscroll-behavior-inline:contain}
+.responsive-table :is(th,td){overflow-wrap:anywhere}
 .modal-layer {
   --overlay-top:max(16px,env(safe-area-inset-top));
   --overlay-bottom:max(16px,env(safe-area-inset-bottom));
@@ -37,13 +38,23 @@
 .dialog.dialog-wide{width:min(100%,960px)}
 .dialog :is(input,textarea,select){font-size:1rem;max-width:100%}
 .dialog .dialog-head{gap:12px}.dialog-head>div{min-width:0}.dialog-head h2{overflow-wrap:anywhere}
+.dialog :is(p,li,dd,small,.detail-block,.profile-summary,.student-strip,.teacher-notification-item){overflow-wrap:anywhere}
+.dialog :is(.profile-summary,.student-strip,.teacher-notification-item)>div,
+.dialog .teacher-notification-item>span{min-width:0}
+.dialog img{max-inline-size:100%}
+.dialog input[type=file]{inline-size:100%}
+.dialog .notification-panel-head{flex-wrap:wrap}
+.dialog .teacher-notification-list{max-height:min(460px,calc(var(--visible-height,100dvh) * .54))}
+.dialog .segmented label:has(input:focus-visible){outline:3px solid var(--focus-ring);outline-offset:2px}
+.dialog .segmented label:has(input:focus-visible) span{outline:none}
+.dialog .segmented label,.student-shell .segmented label{min-height:var(--control-target)}
 @media(max-width:900px){
  .student-shell .content{padding:24px 20px calc(90px + env(safe-area-inset-bottom))}
  .student-shell .journey-hero{grid-template-columns:minmax(0,1fr)}
  .student-shell .journey-hero-copy{padding:24px}
  .student-shell .journey-portrait{max-height:240px;min-height:0}
  .student-shell .journey-heading h1{font-size:clamp(1.5rem,5vw,2rem)}
- .student-bottom-nav{padding-bottom:env(safe-area-inset-bottom);min-height:64px}
+ .student-bottom-nav{padding-bottom:env(safe-area-inset-bottom);min-height:64px;padding-inline:max(6px,env(safe-area-inset-left)) max(6px,env(safe-area-inset-right))}
  .student-bottom-nav a{min-height:52px;min-width:0}
  .student-bottom-nav a span{font-size:.75rem;overflow-wrap:normal}
  .student-shell .quest-detail-layout{grid-template-columns:minmax(0,1fr)}
@@ -51,7 +62,7 @@
  .teacher-shell .header-actions,.teacher-shell .teacher-header-tools{flex-wrap:wrap;max-width:100%}
 }
 @media(max-width:540px){
- .app-shell .content{padding-inline:16px}
+ .app-shell .content{padding-inline:max(16px,env(safe-area-inset-left)) max(16px,env(safe-area-inset-right))}
  .student-shell :is(.journey-hero-copy,.quest-detail-section,.quest-feedback-panel){padding:18px}
  .student-shell .journey-portrait{max-height:180px}
  .student-shell .journey-hero{display:grid;grid-template-columns:minmax(0,1fr) 88px;min-height:0;background:#17264f;box-shadow:none;border-radius:var(--panel-radius)}
@@ -145,6 +156,7 @@ html:has(.modal-layer), body:has(.modal-layer) { overflow: hidden; }
 @media (max-width:390px) {
   .teacher-shell .workspace-header .mobile-logo b{white-space:normal;font-size:.75rem;line-height:1.2}
   .teacher-shell .workspace-header .mobile-logo .apc-logo{width:32px;height:32px}
+  .teacher-shell .workspace-header .mobile-logo span{white-space:normal;line-height:1.15}
   .student-bottom-nav a span{white-space:normal;text-overflow:clip;line-height:1.2}
 }
 @media (max-height:500px) {
@@ -154,6 +166,7 @@ html:has(.modal-layer), body:has(.modal-layer) { overflow: hidden; }
   .dialog :is(form[data-confirm-discard] > .dialog-actions,.review-decision-actions,.quest-submit-actions){position:static}
 }
 @media (orientation:landscape) and (max-width:900px) and (max-height:500px) {
+  .app-shell .content{padding-inline:max(20px,env(safe-area-inset-left)) max(20px,env(safe-area-inset-right))}
   .student-bottom-nav{min-height:52px}
   .student-bottom-nav a{display:flex;justify-content:center;align-items:center;min-height:44px}
 }
