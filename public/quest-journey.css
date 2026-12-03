@@ -62,6 +62,7 @@
   gap:12px;margin:0;padding:18px var(--quest-drawer-padding);background:#14254b;border-color:#a88a48;
 }
 .quest-details-drawer .quest-journal-heading .kicker { color:#f2ce75; }
+.quest-details-drawer .quest-journal-heading > div { min-width:0; }
 .quest-details-drawer .quest-journal-heading h2 { color:#fff;margin:5px 0 0;font-family:inherit;font-size:clamp(1.125rem,2.2vw,1.55rem); }
 .quest-details-drawer .quest-journal-heading .icon-btn {
   position:static;flex:0 0 44px;width:44px;height:44px;margin:-4px -6px 0 0;
@@ -89,6 +90,7 @@
 .quest-details-drawer .upload-drop small { font-size:.8125rem; }
 .quest-format-tools { display:flex;flex-wrap:wrap;gap:6px; }
 .quest-format-tools .button { min-height:36px;padding:4px 10px;font-size:.8125rem; }
+@media(pointer:coarse) { .quest-format-tools .button { min-height:var(--control-target); } }
 @media(max-width:540px) {
   .dialog.quest-evidence-dialog.quest-details-drawer { border-radius:12px 12px 0 0; }
   .quest-details-drawer .quest-submit-actions > .button { width:100%; }
@@ -103,7 +105,7 @@
 .course-task-board.course-task-board .course-slot.archived { background:#e8e7e1;color:#526071;border-color:#b9b9ae; }
 .course-task-board .course-slot-number { color:#795a20;letter-spacing:.07em;font-size:.75rem;font-variant-numeric:tabular-nums; }
 .course-task-board .course-slot-title { display:block;overflow:visible;line-height:1.4;font-size:.875rem;-webkit-line-clamp:unset; }
-.course-task-board .course-slot-status { justify-self:center;align-self:end;background:#eee5cc;color:#604b1a;font-size:.75rem; }
+.course-task-board .course-slot-status { justify-self:center;align-self:end;background:#eee5cc;color:#604b1a;font-size:.75rem;max-inline-size:100%;overflow-wrap:anywhere; }
 .course-task-board .course-slot-status.published { background:#e7edf5;color:#20385e; }
 .course-task-medallion { display:grid;place-items:center;width:58px;height:58px;border:2px solid #b39549;border-radius:50%;background:#14254b;color:#f2d27e;box-shadow:0 0 0 3px #dacb9d60; }
 .course-task-medallion svg { width:44px;height:44px; }
@@ -116,12 +118,28 @@
 .course-task-board.course-task-board .course-quest-list .course-slot { grid-template-columns:minmax(0,1fr) auto;justify-items:start;align-items:center;min-height:78px;text-align:left;gap:6px 12px; }
 .course-task-board .course-quest-list .course-slot-status { justify-self:end; }
 @container(min-width:600px) { .course-task-board.course-task-board .course-quest-list .course-slot { grid-template-columns:80px minmax(0,1fr) 88px 170px;min-height:64px; }.course-task-board .course-quest-list .course-slot-title { grid-column:2;grid-row:1; } }
-@media(max-width:540px) { .course-task-board .course-quest-toolbar > label { flex:1 1 100%;max-width:none; }.course-task-board .course-quest-view { margin-inline-start:0; }.course-task-board .course-quest-heading { align-items:start; }.course-task-board .course-quest-slots { gap:8px; }.course-task-board.course-task-board .course-slot { padding:12px 8px;min-height:196px; } }
+@media(max-width:540px) {
+  .course-task-board .course-quest-toolbar > label { flex:1 1 100%;max-width:none; }
+  .course-task-board .course-quest-view { margin-inline-start:0; }
+  .course-task-board .course-quest-heading { align-items:start; }
+  .course-task-board .course-quest-slots { gap:8px; }
+  .course-task-board.course-task-board .course-quest-grid .course-slot { padding:12px 8px;min-height:156px; }
+  .course-task-medallion { width:48px;height:48px; }
+  .course-task-medallion svg { width:36px;height:36px; }
+}
 @media(prefers-reduced-motion:reduce) { .course-task-board.course-task-board .course-slot { transition:none; }.course-task-board.course-task-board button.course-slot:hover { transform:none; } }
 @media(max-width:1200px) { .quest-board .quest-ball-grid { grid-template-columns:repeat(4,minmax(0,1fr)); } }
 @media(max-width:820px) { .quest-board .quest-ball-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }.quest-board .quest-board-head { padding:18px; } }
-@media(max-width:540px) { .quest-board .quest-ball-grid { grid-template-columns:repeat(2,minmax(0,1fr));gap:10px; }.quest-board .quest-ball-tile { padding:12px 10px;min-height:190px; }.quest-board .quest-board-head { background-size:auto 80%;background-position:right bottom; }.quest-board .quest-board-progress { width:100%; }.quest-board .quest-board-head p { font-size:.8125rem; } }
-@media(max-width:380px) {
+@media(max-width:540px) {
+  .quest-board .quest-ball-grid { grid-template-columns:repeat(2,minmax(0,1fr));gap:10px; }
+  .quest-board .quest-ball-tile { padding:12px 10px;min-height:155px;gap:8px; }
+  .quest-board .quest-ball { width:54px;height:54px; }
+  .quest-board .quest-ball .quest-ball-icon svg { width:25px;height:25px; }
+  .quest-board.quest-board .quest-board-head { padding:16px;gap:12px;background-size:auto 80%;background-position:right bottom; }
+  .quest-board .quest-board-progress { width:100%; }
+  .quest-board .quest-board-head p { font-size:.8125rem; }
+}
+@media(max-width:359px) {
   .quest-board.quest-board .quest-board-head{padding:14px;gap:10px}
   .quest-board .quest-board-head .quest-journey-title{font-size:1.25rem;margin-bottom:6px}
   .quest-board .quest-board-summary{margin-top:10px;gap:6px}

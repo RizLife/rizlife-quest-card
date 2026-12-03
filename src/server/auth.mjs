@@ -1,7 +1,8 @@
 import { HttpError, getBearerToken, getCookies } from './http.mjs';
 import { facultyDisplayName } from './faculty-name.mjs';
+import { sessionClaims } from './microsoft-auth.mjs';
 
-export function createAuthorizer({ admin, createAuthClient }) {
+export function createAuthorizer({ admin, createAuthClient, microsoft }) {
   return async function requireUser(request, requiredRole) {
     const token = getBearerToken(request) || getCookies(request).rizlife_access;
     if (!token) throw new HttpError(401, 'Please sign in.');
@@ -13,8 +14,17 @@ export function createAuthorizer({ admin, createAuthClient }) {
       .from('profiles')
       .select('*')
       .eq('id', user.id)
-      .single();
-    if (profileError || !profile?.active) throw new HttpError(403, 'This account is not active.');
+      .maybeSingle();
+    if (profileError) throw profileError;
+    if (microsoft?.enabled) {
+      if (profile?.role === 'teacher') {
+        if (!sessionClaims(token).amr?.some(({method}) => method === 'password')) throw new HttpError(401, 'Faculty must sign in with their email and password.');
+      } else {
+        await microsoft.requireInstitutionalSession(user, token);
+        if (!profile?.active || !profile.student_number?.trim()) throw new HttpError(409, 'Complete your student account setup before accessing your workspace.');
+      }
+    }
+    if (!profile?.active) throw new HttpError(403, 'This account is not active.');
     if (requiredRole && profile.role !== requiredRole) {
       throw new HttpError(403, 'You do not have permission for this action.');
     }

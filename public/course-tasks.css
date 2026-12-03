@@ -203,6 +203,7 @@ body:has(.quest-editor-layer) .teacher-shell :is(.assistant-launcher,.assistant-
   backdrop-filter: none;
 }
 .quest-editor-layer .dialog.quest-editor {
+  container: quest-editor / size;
   position: relative;
   width: min(100%,600px);
   height: 100vh;
@@ -235,7 +236,7 @@ body:has(.quest-editor-layer) .teacher-shell :is(.assistant-launcher,.assistant-
   background: #fff;
   color: var(--quest-navy);
 }
-.quest-editor-fields { overflow: auto; overscroll-behavior: contain; scroll-padding-block: 12px; padding-block: 16px; }
+.quest-editor-fields { overflow: auto; overscroll-behavior: contain; scroll-padding-block: 20px; padding-block: 16px; }
 .quest-editor-fields section { display: grid; gap: 12px; }
 .quest-editor-fields section + section { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--quest-border); }
 .quest-editor-fields h3 { margin: 0; color: var(--quest-navy); font-size: 1rem; }
@@ -260,12 +261,16 @@ body:has(.quest-editor-layer) .teacher-shell :is(.assistant-launcher,.assistant-
 @media (max-width: 460px) {
   .course-task-overview > div { padding: 10px 8px; }
   .course-task-actions .course-task-primary { margin-inline-start: 0; width: 100%; }
+  .course-task-actions .course-task-field { max-width:none; }
   .course-quest-toolbar > label { flex: 1 1 125px; max-width: none; }
   .course-quest-view { margin-inline-start: 0; }
+  .quest-editor-actions .button[value="publish"] { flex-basis:100%; }
 }
-@media (max-height: 460px) {
-  .quest-editor-header #quest-editor-description { display: none; }
-  .quest-editor-header, .quest-editor-footer { padding-block-end: 8px; }
+/* The container tracks the existing visual viewport when the keyboard opens. */
+@container quest-editor (max-height: 440px) {
+  .quest-editor-form { display:block; overflow:auto; overscroll-behavior:contain; scroll-padding-block:16px; }
+  .quest-editor-fields { overflow:visible; }
+  .quest-editor-header,.quest-editor-footer { padding-block-start:12px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .quest-editor * { transition: none !important; animation: none !important; }

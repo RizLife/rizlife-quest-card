@@ -243,4 +243,21 @@
   .auth-layout .auth-story .auth-headline { font-size: 28px; }
 }
 .auth-layout :is(input, button, a) { scroll-margin-block: 24px; }
-.auth-layout :is(.form-error, .field-error, .auth-help, .auth-description) { overflow-wrap: anywhere; }
+.auth-layout :is(.form-error, .field-error, .auth-help, .auth-description, .registration-review dd, .mobile-brand) { overflow-wrap: anywhere; }
+.invite-card :is(h1,h2,p,label,a) { overflow-wrap: anywhere; }
+.invite-card :is(input,select,textarea) { min-width:0;max-width:100%;font-size:1rem; }
+.auth-layout .microsoft-sign-in { display: flex; justify-content: center; gap: 10px; text-decoration: none; text-align: center; }
+.microsoft-sign-in svg { flex: none; }
+.microsoft-account-hint { margin: 0 0 8px; font-size: var(--auth-subtext); color: var(--auth-muted); }
+.auth-layout .microsoft-error { margin-top: 8px; }
+.faculty-sign-in-heading { margin: 16px 0 12px; padding-top: 12px; border-top: 1px solid var(--auth-border, #d9dfeb); font-size: 14px; }
+.microsoft-name-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
+.auth-layout .microsoft-setup input[readonly] { background: var(--auth-background, #f4f5f9); }
+@media (min-width: 1024px) and (max-height: 740px) {
+  .auth-layout .auth-form-wrap:has(.microsoft-student-sign-in) { padding-block: 16px; }
+  .faculty-sign-in-heading { margin-block: 12px 8px; padding-top: 8px; }
+  .auth-layout .microsoft-student-sign-in ~ .auth-help { margin-top: 12px; padding-top: 8px; }
+}
+@media (max-width: 400px) {
+  .microsoft-name-fields { grid-template-columns: minmax(0, 1fr); }
+}

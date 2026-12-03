@@ -131,20 +131,25 @@ input:is([type="checkbox"],[type="radio"]) { accent-color:var(--primary-dark); }
 .teacher-notification-button .teacher-notification-badge { font-variant-numeric:tabular-nums; }
 .dialog-actions { flex-wrap:wrap; }
 .confirmation-dialog {
-  width:min(420px,calc(100% - 32px)); max-height:calc(100dvh - 32px); padding:24px;
+  position:fixed;
+  inset-block:var(--visible-top,0px) max(0px,calc(100dvh - var(--visible-top,0px) - var(--visible-height,100dvh)));
+  width:min(420px,calc(100% - 32px)); max-height:calc(var(--visible-height,100dvh) - 32px); padding:clamp(16px,4vw,24px);
   border:1px solid var(--border); border-radius:var(--radius); color:var(--text);
   background:var(--surface); box-shadow:var(--shadow-overlay);
 }
 .confirmation-dialog::backdrop { background:rgb(15 23 42 / 48%); }
 .confirmation-dialog h2 { margin:0 0 8px; color:var(--primary-dark); font-size:1.25rem; }
-.confirmation-dialog p { margin:0; color:var(--muted); }
+.confirmation-dialog p { margin:0; color:var(--muted); overflow-wrap:anywhere; }
 @media(prefers-reduced-motion:reduce) { :is(.button,.teacher-primary,.journey-primary) { transition:none; } }
 
 .modal-layer.logout-layer {
-  grid-template-columns:minmax(0,1fr);
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  inset-inline:0;
   padding-inline:max(16px,env(safe-area-inset-left)) max(16px,env(safe-area-inset-right));
   background:rgba(15,23,42,.55);
-  backdrop-filter:blur(4px);
+  backdrop-filter:none;
 }
 .dialog.logout-dialog {
   position:relative;
