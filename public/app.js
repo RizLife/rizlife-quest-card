@@ -79,7 +79,7 @@ async function api(path, options={}, allowRefresh=true) {
   }
   if(!response.ok){if(response.status===401&&path!=='/login')signOut(false);const error=new Error(result.error||'The request could not be completed.');error.status=response.status;throw error;}
   if(path.startsWith('/teacher/dashboard?')&&result&&typeof result==='object'&&typeof dashboardQueries!=='undefined')dashboardQueries.set(result,dashboardQueryKey(path));
-  if(options.method&&!['GET','HEAD'].includes(options.method.toUpperCase())&&state.user&&!['/refresh','/login','/logout'].includes(path)){if(state.user.role==='teacher')invalidateFacultyPages();window.publishLiveChange?.();}
+  if(options.method&&!['GET','HEAD'].includes(options.method.toUpperCase())&&state.user&&!['/refresh','/login','/logout','/assistant'].includes(path)){if(state.user.role==='teacher')invalidateFacultyPages();window.publishLiveChange?.();}
   return result;
 }
 
@@ -497,6 +497,7 @@ async function signOut(callServer=true,{confirmed=false}={}){
     window.publishLiveChange?.('logout');
   }
   invalidateFacultyPages();state.facultyScope='owned';state.assignedFacultyId='all';state.reviewGlobal=false;state.academicTerm='all';state.user=null;state.student=null;state.studentClasses=null;state.teacher=null;state.sections=[];state.tasks=null;state.pendingReviewDecision=null;state.studentReview=null;state.assistantMessages=[];state.assistantSending=false;state.assistantOpen=false;
+  state.assistantContext=null;state.assistantFailure=null;
   globalThis.visualViewport?.removeEventListener('resize',syncAssistantViewport);
   globalThis.visualViewport?.removeEventListener('scroll',syncAssistantViewport);
   if(typeof resetClassFlow==='function')resetClassFlow();
@@ -1559,23 +1560,102 @@ function assistantAnswerHtml(text){
 
 function assistantMessageHtml(message,previous){
   const assistant=message.role==='assistant',grouped=previous?.role===message.role;
-  return `<div class="assistant-message ${assistant?'assistant':'user'}${grouped?' grouped':''}">
-    ${assistant&&!grouped?'<span class="assistant-mini-avatar"><img src="assets/rizal-assistant.png" alt=""></span>':''}
-    <div>${grouped?'':`<span>${assistant?'Rizal':'You'}</span>`}
-    <div class="assistant-bubble">${assistant?assistantAnswerHtml(message.text):`<p class="preserve-lines">${escapeHtml(message.text)}</p>`}</div></div></div>`;
+  const cards=assistant&&Array.isArray(message.cards)?message.cards.slice(0,2).map(assistantCard).join(''):'';
+  return `<div class="assistant-message ${assistant?'assistant':'user'}${grouped?' grouped':''}${cards?' assistant-structured':''}">
+    <div>${grouped?'':`<span>${assistant?'Ask Rizal':'You'}</span>`}
+    <div class="assistant-bubble">${assistant?assistantAnswerHtml(message.text):`<p class="preserve-lines">${escapeHtml(message.text)}</p>`}</div>${cards}</div></div>`;
 }
 
-const assistantSuggestions=[
-  ['Summarize class progress','Summarize the class progress in this workspace.'],
-  ['Show pending reviews','How many reviews are pending in each class?'],
-  ['Which classes need attention?','Which classes have the most pending reviews or lowest completion rates?']
-];
+function assistantSectionLink(section,page='class'){
+  if(!Number.isSafeInteger(section?.id)||section.id<1)return '';
+  return classFlowUrl({page,scope:section.owned===true?'owned':'shared',section:section.id,faculty:section.owned===true?null:section.facultyId});
+}
+
+function assistantCard(card){
+  const text=value=>escapeHtml(typeof value==='string'?value:'');
+  const count=value=>Number.isSafeInteger(value)&&value>=0?formatCount(value):'—';
+  const list=(value,size)=>Array.isArray(value)?value.filter(item=>item&&typeof item==='object').slice(0,size):[];
+  const link=(section,page,label)=>{
+    const href=assistantSectionLink(section,page);
+    return href?`<a class="assistant-card-link" onclick="toggleAssistant(false,{restoreFocus:false})" href="${escapeHtml(href)}">${label}</a>`:'';
+  };
+  const box=(heading,body,source)=>`<section class="assistant-card" aria-label="${text(heading)}"><h3>${text(heading)}</h3>${body}<small class="assistant-source">${text(source)}</small></section>`;
+  const classes=(items,page='class')=>`<ul>${list(items,8).map(section=>`<li>${link(section,page,text(section.name))}<span>${text(section.facultyName)}</span></li>`).join('')}</ul>`;
+  switch(card?.kind){
+    case 'invitation': {
+      if(card.section?.owned!==true||!assistantSectionLink(card.section))return '';
+      const code=card.status==='Active'&&typeof card.code==='string'&&/^RZ-[A-F0-9]{6}-[A-F0-9]{6}$/.test(card.code)?card.code:'';
+      return box(card.section.name,`<p>${text(card.section.facultyName)} <span class="assistant-code-status">${text(card.status)}</span></p>
+        ${code?`<code>${code}</code><button class="button secondary" type="button" data-section="${card.section.id}" onclick="copyAssistantCode(this)">${icons.copy}Copy code</button><span class="assistant-copy-status" role="status"></span>`:''}${link(card.section,'class','Open class settings')}`,'Class invitation records');
+    }
+    case 'classes': return box('Classes',classes(card.sections),'Class directory');
+    case 'summary':
+    case 'comparison': return box(card.kind==='comparison'?'Compare classes':'Class progress',`<div class="assistant-summary-grid">${list(card.rows,8).map(row=>`<article><h4>${text(row.section?.name)}</h4><p>${text(row.section?.facultyName)}</p>
+      <dl><div><dt>Enrolled</dt><dd>${count(row.students)}</dd></div><div><dt>Completed</dt><dd>${count(row.completed)}</dd></div>
+      <div><dt>Pending reviews</dt><dd>${count(row.pending)}</dd></div><div><dt>Approved</dt><dd>${count(row.approved)}</dd></div><div><dt>Quest progress</dt><dd>${Number.isFinite(row.progress)?`${count(row.progress)}%`:'—'}</dd></div></dl>${link(row.section,'class','Open class')}</article>`).join('')}</div>`,'Enrollments and latest quest submissions');
+    case 'reviews': return box('Review workload',`<p>${count(card.pending)} pending · ${count(card.approved)} approved</p>
+      ${list(card.classes,5).length?`<ul>${list(card.classes,5).map(row=>`<li>${link(row.section,'reviews',text(row.section?.name))}<strong>${count(row.pending)} pending</strong></li>`).join('')}</ul>`:''}
+      ${list(card.rows,8).length?`<ul>${list(card.rows,8).map(row=>`<li><span>${text(row.title)} <small>${text(row.section?.name)}</small></span><strong>${count(row.pending)} pending</strong></li>`).join('')}</ul>`:''}${card.moreActivities?'<p>Showing the first eight activities.</p>':''}`,'Latest submissions');
+    case 'students': return box(card.heading,`<p>${text(card.section?.name)}</p><ul>${list(card.students,10).map(student=>`<li><span>${text(student.name)}</span><strong>${count(student.approved)}/${count(card.questCount)} verified</strong></li>`).join('')}</ul>${link(card.section,'class','Open class roster')}`,'Active enrollments and published quests');
+    case 'tasks': return box('Published quests',`<ul>${list(card.rows,10).map(row=>`<li><span>${count(row.slot)}. ${text(row.title)}</span>${link(row.section,'tasks',text(row.section?.name))}</li>`).join('')}</ul>`,'Published class quests');
+    case 'shortcut': {
+      const destinations={class:['#class?scope=owned','Open Classes'],shared:['#class?scope=shared','Open Shared classes'],reviews:['#reviews?scope=owned','Open Reviews'],tasks:['#tasks','Open Tasks']};
+      if(!Object.hasOwn(destinations,card.destination))return '';
+      const [url,label]=destinations[card.destination];
+      return `<a class="assistant-card-link" onclick="toggleAssistant(false,{restoreFocus:false})" href="${url}">${label}</a>`;
+    }
+    default:return '';
+  }
+}
+
+async function copyAssistantCode(button){
+  if(state.user?.role!=='teacher'||button.disabled)return;
+  const status=button.parentElement.querySelector('.assistant-copy-status'),code=button.parentElement.querySelector('code');
+  const classId=Number(button.dataset.section),messages=state.assistantMessages;
+  const refreshCards=(value,label)=>{
+    for(const message of messages)for(const card of message.cards||[]){
+      if(card.kind==='invitation'&&card.section.id===classId){card.code=value;card.status=label;}
+    }
+  };
+  button.disabled=true;
+  try{
+    const current=await api(`/teacher/sections/${classId}/join-code`);
+    if(messages!==state.assistantMessages)return;
+    if(!current.active||!/^RZ-[A-F0-9]{6}-[A-F0-9]{6}$/.test(current.code||'')){
+      refreshCards(null,current.revoked?'Revoked':'Code unavailable');
+      code.textContent='Code unavailable';status.textContent='This code is no longer active or available.';return;
+    }
+    refreshCards(current.code,'Active');
+    code.textContent=current.code;
+    await navigator.clipboard.writeText(current.code);
+    status.textContent='Current code copied.';
+  }catch(error){
+    if(error.status===403||error.status===404){refreshCards(null,'Code unavailable');code.textContent='Code unavailable';}
+    status.textContent='Could not copy the current code. Check Class Settings.';
+  }finally{button.disabled=false;}
+}
+
+function assistantPage(){
+  const view=classFlowLocation();
+  return {sectionId:view.section?.id||null,scope:view.global?'all':view.scope,facultyId:view.faculty};
+}
+
+function assistantSuggestions(){
+  const view=classFlowLocation();
+  if(state.page==='reviews')return [['Summarize pending reviews',view.section?'Summarize pending reviews for this class.':'Summarize pending reviews in this scope.'],['Find activities needing review',view.section?'Which activities in this class have the most pending submissions?':'Which activities have the most pending submissions in this scope?']];
+  if(view.section)return [
+    ...(view.section.owned?[['Show invitation code','Show the invitation code for this class.']]:[]),
+    ['Summarize this class','Summarize this class.'],['Who hasn’t started?',"Which students haven't started their published quests in this class?"],
+    ['Show pending submissions','Show pending submissions for this class.']
+  ];
+  return [['Summarize my classes','Summarize my classes.'],['Show pending reviews','Show my pending reviews.'],['Which class has the most reviews pending?','Which of my classes has the most pending reviews?'],['List published quests','What quests are currently published in my classes?']];
+}
 
 function assistantConversation(typing){
   const messages=state.assistantMessages;
-  if(messages.length===1&&!typing)return `<div class="assistant-welcome"><img src="assets/rizal-assistant.png" alt="">
+  if(messages.length===1&&!typing)return `<div class="assistant-welcome">
     <h3>How can I help?</h3><p>${escapeHtml(messages[0].text)}</p>
-    <div class="assistant-suggestions" aria-label="Suggested questions">${assistantSuggestions.map(([label,question])=>
+    <div class="assistant-suggestions" aria-label="Suggested questions">${assistantSuggestions().map(([label,question])=>
       `<button type="button" class="button secondary" data-question="${escapeHtml(question)}" onclick="sendAssistantText(this.dataset.question)">${escapeHtml(label)}</button>`).join('')}</div></div>`;
   return messages.map((message,index)=>assistantMessageHtml(message,messages[index-1])).join('')+
     (typing?`<div class="assistant-status" role="status"><span class="assistant-typing" aria-hidden="true"><i></i><i></i><i></i></span>
@@ -1592,9 +1672,9 @@ function assistantWidget(student) {
     <div class="assistant-header-actions"><button class="icon-btn" type="button" onclick="toggleAssistant(false)" aria-label="Minimize Ask Rizal" title="Minimize">${icons.minimize}</button>
     <button class="icon-btn assistant-close" type="button" onclick="toggleAssistant(false)" aria-label="Close Ask Rizal" title="Close">${icons.close}</button></div></header>
     <div class="assistant-messages" role="log" aria-label="Conversation" tabindex="0">${assistantConversation(state.assistantSending)}</div>
-    <p class="assistant-error form-error" role="alert"></p>
+    <div class="assistant-feedback"><p class="assistant-error form-error" role="alert">${escapeHtml(state.assistantFailure?.message||'')}</p><button type="button" class="text-button assistant-retry" onclick="retryAssistant()" ${state.assistantFailure?.retryable?'':'hidden'}>Retry message</button></div>
     <form class="assistant-compose" onsubmit="sendAssistant(event)"><label for="assistant-input" class="sr-only">Ask Rizal a question</label>
-    <textarea id="assistant-input" rows="1" maxlength="240" placeholder="Ask about your classes" oninput="syncAssistantComposer()" onkeydown="assistantComposerKeydown(event)" ${state.assistantSending?'readonly':''}></textarea>
+    <textarea id="assistant-input" rows="1" maxlength="500" placeholder="Ask about your classes" oninput="syncAssistantComposer()" onkeydown="assistantComposerKeydown(event)" ${state.assistantSending?'readonly':''}></textarea>
     <button class="button primary" type="submit" aria-label="Send message" title="Send message" disabled>${icons.send}</button></form>
   </section><button type="button" class="assistant-launcher ${state.assistantOpen?'open':''}" onclick="toggleAssistant()" aria-label="Open Ask Rizal" title="Ask Rizal · Faculty assistant" aria-controls="rizal-assistant" aria-expanded="${state.assistantOpen}">
     <span class="assistant-launcher-avatar"><img src="assets/rizal-assistant.png" alt=""></span><span class="assistant-launcher-label">Ask Rizal</span><span class="assistant-launcher-icon">${icons.chat}</span></button>`;
@@ -1628,6 +1708,7 @@ function toggleAssistant(force,{restoreFocus=true}={}) {
   launcher.setAttribute('aria-expanded',String(state.assistantOpen));
   syncAssistantPresentation();
   if (state.assistantOpen) {
+    if(state.assistantMessages.length===1)renderAssistantMessages(false);
     window.visualViewport?.addEventListener('resize',syncAssistantViewport);
     window.visualViewport?.addEventListener('scroll',syncAssistantViewport);
     syncAssistantViewport();
@@ -1675,29 +1756,39 @@ function syncAssistantComposer(){
   input.form.querySelector('[type="submit"]').disabled=state.assistantSending||!input.value.trim();
 }
 
-async function sendAssistantText(text) {
+function showAssistantFeedback(failure){
+  state.assistantFailure=failure;
+  const error=document.querySelector('.assistant-error'),retry=document.querySelector('.assistant-retry');
+  if(error)error.textContent=failure?.message||'';
+  if(retry)retry.hidden=!failure?.retryable;
+}
+
+function retryAssistant(){
+  const failure=state.assistantFailure;
+  if(failure?.retryable)void sendAssistantText(failure.text,failure);
+}
+
+async function sendAssistantText(text,retry=null) {
   text=text.trim();
   if(!text||state.assistantSending||state.user?.role!=='teacher')return;
-  const userId=state.user.id,history=state.assistantMessages.slice(-6).map(message=>({role:message.role,content:message.text}));
-  const current=()=>state.user?.id===userId&&state.user?.role==='teacher';
-  const errorMessage=document.querySelector('.assistant-error');
-  if(errorMessage)errorMessage.textContent='';
+  const userId=state.user.id,messages=state.assistantMessages,page=retry?.page||assistantPage(),context=retry?.context??state.assistantContext;
+  const current=()=>state.user?.id===userId&&state.user?.role==='teacher'&&state.assistantMessages===messages;
+  showAssistantFeedback(null);
   state.assistantSending=true;
-  state.assistantMessages.push({role:'user',text});
+  if(!retry)messages.push({role:'user',text});
   const suggestionFocused=document.activeElement?.closest('.assistant-suggestions');
   renderAssistantMessages(true,true);
   if(suggestionFocused)document.querySelector('.assistant-messages')?.focus({preventScroll:true});
   setAssistantControlsDisabled(true);
   try {
-    const result=await api('/assistant',{method:'POST',body:JSON.stringify({question:text,history,sectionId:state.sectionId,access:state.facultyScope,term:state.academicTerm,facultyId:state.assignedFacultyId})});
-    if(current())state.assistantMessages.push({role:'assistant',text:result.answer});
-  } catch(error) {
+    const result=await api('/assistant',{method:'POST',signal:AbortSignal.timeout(28_000),body:JSON.stringify({question:text,context,page})});
     if(current()){
-      state.assistantMessages.pop();
-      const input=document.querySelector('#assistant-input');
-      if(input)input.value=text;
-      if(errorMessage)errorMessage.textContent=error.message||'Could not send your question. Try again.';
+      if(typeof result.answer!=='string'||!result.answer.trim())throw new Error('Ask Rizal returned an unreadable reply. Please try again.');
+      state.assistantContext=typeof result.context==='string'?result.context:null;
+      messages.push({role:'assistant',text:result.answer,cards:result.cards});
     }
+  } catch(error) {
+    if(current())showAssistantFeedback({text,page,context,message:error.message||'Could not send your question. Try again.',retryable:!error.status||error.status===409||error.status===429||error.status>=500});
   } finally {
     if(current()){
       state.assistantSending=false;

@@ -184,6 +184,23 @@ in staging first. It creates a separate service-only read RPC; old clients and
 schemas remain supported by the scoped server fallback. No permission policies,
 academic records or production data are changed by this migration.
 
+### Ask Rizal
+
+Ask Rizal uses the existing `OPENROUTER_API_KEY` in the local environment and
+Vercel. The same DeepSeek V4 Flash model replies to greetings and selects
+validated read-only tools for faculty questions. The server resolves classes,
+calculates counts, checks permissions, and builds the response cards. Academic
+records and invitation codes from Supabase stay on the RizLife server and the
+authorized browser. The provider receives the current question with common
+private identifiers redacted and the previous lookup type, without the chat transcript.
+
+The faculty workspace supports class search, progress, pending reviews,
+published quests, and owner-only invitation codes. RizLife has no quest due-date
+field. The chat is buffered and shows a pending indicator. Follow-up context
+expires after 20 minutes, and record reads are fresh. Ask Rizal uses the existing
+schema and class policies. To run its focused browser check, start the fixture
+server and run `npm run test:faculty-browser -- --assistant-only`.
+
 `node scripts/check-staging-collaboration.mjs` exercises the actual local HTTP
 server against a separately designated development/staging Supabase project.
 It refuses to start without the local credentials, dedicated account configuration

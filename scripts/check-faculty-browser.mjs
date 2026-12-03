@@ -18,6 +18,7 @@ try {
   const check=async(name,fn)=>{await fn();checks.push(name);};
   await page.goto(`${fixtureOrigin}/#overview`);
   await page.getByRole('heading',{name:'Faculty overview',exact:true}).waitFor();
+  if(!process.argv.includes('--assistant-only')){
   const overview=page.locator('.faculty-overview');
   const tabs=overview.getByRole('navigation',{name:'Class access'});
   const stats=overview.locator('.overview-metrics dd');
@@ -613,7 +614,9 @@ try {
     assert.equal(deletionRequests,2);
   });
 
-  await check('Ask Rizal sends suggestions, formats replies, and handles errors and a shortened mobile viewport',async()=>{
+  }
+
+  await check('Ask Rizal handles pending replies, structured cards, fresh code copy, retry and mobile layout',async()=>{
     await page.setViewportSize({width:1366,height:650});
     await page.emulateMedia({reducedMotion:'no-preference'});
     await page.goto(fixtureOrigin+'/#overview');
@@ -621,20 +624,30 @@ try {
     const pending=new Promise(resolve=>release=resolve);
     await page.route('**/api/assistant',async route=>{
       requests++;
+      const body=route.request().postDataJSON();
+      assert.equal('history' in body,false);
       if(requests===1){
-        assert.match(route.request().postDataJSON().question,/class progress/i);
+        assert.equal(body.question,'Summarize my classes.');
         await pending;
-        return route.fulfill({json:{answer:'**Class progress**\n- 12 verified\n- 4 pending\n<script>raw text</script>'}});
+        const section={id:1,name:'Illustrative IT242',facultyName:'Faculty fixture',owned:true};
+        return route.fulfill({json:{answer:'**Class progress**\n- 12 verified\n- 4 pending\n<script>raw text</script>',context:'synthetic-context',cards:[
+          {kind:'invitation',section,status:'Active',code:'RZ-ABC123-DEF456'},
+          {kind:'comparison',rows:[{section,students:7,pending:4,completed:2,approved:12,progress:50},{section:{...section,id:2,name:'Illustrative IT243'},students:5,pending:0,completed:1,approved:5,progress:40}]}
+        ]}});
       }
-      assert.equal(route.request().postDataJSON().question,'First line\nSecond line');
+      assert.equal(body.question,'First line\nSecond line');
+      assert.equal(body.context,'synthetic-context');
+      if(requests===3)return route.fulfill({json:{answer:'Retry completed.',cards:[]}});
       return route.fulfill({status:503,json:{error:'Ask Rizal is temporarily unavailable.'}});
     });
     await page.getByRole('button',{name:'Open Ask Rizal'}).click();
     const panel=page.locator('#rizal-assistant');
     const composer=panel.getByRole('textbox',{name:'Ask Rizal a question'});
+    const main=await page.locator('#workspace-content').boundingBox(),dock=await panel.boundingBox();
+    assert.ok(main.x+main.width<=dock.x+1,'The dock overlaps the desktop workspace');
     await page.screenshot({path:resolve(output,'ask-rizal-desktop.png')});
     assert.ok(await panel.getByRole('button',{name:'Send message'}).isDisabled());
-    await panel.getByRole('button',{name:'Summarize class progress'}).click();
+    await panel.getByRole('button',{name:'Summarize my classes'}).click();
     await panel.getByText('Rizal is preparing a response…').waitFor();
     assert.notEqual(await panel.locator('.assistant-typing i').first().evaluate(node=>getComputedStyle(node).animationName),'none');
     assert.ok(await panel.getByRole('button',{name:'Send message'}).isDisabled());
@@ -643,6 +656,16 @@ try {
     assert.equal(await panel.locator('.assistant-bubble ul li').count(),2);
     assert.equal(await panel.locator('.assistant-bubble script').count(),0);
     assert.equal(await panel.locator('.assistant-typing').count(),0);
+    assert.equal(await panel.locator('.assistant-card').count(),2);
+    assert.match(await panel.getByRole('link',{name:'Open class settings'}).getAttribute('href'),/\/classes\/my-classes\/1$/);
+    await page.route('**/api/teacher/sections/1/join-code',route=>route.fulfill({json:{active:true,code:'RZ-ABC123-123DEF'}}));
+    await page.evaluate(()=>{navigator.clipboard.writeText=async value=>{window.copiedAssistantCode=value;};});
+    await panel.getByRole('button',{name:'Copy code'}).click();
+    await panel.getByText('Current code copied.').waitFor();
+    assert.equal(await page.evaluate(()=>window.copiedAssistantCode),'RZ-ABC123-123DEF');
+    await panel.locator('.assistant-card').first().scrollIntoViewIfNeeded();
+    await page.screenshot({path:resolve(output,'ask-rizal-invitation-desktop.png')});
+    await page.unroute('**/api/teacher/sections/1/join-code');
     await composer.fill('First line');
     await composer.press('Shift+Enter');
     assert.equal(await composer.inputValue(),'First line\n');
@@ -650,9 +673,25 @@ try {
     await composer.press('Enter');
     await panel.getByRole('alert').filter({hasText:/temporarily unavailable/}).waitFor();
     assert.equal(requests,2);
-    assert.equal(await composer.inputValue(),'First line\nSecond line');
+    assert.equal(await composer.inputValue(),'');
+    assert.equal(await panel.locator('.assistant-message.user').count(),2);
+    await panel.getByRole('button',{name:'Retry message'}).click();
+    await panel.getByText('Retry completed.').waitFor();
+    assert.equal(requests,3);
+    assert.equal(await panel.locator('.assistant-message.user').count(),2);
     await page.emulateMedia({reducedMotion:'reduce'});
+    for(const [width,height] of [[1920,1080],[768,1024],[360,640]]){
+      await page.setViewportSize({width,height});
+      await page.waitForFunction(()=>{
+        const chat=document.querySelector('#rizal-assistant').getBoundingClientRect();
+        const composer=document.querySelector('#assistant-input').getBoundingClientRect();
+        return chat.right<=innerWidth+1&&composer.bottom<=innerHeight+1;
+      });
+      assert.equal(await panel.locator('.assistant-messages').evaluate(node=>node.scrollWidth<=node.clientWidth),true);
+    }
     await page.setViewportSize({width:390,height:844});
+    await panel.locator('.assistant-card').last().scrollIntoViewIfNeeded();
+    assert.equal(await panel.locator('.assistant-messages').evaluate(node=>node.scrollWidth<=node.clientWidth),true);
     await page.screenshot({path:resolve(output,'ask-rizal-mobile.png')});
     await page.setViewportSize({width:390,height:420});
     await page.waitForFunction(()=>document.querySelector('#rizal-assistant').getBoundingClientRect().height<=420);
