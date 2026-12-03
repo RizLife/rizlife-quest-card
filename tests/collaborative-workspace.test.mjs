@@ -123,6 +123,7 @@ test('signing out clears data from both portals before another account signs in'
   const context=vm.createContext({
     state,invalidateFacultyPages:()=>{state.facultyPages={}},location:{pathname:'/'},closeProfileMenu:()=>{},
     closeModal:({force})=>{assert.equal(force,true);transitions.push('close modal')},
+    watchOverlayViewport:()=>{},
     history:{replaceState:value=>{assert.equal(value,null);transitions.push('replace route')}},
     loginPage:()=>transitions.push('render login')
   });

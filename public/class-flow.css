@@ -181,7 +181,7 @@
 :is(.quest-ball-tile,.quest-board-legend>span,.quest-panel-status).verified { --ball-bg:#e0f2e8; --ball-border:#589476; --ball-ink:#275d46; }
 .modal-layer.quest-evidence-layer { justify-items:end; align-items:stretch; padding:0; overscroll-behavior:contain; }
 .dialog.quest-evidence-dialog {
-  width:min(100%,420px); max-height:100dvh; min-height:0; border-radius:8px 0 0 8px; padding:24px;
+  width:min(100%,420px); max-height:var(--visible-height,100dvh); min-height:0; border-radius:8px 0 0 8px; padding:24px;
   overflow-x:hidden; overflow-wrap:anywhere; overscroll-behavior:contain;
 }
 .quest-evidence-dialog .quest-panel-status { margin:0 0 12px; }
@@ -269,7 +269,7 @@
   .class-roster-row-actions button { grid-column:1; justify-self:end; }
   .class-flow .class-roster-table td:empty { display:none; }
   .modal-layer.quest-evidence-layer { align-items:end; }
-  .dialog.quest-evidence-dialog { width:100%; max-height:calc(100dvh - 20px); border-radius:12px 12px 0 0; padding:20px 16px max(20px,env(safe-area-inset-bottom)); }
+  .dialog.quest-evidence-dialog { width:100%; max-height:calc(var(--visible-height,100dvh) - 20px); border-radius:12px 12px 0 0; padding:20px 16px max(20px,env(safe-area-inset-bottom)); }
 }
 @media (width < 481px) {
   .class-management-menu summary { padding-inline:10px; gap:5px; }

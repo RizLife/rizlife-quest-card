@@ -206,7 +206,7 @@ body:has(.quest-editor-layer) .teacher-shell :is(.assistant-launcher,.assistant-
   position: relative;
   width: min(100%,600px);
   height: 100vh;
-  height: 100dvh;
+  height: var(--visible-height,100dvh);
   max-height: none;
   padding: 0;
   overflow: hidden;
@@ -254,8 +254,7 @@ body:has(.quest-editor-layer) .teacher-shell :is(.assistant-launcher,.assistant-
   .quest-editor-fields, .quest-editor-footer { padding-inline-end: max(24px, env(safe-area-inset-right)); }
 }
 @media (max-width: 640px) {
-  .modal-layer.quest-editor-layer { inset-block-start: var(--quest-viewport-top, 0px); }
-  .quest-editor-layer .dialog.quest-editor { width: 100%; height: var(--quest-viewport-height, 100dvh); box-shadow: none; }
+  .quest-editor-layer .dialog.quest-editor { width: 100%; box-shadow: none; }
   .quest-editor-actions .button { flex: 1 1 auto; }
 }
 @media (max-width: 460px) {

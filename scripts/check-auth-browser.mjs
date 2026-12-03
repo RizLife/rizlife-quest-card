@@ -218,7 +218,7 @@ try {
     const security=await page.locator('#registration-stepper').boundingBox();
     assert.ok(Math.abs(enrollment.y-security.y)<=12,'The enrollment and security stepper positions still align');
   });
-  for (const [width,height] of [[1920,1080],[1536,864],[1440,900],[1366,768],[1366,650],[1280,720],[1024,768],[1023,768],[768,1024],[430,932],[390,844],[360,640],[375,667],[320,568],[1280,640],[1024,600],[1366,380],[640,360]]) {
+  for (const [width,height] of [[2560,1440],[1920,1080],[1536,864],[1440,900],[1366,768],[1366,650],[1280,720],[1024,1366],[1024,768],[1023,768],[820,1180],[768,1024],[600,800],[430,932],[412,915],[393,852],[390,844],[360,640],[375,667],[320,568],[1280,640],[1024,600],[1366,380],[720,480],[844,390],[640,360]]) {
     await page.setViewportSize({width,height});
     for (const screen of ['login','identity','enrollment','security','pending']) {
       await page.evaluate(screen=>{
@@ -410,10 +410,11 @@ try {
     try{
       await openLogout();
       const submit=logoutDialog.locator('.logout-submit');
-      const idle=await submit.boundingBox();
+      const box=()=>submit.evaluate(node=>node.getBoundingClientRect().toJSON());
+      const idle=await box();
       await submit.click();
       await logoutDialog.getByRole('button',{name:'Logging out...'}).waitFor();
-      const pending=await submit.boundingBox();
+      const pending=await box();
       assert.deepEqual(pending,idle);
       assert.equal(await logoutDialog.getAttribute('aria-busy'),'true');
       assert.equal(await logoutDialog.locator('button:disabled').count(),3);

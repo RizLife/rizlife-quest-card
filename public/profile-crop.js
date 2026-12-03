@@ -12,14 +12,21 @@ function resetProfileCropSelection() {
 }
 
 function closeProfileCrop(accepted = false) {
-  document.querySelector('#profile-crop-layer')?.remove();
+  const layer=document.querySelector('#profile-crop-layer');
+  layer?.remove();
   document.removeEventListener('keydown', profileCropEscape, true);
   if (profileCropSession?.url) URL.revokeObjectURL(profileCropSession.url);
   profileCropSession = null;
   if (!accepted) resetProfileCropSelection();
+  if(layer)document.querySelector('#profile-avatar-file')?.focus({preventScroll:true});
 }
 
 function profileCropEscape(event) {
+  if(event.key==='Tab'){
+    const dialog=document.querySelector('.profile-crop-dialog');
+    if(dialog)trapFocus(event,dialog);
+    return;
+  }
   if (event.key !== 'Escape') return;
   event.preventDefault();
   event.stopImmediatePropagation();

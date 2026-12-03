@@ -121,5 +121,18 @@
 @media(max-width:1200px) { .quest-board .quest-ball-grid { grid-template-columns:repeat(4,minmax(0,1fr)); } }
 @media(max-width:820px) { .quest-board .quest-ball-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }.quest-board .quest-board-head { padding:18px; } }
 @media(max-width:540px) { .quest-board .quest-ball-grid { grid-template-columns:repeat(2,minmax(0,1fr));gap:10px; }.quest-board .quest-ball-tile { padding:12px 10px;min-height:190px; }.quest-board .quest-board-head { background-size:auto 80%;background-position:right bottom; }.quest-board .quest-board-progress { width:100%; }.quest-board .quest-board-head p { font-size:.8125rem; } }
-@media(max-width:340px) { .quest-board .quest-ball-grid { grid-template-columns:1fr; }.quest-board .quest-ball-tile { min-height:180px; } }
+@media(max-width:380px) {
+  .quest-board.quest-board .quest-board-head{padding:14px;gap:10px}
+  .quest-board .quest-board-head .quest-journey-title{font-size:1.25rem;margin-bottom:6px}
+  .quest-board .quest-board-summary{margin-top:10px;gap:6px}
+  .quest-board .quest-ball-grid{margin-block:12px}
+  .quest-board .quest-ball-grid { grid-template-columns:1fr; }
+  .quest-board .quest-ball-tile {
+    display:grid; grid-template-columns:54px minmax(0,1fr); grid-template-rows:auto auto auto;
+    gap:2px 12px; min-height:88px; align-content:center; align-items:center; padding:10px 12px;
+  }
+  .quest-board .quest-ball-tile .quest-ball { grid-column:1; grid-row:1 / 4; width:48px; height:48px; }
+  .quest-board .quest-ball-tile .quest-ball-icon svg { width:24px; height:24px; }
+  .quest-board .quest-ball-tile :is(.quest-medallion-number,.quest-ball-label,small) { grid-column:2; margin:0; text-align:start; }
+}
 @media(prefers-reduced-motion:reduce) { .quest-board .quest-ball-tile,.quest-board .quest-ball { transition:none; }.quest-board .quest-ball-tile:hover:not(:disabled),.quest-board .quest-ball-tile:hover:not(:disabled) .quest-ball { transform:none; } }

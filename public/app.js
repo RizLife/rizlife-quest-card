@@ -113,6 +113,7 @@ function openModal(content, wide = false) {
   layer.onclick = event => { if (event.target === layer) closeModal(); };
   layer.addEventListener('keydown', event => trapFocus(event, layer.querySelector('.dialog')));
   document.body.appendChild(layer);
+  watchOverlayViewport();
   const workspace = document.querySelector('.app-shell');
   if (workspace) workspace.inert = true;
   queueMicrotask(() => focusDialog(layer));
@@ -183,12 +184,11 @@ function closeModal({force=false}={}){
   }
   if(layer?.classList.contains('quest-editor-layer')){
     window.removeEventListener('beforeunload',warnUnsavedQuest);
-    window.visualViewport?.removeEventListener('resize',syncQuestEditorViewport);
-    window.visualViewport?.removeEventListener('scroll',syncQuestEditorViewport);
   }
   if(document.querySelector('#profile-crop-layer'))closeProfileCrop();
   if(layer?.classList.contains('quest-evidence-layer'))activeQuestPanel=null;
   layer?.remove();
+  watchOverlayViewport();
   const workspace=document.querySelector('.app-shell');
   if(workspace)workspace.inert=false;
   document.removeEventListener('keydown',closeOnEscape);
@@ -225,7 +225,7 @@ function authBrand(registration=false) {
     <div class="auth-brand-inner">
       <div class="auth-institution"><img src="assets/apc-seal.webp" width="56" height="56" alt="Asia Pacific College seal"><div><b>Asia Pacific College</b><span>RizLife Quest Card</span></div></div>
       <div class="auth-story"><span class="auth-label">${registration?'Your RizLife journey':'RizLife Academic Workspace'}</span><p class="auth-headline">${registration?'Begin your journey.':'Learn with purpose.'}<br><em>Live the legacy.</em></p><p class="auth-description">${description}</p></div>
-      <div class="auth-brand-bottom"><div><div class="auth-course"><span>YOUR COURSE</span><b>Life and Works of Rizal</b></div><div class="auth-trust"><span>${icons.check} Quest-based learning</span><span>${icons.check} Academic progress tracking</span></div></div><div class="auth-rizal-visual" aria-hidden="true"><img src="assets/rizal-assistant.png" width="270" height="300" alt="" decoding="async"></div></div>
+      <div class="auth-brand-bottom"><div><div class="auth-course"><span>YOUR COURSE</span><b>Life and Works of Rizal</b></div><div class="auth-trust"><span>${icons.check} Quest-based learning</span><span>${icons.check} Academic progress tracking</span></div></div><div class="auth-rizal-visual" aria-hidden="true"><img src="assets/rizal-assistant.webp" width="270" height="300" alt="" decoding="async"></div></div>
     </div>
   </aside>`;
 }
@@ -498,8 +498,7 @@ async function signOut(callServer=true,{confirmed=false}={}){
   }
   invalidateFacultyPages();state.facultyScope='owned';state.assignedFacultyId='all';state.reviewGlobal=false;state.academicTerm='all';state.user=null;state.student=null;state.studentClasses=null;state.teacher=null;state.sections=[];state.tasks=null;state.pendingReviewDecision=null;state.studentReview=null;state.assistantMessages=[];state.assistantSending=false;state.assistantOpen=false;
   state.assistantContext=null;state.assistantFailure=null;
-  globalThis.visualViewport?.removeEventListener('resize',syncAssistantViewport);
-  globalThis.visualViewport?.removeEventListener('scroll',syncAssistantViewport);
+  watchOverlayViewport();
   if(typeof resetClassFlow==='function')resetClassFlow();
   state.questCardIdentity=null;
   closeProfileMenu();
@@ -535,7 +534,7 @@ async function performLogout(button){
   const controls=dialog.querySelectorAll('button'), error=dialog.querySelector('.logout-error');
   error.textContent='';
   dialog.setAttribute('aria-busy','true');
-  dialog.focus();
+  dialog.focus({preventScroll:true});
   controls.forEach(control=>control.disabled=true);
   try{
     await signOut(true,{confirmed:true});
@@ -725,7 +724,7 @@ function myClassesPage(){
 async function redeemJoinCode(event){event.preventDefault();const button=event.submitter,error=document.querySelector('#join-code-error');button.disabled=true;button.textContent='Joining class';error.textContent='';try{const result=await api('/join-codes/redeem',{method:'POST',body:JSON.stringify({code:document.querySelector('#student-join-code').value})});showToast(`You joined ${result.section.name}.`);appRoute.hash='class';await loadData()}catch(e){error.textContent=e.message;button.disabled=false;button.textContent='Join class'}}
 function questAction(q){const status=q.submission?.status||'pending';return status==='rejected'?'View feedback':status==='pending'?'Begin quest':status==='submitted'?'View submission':'View completed quest'}
 function journeyItem(q,index,nextId){const status=q.submission?.status||'pending',number=String(Number(q.quest_slot)||index+1).padStart(2,'0');return `<li class="journey-item ${status} ${q.id===nextId?'current':''}"><span class="journey-node" aria-hidden="true">${status==='verified'?icons.check:number}</span><article class="journey-card"><div class="journey-card-meta"><span>Quest ${number}</span>${statusPill(status)}</div><h3>${escapeHtml(q.title)}</h3><p>${escapeHtml(q.description)}</p><button class="journey-link" onclick="openQuest(${q.id})">${questAction(q)}</button></article></li>`}
-function studentOverview(quests){const c=counts(quests),total=quests.length,previewQuests=quests.slice(0,4),firstName=escapeHtml(state.user.name.split(' ')[0]),next=quests.find(q=>q.submission?.status==='rejected')||quests.find(q=>!q.submission),pct=total?Math.round(c.verified/total*100):0;const message=next?(next.submission?'Your teacher has left feedback. Revise this quest to continue.':'Your next quest is ready when you are.'):(c.submitted?'Your work is with your teacher. Check back for a decision.':total?'Every quest is completed. Your journey is complete.':'Your teacher has not published any quests yet.');shell(`<div class="journey-page"><header class="journey-heading"><span class="journey-eyebrow">Rizal Life · Student journey</span><h1>Good to see you, ${firstName}.</h1><p>${escapeHtml(message)}</p></header><section class="journey-hero"><div class="journey-hero-copy"><span class="journey-eyebrow">Your learning journey</span><h2>${next?'The next chapter awaits.':total&&c.verified===total?'A journey completed.':'Explore your course, one quest at a time.'}</h2><p>${next?escapeHtml(next.title):total?'Your teacher-approved progress is shown here.':'New quests will appear here when your teacher publishes them.'}</p>${next?`<button class="button journey-primary" onclick="openQuest(${next.id})">${next.submission?'View feedback':'Begin quest'}</button>`:total&&c.submitted?`<a class="button journey-primary" href="#submissions">View submissions</a>`:''}</div><div class="journey-portrait"><img class="rizal-frame rizal-frame-rest" src="assets/jose-rizal-resting-v5.png" alt="José Rizal facing forward, greeting the student"><img class="rizal-frame rizal-frame-raised" src="assets/jose-rizal-waving-v3.png" alt="" aria-hidden="true"><img class="rizal-frame rizal-frame-wave" src="assets/jose-rizal-waving-v4.png" alt="" aria-hidden="true"></div></section><section class="journey-progress" aria-label="Completed course progress"><div><span class="journey-eyebrow">Course progress</span><h2>${c.verified} <small>of ${total} quests completed</small></h2><p>Only teacher-approved work counts toward completion.</p></div><div class="journey-progress-bar"><strong>${pct}%</strong><div class="progress-track"><i style="width:${pct}%"></i></div></div></section>${total?`<section class="journey-section"><div class="journey-section-head"><div><span class="journey-eyebrow">The path ahead</span><h2>Your quests</h2><p>Showing ${previewQuests.length} of ${total} quests. Open the full list whenever you need it.</p></div><a href="#quests">View all quests</a></div><ol class="journey-list">${previewQuests.map((q,i)=>journeyItem(q,i,next?.id)).join('')}</ol></section><section class="journey-milestone"><span class="milestone-icon">${icons.check}</span><div><span class="journey-eyebrow">Milestone</span><h2>${total>0&&c.verified===total?'Published quests completed':c.verified?'Your first completed quest':'Your first milestone'}</h2><p>${c.verified===total?'Every published quest is completed.':c.verified?'Your teacher approved your work. Keep going.':'Complete a quest and receive teacher approval to earn your first milestone.'}</p></div><span class="milestone-state">${c.verified?'Earned':'To earn'}</span></section>`:`<section class="journey-empty">${emptyState('No quests yet','Your teacher will publish course activities here.')}</section>`}</div>`)}
+function studentOverview(quests){const c=counts(quests),total=quests.length,previewQuests=quests.slice(0,4),firstName=escapeHtml(state.user.name.split(' ')[0]),next=quests.find(q=>q.submission?.status==='rejected')||quests.find(q=>!q.submission),pct=total?Math.round(c.verified/total*100):0;const message=next?(next.submission?'Your teacher has left feedback. Revise this quest to continue.':'Your next quest is ready when you are.'):(c.submitted?'Your work is with your teacher. Check back for a decision.':total?'Every quest is completed. Your journey is complete.':'Your teacher has not published any quests yet.');shell(`<div class="journey-page"><header class="journey-heading"><span class="journey-eyebrow">Rizal Life · Student journey</span><h1>Good to see you, ${firstName}.</h1><p>${escapeHtml(message)}</p></header><section class="journey-hero"><div class="journey-hero-copy"><span class="journey-eyebrow">Your learning journey</span><h2>${next?'The next chapter awaits.':total&&c.verified===total?'A journey completed.':'Explore your course, one quest at a time.'}</h2><p>${next?escapeHtml(next.title):total?'Your teacher-approved progress is shown here.':'New quests will appear here when your teacher publishes them.'}</p>${next?`<button class="button journey-primary" onclick="openQuest(${next.id})">${next.submission?'View feedback':'Begin quest'}</button>`:total&&c.submitted?`<a class="button journey-primary" href="#submissions">View submissions</a>`:''}</div><div class="journey-portrait"><img class="rizal-frame rizal-frame-rest" src="assets/jose-rizal-resting-v5.webp" alt="José Rizal facing forward, greeting the student"><img class="rizal-frame rizal-frame-raised" src="assets/jose-rizal-waving-v3.webp" alt="" aria-hidden="true"><img class="rizal-frame rizal-frame-wave" src="assets/jose-rizal-waving-v4.webp" alt="" aria-hidden="true"></div></section><section class="journey-progress" aria-label="Completed course progress"><div><span class="journey-eyebrow">Course progress</span><h2>${c.verified} <small>of ${total} quests completed</small></h2><p>Only teacher-approved work counts toward completion.</p></div><div class="journey-progress-bar"><strong>${pct}%</strong><div class="progress-track"><i style="width:${pct}%"></i></div></div></section>${total?`<section class="journey-section"><div class="journey-section-head"><div><span class="journey-eyebrow">The path ahead</span><h2>Your quests</h2><p>Showing ${previewQuests.length} of ${total} quests. Open the full list whenever you need it.</p></div><a href="#quests">View all quests</a></div><ol class="journey-list">${previewQuests.map((q,i)=>journeyItem(q,i,next?.id)).join('')}</ol></section><section class="journey-milestone"><span class="milestone-icon">${icons.check}</span><div><span class="journey-eyebrow">Milestone</span><h2>${total>0&&c.verified===total?'Published quests completed':c.verified?'Your first completed quest':'Your first milestone'}</h2><p>${c.verified===total?'Every published quest is completed.':c.verified?'Your teacher approved your work. Keep going.':'Complete a quest and receive teacher approval to earn your first milestone.'}</p></div><span class="milestone-state">${c.verified?'Earned':'To earn'}</span></section>`:`<section class="journey-empty">${emptyState('No quests yet','Your teacher will publish course activities here.')}</section>`}</div>`)}
 function activityList(quests){const items=quests.filter(q=>q.submission).sort((a,b)=>b.submission.id-a.submission.id).slice(0,5);if(!items.length)return emptyState('No activity yet','Submit evidence for a quest to see updates here.');return `<div class="activity-list">${items.map(q=>`<button onclick="openQuest(${q.id})"><span class="activity-dot ${q.submission.status}">${q.submission.status==='verified'?icons.check:icons.clock}</span><span><b>${escapeHtml(q.title)}</b><small>${statusLabel(q.submission.status)} · ${formatDate(q.submission.reviewed_at||q.submission.submitted_at)}</small></span><strong>›</strong></button>`).join('')}</div>`}
 function questNumber(q){return Number(q.quest_slot)||state.student.quests.indexOf(q)+1}
 function questPreview(text,max=150){const clean=String(text||'').replace(/\s+/g,' ').trim();return clean.length>max?`${clean.slice(0,max).trimEnd()}…`:clean}
@@ -1122,22 +1121,6 @@ ${escapeHtml(quest?.description || '')}</textarea>
   updateEvidenceEditor();if(!id){updateAssignmentCount();void loadAssignmentEligibility(layer.querySelector('form'));}
   form.dataset.initial = JSON.stringify(questEditorFields());
   window.addEventListener('beforeunload', warnUnsavedQuest);
-  window.visualViewport?.addEventListener('resize', syncQuestEditorViewport);
-  window.visualViewport?.addEventListener('scroll', syncQuestEditorViewport);
-  syncQuestEditorViewport();
-}
-
-function syncQuestEditorViewport() {
-  const layer = document.querySelector('.quest-editor-layer');
-  const viewport = window.visualViewport;
-  if (!layer || !viewport) return;
-  if (viewport.scale === 1) {
-    layer.style.setProperty('--quest-viewport-height', `${viewport.height}px`);
-    layer.style.setProperty('--quest-viewport-top', `${viewport.offsetTop}px`);
-  } else {
-    layer.style.removeProperty('--quest-viewport-height');
-    layer.style.removeProperty('--quest-viewport-top');
-  }
 }
 
 function questEditorFields() {
@@ -1671,7 +1654,7 @@ function assistantWidget(student) {
   if(student||state.user?.role!=='teacher')return '';
   if (!state.assistantMessages.length) state.assistantMessages=[{role:'assistant',text:'Ask me about class progress, navigating RizLife, or reviewing submissions.'}];
   return `<section class="assistant-panel ${state.assistantOpen?'open':''}" id="rizal-assistant" aria-labelledby="assistant-title" tabindex="-1" onkeydown="assistantKeydown(event)" ${state.assistantOpen?'':'hidden'}>
-    <header class="assistant-head"><div class="assistant-identity"><span class="assistant-head-avatar"><img src="assets/rizal-assistant.png" alt=""></span><div><h2 id="assistant-title">Ask Rizal</h2><p>Faculty assistant</p></div></div>
+    <header class="assistant-head"><div class="assistant-identity"><span class="assistant-head-avatar"><img src="assets/rizal-assistant.webp" alt=""></span><div><h2 id="assistant-title">Ask Rizal</h2><p>Faculty assistant</p></div></div>
     <div class="assistant-header-actions"><button class="icon-btn" type="button" onclick="toggleAssistant(false)" aria-label="Minimize Ask Rizal" title="Minimize">${icons.minimize}</button>
     <button class="icon-btn assistant-close" type="button" onclick="toggleAssistant(false)" aria-label="Close Ask Rizal" title="Close">${icons.close}</button></div></header>
     <div class="assistant-messages" role="log" aria-label="Conversation" tabindex="0">${assistantConversation(state.assistantSending)}</div>
@@ -1680,14 +1663,27 @@ function assistantWidget(student) {
     <textarea id="assistant-input" rows="1" maxlength="500" placeholder="Ask about your classes" oninput="syncAssistantComposer()" onkeydown="assistantComposerKeydown(event)" ${state.assistantSending?'readonly':''}></textarea>
     <button class="button primary" type="submit" aria-label="Send message" title="Send message" disabled>${icons.send}</button></form>
   </section><button type="button" class="assistant-launcher ${state.assistantOpen?'open':''}" onclick="toggleAssistant()" aria-label="Open Ask Rizal" title="Ask Rizal · Faculty assistant" aria-controls="rizal-assistant" aria-expanded="${state.assistantOpen}">
-    <span class="assistant-launcher-avatar"><img src="assets/rizal-assistant.png" alt=""></span><span class="assistant-launcher-label">Ask Rizal</span><span class="assistant-launcher-icon">${icons.chat}</span></button>`;
+    <span class="assistant-launcher-avatar"><img src="assets/rizal-assistant.webp" alt=""></span><span class="assistant-launcher-label">Ask Rizal</span><span class="assistant-launcher-icon">${icons.chat}</span></button>`;
 }
 
-function syncAssistantViewport() {
-  const panel=document.getElementById('rizal-assistant'), viewport=window.visualViewport;
-  if (!panel || !viewport || viewport.scale!==1) return;
-  panel.style.setProperty('--assistant-viewport',`${viewport.height}px`);
-  panel.style.setProperty('--assistant-viewport-top',`${viewport.offsetTop}px`);
+function syncOverlayViewport() {
+  const viewport=globalThis.visualViewport,style=document.documentElement?.style;
+  if(!style)return;
+  if(viewport?.scale===1&&(state.assistantOpen||document.getElementById('modal'))){
+    style.setProperty('--visible-height',`${viewport.height}px`);
+    style.setProperty('--visible-top',`${viewport.offsetTop}px`);
+  }else{
+    style.removeProperty('--visible-height');
+    style.removeProperty('--visible-top');
+  }
+}
+
+function watchOverlayViewport(){
+  const viewport=globalThis.visualViewport;
+  if(!viewport)return;
+  const listen=state.assistantOpen||document.getElementById('modal')?'addEventListener':'removeEventListener';
+  for(const event of ['resize','scroll'])viewport[listen](event,syncOverlayViewport);
+  syncOverlayViewport();
 }
 
 function syncAssistantPresentation() {
@@ -1710,11 +1706,9 @@ function toggleAssistant(force,{restoreFocus=true}={}) {
   launcher.classList.toggle('open',state.assistantOpen);
   launcher.setAttribute('aria-expanded',String(state.assistantOpen));
   syncAssistantPresentation();
+  watchOverlayViewport();
   if (state.assistantOpen) {
     if(state.assistantMessages.length===1)renderAssistantMessages(false);
-    window.visualViewport?.addEventListener('resize',syncAssistantViewport);
-    window.visualViewport?.addEventListener('scroll',syncAssistantViewport);
-    syncAssistantViewport();
     requestAnimationFrame(()=>{
       if(!state.assistantOpen)return;
       const messages=panel.querySelector('.assistant-messages');
@@ -1722,8 +1716,6 @@ function toggleAssistant(force,{restoreFocus=true}={}) {
       panel.querySelector('.assistant-close').focus({preventScroll:true});
     });
   } else {
-    window.visualViewport?.removeEventListener('resize',syncAssistantViewport);
-    window.visualViewport?.removeEventListener('scroll',syncAssistantViewport);
     if(restoreFocus)launcher.focus({preventScroll:true});
   }
 }
