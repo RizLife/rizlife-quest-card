@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import vm from 'node:vm';
 
 const source = readFileSync(new URL('../public/class-members.js', import.meta.url), 'utf8');
+const client = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
 
 function membersWorkspace(total = 120) {
   const classmates = Array.from({ length:total }, (_, index) => ({
@@ -50,4 +51,28 @@ test('member dialog pages and searches a large class list', () => {
   vm.runInContext("searchClassMembers('Student 120')", app.context);
   assert.equal((app.results.innerHTML.match(/classmate-card/g) || []).length, 1);
   assert.equal(app.count.textContent, '1 of 120 students');
+});
+
+test('My classes only renders the invitation form when the student has no enrollment', () => {
+  const { context, classroom } = membersWorkspace(3);
+  classroom.myProgress = { verified:1, total:2, percent:50 };
+  classroom.questCount = 2;
+  context.shell = html => { context.html = html; };
+  context.emptyState = (title, detail) => `<h2>${title}</h2><p>${detail}</p>`;
+  vm.runInContext(client.slice(client.indexOf('function joinClassForm(){'), client.indexOf('async function redeemJoinCode(')), context);
+
+  vm.runInContext('myClassesPage()', context);
+  assert.match(context.html, /my-class-card/);
+  assert.match(context.html, /50% complete/);
+  assert.match(context.html, /classmate-card/);
+  assert.match(context.html, /View all members/);
+  assert.doesNotMatch(context.html, /join-code-panel|Class invitation|student-join-code/);
+
+  context.state.studentClasses.classes = [];
+  vm.runInContext('myClassesPage()', context);
+  assert.match(context.html, /No classes yet/);
+  assert.match(context.html, /join-code-panel/);
+  assert.match(context.html, /onsubmit="redeemJoinCode\(event\)"/);
+  assert.match(context.html, /id="student-join-code"/);
+  assert.match(context.html, />Join class<\/button>/);
 });
