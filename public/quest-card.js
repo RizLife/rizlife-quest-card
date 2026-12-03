@@ -6,6 +6,10 @@ const questCardStates={
 };
 let activeQuestPanel;
 
+function classProgress(value,max,label){
+  return `<span class="class-progress" role="progressbar" aria-label="${escapeHtml(label)}" aria-valuenow="${value}" aria-valuemax="${max}"><i style="width:${Math.min(100,value/max*100)}%"></i></span>`;
+}
+
 function questCardIcon(status){
   const icon=questCardStates[status].icon;
   return `<span class="quest-ball-icon" aria-hidden="true">${icons[icon]||icon}</span>`;

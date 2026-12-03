@@ -167,9 +167,11 @@ async function latestSubmissions(studentId=null,allowedQuestIds=null) {
     return true;
   });
   const reviewerIds = [...new Set(latest.map(row=>row.reviewed_by).filter(Boolean))];
-  const reviewers = reviewerIds.length ? await rowsByIds(ids=>admin.from('profiles').select('*').in('id',ids).order('id'),reviewerIds) : [];
+  const [reviewers,events] = await Promise.all([
+    rowsByIds(ids=>admin.from('profiles').select('*').in('id',ids).order('id'),reviewerIds),
+    optionalMetadataByIds(ids=>admin.from('review_events').select('submission_id,reviewer_name').in('submission_id',ids).order('submission_id'),latest.map(row=>row.id)),
+  ]);
   const names = new Map(reviewers.map(row=>[row.id,facultyDisplayName(row)]));
-  const events=latest.length?await optionalMetadataByIds(ids=>admin.from('review_events').select('submission_id,reviewer_name').in('submission_id',ids).order('submission_id'),latest.map(row=>row.id)):[];
   const snapshots=new Map(events.map(event=>[Number(event.submission_id),event.reviewer_name]));
   return addEvidenceUrls(latest.map(row=>({...row,reviewer_name:snapshots.get(Number(row.id))||names.get(row.reviewed_by)||null})));
 }
@@ -500,7 +502,17 @@ async function handleApi(req, res, url) {
   }
 
   if (req.method === 'GET' && path === '/api/me') {
-    const user = await requireUser(req);
+    let user;
+    try {
+      user = await requireUser(req);
+    } catch (error) {
+      if (error.status !== 401) throw error;
+      return send(res, 401, {
+        error:error.message,
+        microsoftStudentSignIn:microsoft.enabled,
+        sessionRefreshAvailable:Boolean(getCookies(req).rizlife_refresh),
+      });
+    }
     return send(res, 200, { microsoftStudentSignIn:microsoft.enabled, user:{ id:user.id, name:user.name, email:user.email, role:user.role, avatarUrl:await signedAvatarUrl(user.avatar_path) } });
   }
 
@@ -560,8 +572,8 @@ async function handleApi(req, res, url) {
 
   if (req.method === 'GET' && path === '/api/student/card') {
     const user = await requireUser(req, 'student');
-    const revision=await reviewRevision(user);
-    return send(res, 200, { quests:await studentCard(user.id), reviewRevision:revision });
+    const [quests, revision] = await Promise.all([studentCard(user.id), reviewRevision(user)]);
+    return send(res, 200, { quests, reviewRevision:revision });
   }
 
   if (req.method === 'GET' && path === '/api/review-revision') {
@@ -586,26 +598,22 @@ async function handleApi(req, res, url) {
     const activeSectionIds = new Set(sections.map(section => Number(section.id)));
     const studentIds = [...new Set(enrollments.filter(row => activeSectionIds.has(Number(row.section_id))).map(row => row.student_id))];
     const teacherIds = [...new Set(sections.map(section => section.teacher_id))];
-    const [{ data:students, error:studentError }, { data:teachers, error:teacherError }] = await Promise.all([
+    const questIds = quests.filter(quest => activeSectionIds.has(Number(quest.section_id))).map(quest => quest.id);
+    const [{ data:students, error:studentError }, { data:teachers, error:teacherError }, submissionRows] = await Promise.all([
       studentIds.length ? admin.from('profiles').select('id,name,avatar_path').in('id',studentIds).eq('role','student').eq('active',true).order('name') : Promise.resolve({data:[],error:null}),
       teacherIds.length ? admin.from('profiles').select('*').in('id',teacherIds).eq('role','teacher').eq('active',true) : Promise.resolve({data:[],error:null}),
+      questIds.length ? latestQuestMetadata(admin,questIds,[user.id]) : [],
     ]);
     if (studentError || teacherError) throw studentError || teacherError;
 
-    const questIds = quests.map(quest => quest.id);
-    const { data:submissionRows, error:submissionError } = questIds.length
-      ? await admin.from('submissions').select('id,quest_id,status').eq('student_id',user.id).in('quest_id',questIds).order('id',{ascending:false})
-      : {data:[],error:null};
-    if (submissionError) throw submissionError;
-    const latestByQuest = new Map();
-    for (const row of submissionRows) if (!latestByQuest.has(Number(row.quest_id))) latestByQuest.set(Number(row.quest_id), row);
+    const verifiedQuests = new Set(submissionRows.filter(row => row.status === 'verified').map(row => Number(row.quest_id)));
 
     const studentMap = new Map(students.map(student => [student.id, student]));
     const teacherMap = new Map(teachers.map(teacher => [teacher.id, facultyDisplayName(teacher)]));
     const avatarUrls = await signedAvatarMap(students.map(student => student.avatar_path));
     const classes = sections.map(section => {
       const classQuestIds = quests.filter(quest => Number(quest.section_id)===Number(section.id)).map(quest => Number(quest.id));
-      const verified = classQuestIds.filter(questId => latestByQuest.get(questId)?.status === 'verified').length;
+      const verified = classQuestIds.filter(questId => verifiedQuests.has(questId)).length;
       const classmates = enrollments
         .filter(row => Number(row.section_id)===Number(section.id))
         .map(row => studentMap.get(row.student_id))
