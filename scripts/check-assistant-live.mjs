@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {readAssistantActivity,readAssistantEnrollments} from '../src/server/assistant-records.mjs';
+import {readAcademicQuery} from '../src/server/assistant-academic.mjs';
 
 const required=['SUPABASE_URL','SUPABASE_PUBLISHABLE_KEY','SUPABASE_SECRET_KEY','OPENROUTER_API_KEY','RIZLIFE_QA_OWNER_EMAIL','RIZLIFE_QA_OWNER_PASSWORD'];
 const missing=required.filter(key=>!process.env[key]?.trim());
@@ -31,7 +32,7 @@ try{
   assert.ok(section,'Test teacher needs at least one owned class.');
   const target=`class "${section.name}"`;
   const [counts]=await readAssistantEnrollments(admin,[section]);
-  const [ground]=await readAssistantActivity(admin,[section],true);
+  const [ground]=await readAssistantActivity(admin,[section]);
   let previous=null;
   const ask=async(question,verify)=>{
     const started=Date.now();
@@ -39,6 +40,36 @@ try{
     verify(reply);previous=reply.context;
     results.push({question,answer:reply.answer,cards:reply.cards,ms:Date.now()-started});
   };
+  if(process.argv.includes('--academic')){
+    const quest=ground.quests.find(item=>item.active);
+    assert.ok(quest&&counts.students,'Use an owned test class with active students and a published activity.');
+    const task=`Task ${quest.quest_slot}`;
+    const baseline=await readAcademicQuery(admin,section,[quest],{filters:[{questId:Number(quest.id),status:'missing'}]});
+    const pending=await request('/assistant',{question:`Ilan ang hindi pa nagpasa ng ${task}?`});
+    const choice=pending.cards.find(card=>card.kind==='choices')?.options.find(option=>option.id===Number(section.id));
+    assert.ok(choice,'Expected an authorized class choice for the owned test class.');
+    const chosen=await request('/assistant',{question:section.name,choice:choice.id,context:pending.context});
+    assert.equal(chosen.cards.length,0);
+    assert.ok(chosen.answer.includes(`${baseline.total} of ${baseline.enrolled}`));
+    const list=await request('/assistant',{question:'Who are they?',context:chosen.context});
+    if(baseline.total){
+      const card=list.cards[0];
+      assert.equal(card.kind,'academic_students');
+      assert.equal(card.section.id,Number(section.id));
+      assert.equal(card.total,baseline.total);
+      assert.equal(card.rows.length,Math.min(5,baseline.total));
+      if(card.nextPage){
+        const page=await request('/assistant',{resultPage:card.nextPage});
+        assert.equal(page.total,baseline.total);
+        assert.equal(page.rows.length,Math.min(20,baseline.total-5));
+      }
+    }else assert.deepEqual(list.cards,[]);
+    await ask(`Which student has not been done to ${task} in ${target}?`,reply=>{
+      assert.ok(reply.answer.includes(`${baseline.total} of ${baseline.enrolled}`));
+      assert.equal(reply.cards[0]?.kind,baseline.total?'academic_students':undefined);
+    });
+    console.log(JSON.stringify({status:'PASSED',readOnly:true,academic:true}));
+  }else{
   await ask(`How many students are enrolled in ${target}?`,reply=>{
     assert.match(reply.answer,new RegExp(`\\b${counts.students}\\b`));
     assert.ok(!reply.cards.length||reply.cards.every(card=>card.rows?.every(row=>row.section.id===Number(section.id))));
@@ -65,5 +96,6 @@ try{
   await mkdir('.openai/assistant-qa',{recursive:true});
   await writeFile('.openai/assistant-qa/live-results.json',JSON.stringify({status:'PASSED',readOnly:true,results},null,2));
   console.log(JSON.stringify({status:'PASSED',checks:results.length,readOnly:true,artifact:'.openai/assistant-qa/live-results.json'}));
+  }
 }catch(error){console.error(JSON.stringify({status:'FAILED',completed:results.length,reason:error.code||error.message}));process.exitCode=1;}
 finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}

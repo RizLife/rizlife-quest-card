@@ -209,6 +209,11 @@ Ask Rizal binds explicit section identifiers from the current message before it
 can use page or conversation references. A failed lookup clears the prior class
 selection. Named lookups confirm the supplied name against authorized records.
 Invitation cards and their Copy buttons verify the returned class identity.
+Activity-level student queries combine published quests with submission statuses
+and can return counts, percentages, comparisons, or names. Queries for names
+show five students first, then load up to 20 more at a time. Class and activity
+choices continue the original query with current access checks. Missing
+submissions are calculated from active enrollments without an attempt.
 Acknowledgments can retain the previous lookup without reading records again.
 Canceling clears that lookup, and a correction without a replacement target
 clears its class and student references. Rechecks reread the prior authorized
@@ -228,6 +233,8 @@ retain priority. Run `npm run test:assistant:live` for real authenticated HTTP
 checks against the configured database and AI service. This requires
 `RIZLIFE_QA_OWNER_EMAIL` and `RIZLIFE_QA_OWNER_PASSWORD` for an authorized test
 teacher with an owned class, plus the existing Supabase and OpenRouter settings.
+Use `npm run test:assistant:live -- --academic` to check class selection,
+student rosters, and continuation against that teacher’s records.
 The script reads academic records and creates no accounts or academic data.
 Successful response artifacts are saved under ignored `.openai/assistant-qa/`.
 See the Ask Rizal audit in `docs/implementation-review.md` for validation limits.

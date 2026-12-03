@@ -130,12 +130,13 @@ function limitAuthentication(request) {
   if (attempts.length > limit) throw new HttpError(429, 'Too many sign-in attempts. Please try again later.');
 }
 
-function limitAssistant(userId) {
+function limitAssistant(userId, paging=false) {
   const now = Date.now();
-  const attempts = (assistantAttempts.get(userId) || []).filter((time) => now - time < 60_000);
-  if (attempts.length >= 8) throw new HttpError(429, 'Ask Rizal is receiving too many questions. Please wait a moment and try again.');
+  const key=paging?`page:${userId}`:userId;
+  const attempts = (assistantAttempts.get(key) || []).filter((time) => now - time < 60_000);
+  if (attempts.length >= (paging?24:8)) throw new HttpError(429, 'Ask Rizal is receiving too many requests. Please wait a moment and try again.');
   attempts.push(now);
-  assistantAttempts.set(userId, attempts);
+  assistantAttempts.set(key, attempts);
 }
 
 async function addEvidenceUrls(rows) {
@@ -901,11 +902,11 @@ async function handleApi(req, res, url) {
   if (req.method === 'POST' && path === '/api/assistant') {
     const teacher = await requireUser(req, 'teacher');
     if(assistantInFlight.has(teacher.id))throw new HttpError(409,'Wait for the current Ask Rizal reply before sending another question.');
-    limitAssistant(teacher.id);
     assistantInFlight.add(teacher.id);
     const assistantStarted=Date.now();
     try {
       const body=await parseBody(req,4096);
+      limitAssistant(teacher.id,typeof body?.resultPage==='string');
       const reply=await runAssistant({teacher,body,admin,access,getCode:readTeacherJoinCode,appUrl:config.appUrl});
       console.info('ask-rizal.request',{outcome:'ok',ms:Date.now()-assistantStarted,cards:reply.cards?.length||0});
       return send(res,200,reply,{'cache-control':'private, no-store'});

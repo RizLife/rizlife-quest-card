@@ -132,6 +132,19 @@
 .assistant-compose { display:grid; grid-template-columns:minmax(0,1fr) 44px; align-items:end; gap:var(--space-2); padding:var(--space-3) var(--space-4); border-top:1px solid var(--border); }
 .app-shell .assistant-compose textarea { width:100%; min-height:var(--control-target); max-height:min(116px,25dvh); padding:10px var(--space-3); border:1px solid var(--control-border); border-radius:var(--radius-control); resize:none; line-height:1.4; font-size:1rem; }
 .assistant-compose .button { padding: 0; }
+.assistant-academic-stats { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:0; }
+.assistant-academic-stats div { display:flex; flex-direction:column-reverse; gap:4px; background:var(--canvas); border-radius:8px; padding:10px; }
+.assistant-academic-stats dd { margin:0; color:var(--primary-dark); font-size:1.15rem; font-weight:700; }
+.assistant-academic-stats dt { font-size:.8rem; }
+.assistant-roster { list-style:none; padding:0; margin:0; }
+.assistant-card .assistant-roster li { padding-block:9px; border-bottom:1px solid var(--border); }
+.assistant-roster li strong { font-size:.75rem; font-weight:600; }
+.assistant-roster-controls,.assistant-choices { display:grid; gap:6px; margin-block:8px; }
+.assistant-choices button { width:100%; min-height:44px; justify-content:space-between; text-align:left; white-space:normal; }
+.assistant-roster-count { display:block; text-align:center; }
+.assistant-expand [class$="-less"],.assistant-expand[open] [class$="-more"] { display:none; }
+.assistant-expand[open] [class$="-less"] { display:inline; }
+.assistant-expand summary { cursor:pointer; padding:8px 4px; color:var(--primary-dark); }
 .assistant-error:not(:empty) { margin:0; color:var(--danger); font-size:.8125rem; }
 .assistant-status { display:flex; align-items:center; gap:8px; margin:0; color:var(--muted); font-size:.8125rem; }
 .assistant-typing { display:flex; gap:3px; padding:8px; border-radius:var(--radius-control); background:var(--primary-soft); }

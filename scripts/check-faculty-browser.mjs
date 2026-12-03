@@ -626,6 +626,25 @@ try {
       requests++;
       const body=route.request().postDataJSON();
       assert.equal('history' in body,false);
+      if(requests===8){
+        assert.match(body.question,/Task 2/);
+        return route.fulfill({json:{answer:'Which class would you like me to check for Task 2?',context:'pick-context',cards:[
+          {kind:'choices',entity:'class',options:[{id:1,label:'IT242'},{id:2,label:'IT243'}]}
+        ]}});
+      }
+      if(requests===9||requests===10){
+        const rows=Array.from({length:20},(_,index)=>({name:`Learner ${index+1}`,status:'Not submitted'}));
+        if(requests===10){
+          assert.equal(body.resultPage,'fixture-roster-page');
+          return route.fulfill({json:{rows:rows.slice(5),total:20,nextPage:null}});
+        }
+        assert.equal(body.choice,1);
+        assert.equal(body.context,'pick-context');
+        const section={id:1,name:'IT242',owned:true};
+        return route.fulfill({json:{answer:'20 of 20 students have not submitted Task 2.',context:'roster-context',cards:[
+          {kind:'academic_students',section,title:'Task 2 · Reflection',status:'Not submitted',total:20,enrolled:20,submitted:0,rows:rows.slice(0,5),nextPage:'fixture-roster-page'}
+        ]}});
+      }
       if(requests===7){
         assert.equal(body.question,'ok nc');
         assert.equal(body.context,'fresh-context');
@@ -761,6 +780,22 @@ try {
     await answer.getByText('Glad to hear it!').waitFor();
     assert.equal(await answer.locator('.assistant-card').count(),0);
     assert.equal(await panel.locator('.assistant-card').count(),3);
+    await composer.fill('Who has not submitted Task 2?');
+    await panel.getByRole('button',{name:'Send message'}).click();
+    const choices=panel.getByRole('group',{name:'Choose class'});
+    await choices.getByRole('button',{name:'IT242',exact:true}).click();
+    await panel.getByText('Showing 5 of 20 students').waitFor();
+    assert.ok(await choices.getByRole('button',{name:'IT242',exact:true}).isDisabled());
+    assert.equal(await panel.locator('.assistant-roster li').count(),5);
+    await panel.locator('.assistant-academic-roster').scrollIntoViewIfNeeded();
+    await page.screenshot({path:resolve(output,'ask-rizal-activity-roster-mobile.png')});
+    await panel.getByRole('button',{name:'View all 20 students (+15 more)'}).click();
+    await panel.getByText('Showing 20 of 20 students').waitFor();
+    assert.equal(await panel.locator('.assistant-roster li').count(),20);
+    assert.equal(await panel.locator('.assistant-messages').evaluate(node=>node.scrollWidth<=node.clientWidth),true);
+    await panel.getByRole('button',{name:'Show less',exact:true}).click();
+    assert.equal(await panel.locator('.assistant-roster li').count(),5);
+    assert.equal(requests,10);
     await panel.getByRole('button',{name:'Minimize Ask Rizal'}).click();
     await panel.waitFor({state:'hidden'});
   });

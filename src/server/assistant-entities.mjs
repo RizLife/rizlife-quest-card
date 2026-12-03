@@ -20,7 +20,8 @@ export function literalEntity(question,name){
 
 export function explicitClasses(question,catalog){
   const text=question.normalize('NFKC').replace(/\p{Pd}/gu,'-').replace(/\s+/g,' ')
-    .replace(new RegExp(quotedPattern(Object.values(quotedLabels).join('|')),'giu'),' ');
+    .replace(new RegExp(quotedPattern(Object.values(quotedLabels).join('|')),'giu'),' ')
+    .replace(/\b(?:task|quest|activity|assignment|gawain)\s*#?\s*\d{1,2}(?![\p{L}\p{N}_-])/giu,' ');
   const prefixes=new Set(catalog.map(section=>normalizeEntity(sectionLabel(section)).match(sectionCode)?.[1]).filter(Boolean));
   const classes=new Map();
   for(const match of text.matchAll(directCode))classes.set(codeKey(match[0]),match[0]);

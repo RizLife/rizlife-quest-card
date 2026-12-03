@@ -1578,6 +1578,77 @@ function assistantSectionLink(section,page='class'){
   return classFlowUrl({page,scope:section.owned===true?'owned':'shared',section:section.id,faculty:section.owned===true?null:section.facultyId});
 }
 
+function assistantExpandable(items,render,label='results'){
+  const first=items.slice(0,5).map(render).join('');
+  if(items.length<=5)return first;
+  return first+`<details class="assistant-expand"><summary><span class="assistant-expand-more">Show ${items.length-5} more ${label}</span><span class="assistant-expand-less">Show less</span></summary>${items.slice(5).map(render).join('')}</details>`;
+}
+
+function assistantAcademicRows(rows){
+  return rows.map(row=>`<li><span>${escapeHtml(row.name||'')}</span><strong>${escapeHtml(row.status||'')}</strong></li>`).join('');
+}
+
+function assistantAcademicRoster(card){
+  const rows=Array.isArray(card.rows)?card.rows:[];
+  const shown=card.expanded?rows:rows.slice(0,5);
+  const more=card.total>5||rows.length>5;
+  return `<ol class="assistant-roster">${assistantAcademicRows(shown)}</ol>
+    ${more?`<div class="assistant-roster-controls">
+      ${card.expanded&&card.nextPage?`<button type="button" class="button secondary" onclick="loadAssistantRoster(this)">Show more students</button>`:''}
+      <button type="button" class="button secondary" aria-expanded="${Boolean(card.expanded)}" onclick="toggleAssistantRoster(this)">${card.expanded?'Show less':card.total<=25?`View all ${card.total} students (+${card.total-5} more)`:'Show more students'}</button>
+    </div>`:''}
+    <small role="status" class="assistant-roster-count">Showing ${shown.length} of ${card.total} students</small>`;
+}
+
+let assistantRosterSequence=0;
+function assistantRosterEntry(button){
+  const panel=button.closest('.assistant-academic-roster');
+  const card=state.assistantMessages.flatMap(message=>message.cards||[]).find(item=>item.viewId===panel?.dataset.roster&&item.kind==='academic_students');
+  return {panel,card};
+}
+
+function toggleAssistantRoster(button){
+  const {panel,card}=assistantRosterEntry(button);
+  if(!card||card.loading)return;
+  if(!card.expanded&&card.rows.length<=5&&card.nextPage){void loadAssistantRoster(button);return;}
+  card.expanded=!card.expanded;
+  panel.innerHTML=assistantAcademicRoster(card);
+  panel.querySelector('[aria-expanded]')?.focus({preventScroll:true});
+}
+
+async function loadAssistantRoster(button){
+  const {panel,card}=assistantRosterEntry(button);
+  if(!card?.nextPage||card.loading||state.assistantSending||state.user?.role!=='teacher')return;
+  const messages=state.assistantMessages;
+  card.loading=true;
+  button.disabled=true;
+  const count=panel.querySelector('.assistant-roster-count');
+  count.textContent='Loading students…';
+  try{
+    const result=await api('/assistant',{method:'POST',signal:AbortSignal.timeout(15_000),body:JSON.stringify({resultPage:card.nextPage})});
+    if(messages!==state.assistantMessages)return;
+    if(!Array.isArray(result.rows)||!Number.isSafeInteger(result.total))throw new Error('Could not read the student list.');
+    card.rows.push(...result.rows);
+    card.total=result.total;
+    card.nextPage=result.nextPage;
+    card.expanded=true;
+    if(panel.isConnected){
+      panel.innerHTML=assistantAcademicRoster(card);
+      panel.querySelector('button')?.focus({preventScroll:true});
+    }
+  }catch(error){
+    if(panel.isConnected)count.textContent=error.message||'Could not load more students. Try again.';
+  }finally{
+    card.loading=false;
+    button.disabled=false;
+  }
+}
+
+function chooseAssistantOption(button){
+  if(state.assistantSending||button.disabled||button.dataset.context!==state.assistantContext)return;
+  void sendAssistantText(button.textContent.trim(),null,Number(button.dataset.choice));
+}
+
 function assistantCard(card){
   const text=value=>escapeHtml(typeof value==='string'?value:'');
   const count=value=>Number.isSafeInteger(value)&&value>=0?formatCount(value):'—';
@@ -1587,8 +1658,18 @@ function assistantCard(card){
     return href?`<a class="assistant-card-link" onclick="toggleAssistant(false,{restoreFocus:false})" href="${escapeHtml(href)}">${label}</a>`:'';
   };
   const box=(heading,body,source)=>`<section class="assistant-card" aria-label="${text(heading)}"><h3>${text(heading)}</h3>${body}<small class="assistant-source">${text(source)}</small></section>`;
-  const classes=(items,page='class')=>`<ul>${list(items,8).map(section=>`<li>${link(section,page,text(section.name))}<span>${text(section.facultyName)}</span></li>`).join('')}</ul>`;
+  const classes=(items,page='class')=>assistantExpandable(list(items,8),section=>`<ul><li>${link(section,page,text(section.name))}<span>${text(section.facultyName)}</span></li></ul>`,'classes');
   switch(card?.kind){
+    case 'choices': return `<div class="assistant-choices" role="group" aria-label="Choose ${text(card.entity)}">${assistantExpandable(list(card.options,16),option=>
+      `<button type="button" class="button secondary" data-choice="${Number.isSafeInteger(option.id)?option.id:''}" data-context="${text(card.context)}" onclick="chooseAssistantOption(this)" ${state.assistantSending||card.context!==state.assistantContext?'disabled':''}><span>${text(option.label)}</span>${option.detail?` <small>${text(option.detail)}</small>`:''}</button>`,'options')}</div>`;
+    case 'academic_students': {
+      if(!card.viewId)card.viewId=String(++assistantRosterSequence);
+      const progress=Number.isSafeInteger(card.submitted)&&Number.isSafeInteger(card.enrolled)&&card.enrolled>0
+        ?`<progress max="${card.enrolled}" value="${card.submitted}" aria-label="Students who submitted"></progress><small>${count(card.submitted)} of ${count(card.enrolled)} students have submitted</small>`:'';
+      return box(card.title,`<p>${text(card.section?.name)} · ${text(card.status)}</p><dl class="assistant-academic-stats"><div><dt>Enrolled students</dt><dd>${count(card.enrolled)}</dd></div><div><dt>${text(card.status)}</dt><dd>${count(card.total)}</dd></div></dl>${progress}<div class="assistant-academic-roster" data-roster="${card.viewId}">${assistantAcademicRoster(card)}</div>${link(card.section,'tasks','Open class tasks')}`,'Active enrollment and latest submission records');
+    }
+    case 'activity_comparison': return box('Compare activities',`<ul>${list(card.rows,3).map(row=>`<li><span>${text(row.title)} <small>${text(row.status)}</small></span><strong>${count(row.count)}/${count(card.enrolled)} (${Math.round(100*row.count/card.enrolled)}%)</strong></li>`).join('')}</ul>`,'Active enrollment and latest submission records');
+    case 'missing_ranking': return box('Missing submissions by class',assistantExpandable(list(card.rows,24),row=>`<ul><li>${link(row.section,'class',text(row.section?.name))}<strong>${count(row.missing)} missing</strong></li></ul>`,'classes'),'Active enrollment and published activities');
     case 'invitations': return list(card.rows,8).filter(row=>row.kind==='invitation').map(assistantCard).join('');
     case 'invitation': {
       if(card.section?.owned!==true||!assistantSectionLink(card.section))return '';
@@ -1603,11 +1684,11 @@ function assistantCard(card){
       ${Number.isSafeInteger(row.notStarted)?`<div><dt>No submissions yet</dt><dd>${count(row.notStarted)}</dd></div>`:''}<div><dt>Pending reviews</dt><dd>${count(row.pending)}</dd></div><div><dt>Approved</dt><dd>${count(row.approved)}</dd></div><div><dt>Quest progress</dt><dd>${Number.isFinite(row.progress)?`${count(row.progress)}%`:'—'}</dd></div></dl>${Number.isSafeInteger(row.progress)?`<progress max="100" value="${Math.max(0,Math.min(100,row.progress))}" aria-label="${text(row.section?.name)} verified quest assignments">${count(row.progress)}%</progress>`:''}${link(row.section,'class','Open class')}</article>`).join('')}</div>`,'Active enrollments; progress counts published quest assignments. Review totals include unpublished quests.');
     case 'reviews': return box('Review workload',`<p>${count(card.pending)} pending · ${count(card.approved)} approved</p>
       ${list(card.classes,5).length?`<ul>${list(card.classes,5).map(row=>`<li>${link(row.section,'reviews',text(row.section?.name))}<strong>${count(row.pending)} pending</strong></li>`).join('')}</ul>`:''}
-      ${list(card.rows,8).length?`<ul>${list(card.rows,8).map(row=>`<li><span>${text(row.title)} <small>${text(row.section?.name)}</small></span><strong>${count(row.pending)} pending</strong></li>`).join('')}</ul>`:''}${card.moreActivities?'<p>Showing the first eight activities.</p>':''}`,'Latest submissions');
-    case 'students': return box(card.heading,`<p>${text(card.section?.name)}</p><ul>${list(card.students,10).map(student=>`<li><span>${text(student.name)}</span><strong>${count(student.approved)}/${count(card.questCount)} verified</strong>${Number.isSafeInteger(student.missing)?`<small>${count(student.missing)} missing · ${count(student.pending)} pending review · ${count(student.returned)} returned</small>`:''}</li>`).join('')}</ul>${link(card.section,'class','Open class roster')}`,'Active enrollments and published quests');
-    case 'student_groups': return box(card.heading,`<ul>${list(card.rows,10).map(row=>`<li><span>${text(row.name)}</span><strong>${count(row.approved)}/${count(row.questCount)} verified</strong><small>${count(row.missing)} missing · ${count(row.pending)} pending review · ${count(row.returned)} returned</small>${link(row.section,'class',text(row.section?.name))}</li>`).join('')}</ul>`,'Active class enrollments and published quests; students may appear in more than one class');
+      ${assistantExpandable(list(card.rows,8),row=>`<ul><li><span>${text(row.title)} <small>${text(row.section?.name)}</small></span><strong>${count(row.pending)} pending</strong></li></ul>`,'activities')}${card.moreActivities?'<p>Showing the first eight activities.</p>':''}`,'Latest submissions');
+    case 'students': return box(card.heading,`<p>${text(card.section?.name)}</p>${assistantExpandable(list(card.students,10),student=>`<ul><li><span>${text(student.name)}</span><strong>${count(student.approved)}/${count(card.questCount)} verified</strong>${Number.isSafeInteger(student.missing)?`<small>${count(student.missing)} missing · ${count(student.pending)} pending review · ${count(student.returned)} returned</small>`:''}</li></ul>`,'students')}${link(card.section,'class','Open class roster')}`,'Active enrollments and published quests');
+    case 'student_groups': return box(card.heading,assistantExpandable(list(card.rows,10),row=>`<ul><li><span>${text(row.name)}</span><strong>${count(row.approved)}/${count(row.questCount)} verified</strong><small>${count(row.missing)} missing · ${count(row.pending)} pending review · ${count(row.returned)} returned</small>${link(row.section,'class',text(row.section?.name))}</li></ul>`,'enrollments'),'Active class enrollments and published quests; students may appear in more than one class');
     case 'quest_progress': return box('Quest completion',`<ul>${list(card.rows,10).map(row=>`<li><span>${text(row.title)} <small>${text(row.section?.name)}</small></span><strong>${count(row.approved)}/${count(row.students)} verified</strong>${Number.isSafeInteger(row.progress)?`<progress max="100" value="${Math.max(0,Math.min(100,row.progress))}" aria-label="${text(row.title)} completion">${count(row.progress)}%</progress><small>${count(row.progress)}% complete</small>`:'<small>No active enrollments</small>'}${link(row.section,'tasks','Open quests')}</li>`).join('')}</ul>`,'Published quests and latest verified submissions');
-    case 'tasks': return box('Published quests',`<ul>${list(card.rows,10).map(row=>`<li><span>${count(row.slot)}. ${text(row.title)}</span>${link(row.section,'tasks',text(row.section?.name))}</li>`).join('')}</ul>`,'Published class quests');
+    case 'tasks': return box('Published quests',assistantExpandable(list(card.rows,10),row=>`<ul><li><span>${count(row.slot)}. ${text(row.title)}</span>${link(row.section,'tasks',text(row.section?.name))}</li></ul>`,'quests'),'Published class quests');
     case 'shortcut': {
       const destinations={class:['#class?scope=owned','Open Classes'],shared:['#class?scope=shared','Open Shared classes'],reviews:['#reviews?scope=owned','Open Reviews'],tasks:['#tasks','Open Tasks']};
       if(!Object.hasOwn(destinations,card.destination))return '';
@@ -1802,7 +1883,7 @@ function resetAssistantConversation(){
   document.getElementById('assistant-input')?.focus();
 }
 
-async function sendAssistantText(text,retry=null) {
+async function sendAssistantText(text,retry=null,choice=null) {
   text=text.trim();
   if(!text||state.assistantSending||state.user?.role!=='teacher')return;
   const userId=state.user.id,messages=state.assistantMessages,page=retry?.page||assistantPage(),context=retry?.context??state.assistantContext;
@@ -1815,14 +1896,16 @@ async function sendAssistantText(text,retry=null) {
   if(suggestionFocused)document.querySelector('.assistant-messages')?.focus({preventScroll:true});
   setAssistantControlsDisabled(true);
   try {
-    const result=await api('/assistant',{method:'POST',signal:AbortSignal.timeout(28_000),body:JSON.stringify({question:text,context,page})});
+    const selected=retry?.choice??choice;
+    const result=await api('/assistant',{method:'POST',signal:AbortSignal.timeout(28_000),body:JSON.stringify({question:text,context,page,...(selected!==null?{choice:selected}:{})})});
     if(current()){
       if(typeof result.answer!=='string'||!result.answer.trim())throw new Error('Ask Rizal returned an unreadable reply. Please try again.');
       state.assistantContext=typeof result.context==='string'?result.context:null;
-      messages.push({role:'assistant',text:result.answer,cards:result.cards});
+      const cards=Array.isArray(result.cards)?result.cards.map(card=>card.kind==='choices'?{...card,context:state.assistantContext}:card):[];
+      messages.push({role:'assistant',text:result.answer,cards});
     }
   } catch(error) {
-    if(current())showAssistantFeedback({text,page,context,message:error.message||'Could not send your question. Try again.',retryable:!error.status||error.status===409||error.status===429||error.status>=500});
+    if(current())showAssistantFeedback({text,page,context,choice:retry?.choice??choice,message:error.message||'Could not send your question. Try again.',retryable:!error.status||error.status===409||error.status===429||error.status>=500});
   } finally {
     if(current()){
       state.assistantSending=false;
