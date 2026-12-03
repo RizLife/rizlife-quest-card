@@ -60,24 +60,36 @@ function showToast(message, type='success', {logout=false}={}){
 }
 
 let sessionRefresh=null;
-async function api(path, options={}, allowRefresh=true) {
+async function api(path, options={}, allowRefresh=true, initialRead) {
   if(path.startsWith('/teacher/dashboard?') && typeof facultyQuery==='function') path=facultyQuery(path);
   let response,result;
   try{
     // Bound startup reads/refreshes without interrupting long roster imports or uploads.
     const bounded=!options.method||options.method==='GET'||['/refresh','/invitations/session'].includes(path);
-    response=await fetch('/api'+path,{...options,signal:options.signal||(bounded?AbortSignal.timeout(25000):undefined),headers:{'content-type':'application/json',...options.headers}});
-    result=await response.json().catch(error=>{if(error.name==='TimeoutError'||error.name==='AbortError')throw error;return {error:'The server returned an invalid response.'}});
+    if(initialRead){
+      const probe=await initialRead;
+      if(probe.error)throw probe.error;
+      ({response,result}=probe);
+    }else{
+      response=await fetch('/api'+path,{...options,signal:options.signal||(bounded?AbortSignal.timeout(25000):undefined),headers:{'content-type':'application/json',...options.headers}});
+      result=await response.json().catch(error=>{if(error.name==='TimeoutError'||error.name==='AbortError')throw error;return {error:'The server returned an invalid response.'}});
+    }
   }catch(error){
     if(error.name==='TimeoutError'||error.name==='AbortError')throw new Error('The request took too long. Check your connection and try again.');
     throw error;
   }
-  if(response.status===401&&allowRefresh&&!['/login','/refresh','/invitations/session'].includes(path)){
+  if(response.status===401&&allowRefresh&&result?.sessionRefreshAvailable!==false&&!['/login','/refresh','/invitations/session'].includes(path)){
     if(!sessionRefresh)sessionRefresh=api('/refresh',{method:'POST'},false).finally(()=>{sessionRefresh=null});
     const refreshed=await sessionRefresh;
     if(refreshed)return api(path,options,false);
   }
-  if(!response.ok){if(response.status===401&&!['/login','/auth/microsoft/setup'].includes(path))signOut(false);const error=new Error(result.error||'The request could not be completed.');error.status=response.status;throw error;}
+  if(!response.ok){
+    const error=new Error(result.error||'The request could not be completed.');
+    error.status=response.status;
+    if(path==='/me'&&typeof result.microsoftStudentSignIn==='boolean')error.microsoftStudentSignIn=result.microsoftStudentSignIn;
+    if(response.status===401&&!['/login','/auth/microsoft/setup'].includes(path)&&!(path==='/me'&&!state.user))signOut(false);
+    throw error;
+  }
   if(path.startsWith('/teacher/dashboard?')&&result&&typeof result==='object'&&typeof dashboardQueries!=='undefined')dashboardQueries.set(result,dashboardQueryKey(path));
   if(options.method&&!['GET','HEAD'].includes(options.method.toUpperCase())&&state.user&&!['/refresh','/login','/logout','/assistant'].includes(path)){if(state.user.role==='teacher')invalidateFacultyPages();window.publishLiveChange?.();}
   return result;
@@ -517,7 +529,8 @@ async function signOut(callServer=true,{confirmed=false}={}){
     await (confirmed?request:request.catch(()=>{}));
     window.publishLiveChange?.('logout');
   }
-  invalidateFacultyPages();state.facultyScope='owned';state.assignedFacultyId='all';state.reviewGlobal=false;state.academicTerm='all';state.user=null;state.student=null;state.studentClasses=null;state.teacher=null;state.sections=[];state.tasks=null;state.pendingReviewDecision=null;state.studentReview=null;state.assistantMessages=[];state.assistantSending=false;state.assistantOpen=false;
+  if(typeof invalidateFacultyPages==='function')invalidateFacultyPages();
+  state.facultyScope='owned';state.assignedFacultyId='all';state.reviewGlobal=false;state.academicTerm='all';state.user=null;state.student=null;state.studentClasses=null;state.teacher=null;state.sections=[];state.tasks=null;state.pendingReviewDecision=null;state.studentReview=null;state.assistantMessages=[];state.assistantSending=false;state.assistantOpen=false;
   state.assistantContext=null;state.assistantFailure=null;
   watchOverlayViewport();
   if(typeof resetClassFlow==='function')resetClassFlow();
@@ -690,10 +703,17 @@ async function loadData(){
   try{
     if(!state.user)state.user=(await api('/me')).user;
     if(!app.querySelector('.app-shell'))app.innerHTML=loadingScreen();
-    if(state.user.role==='student'){
-      [state.student,state.studentClasses]=await Promise.all([api('/student/card'),api('/student/classes')]);
+    const user=state.user;
+    const portalReady=globalThis.loadRizLifePortal?.(user.role);
+    if(user.role==='student'){
+      const [student,classes]=await Promise.all([api('/student/card'),api('/student/classes'),portalReady]);
+      if(state.user?.id!==user.id)return;
+      state.student=student;
+      state.studentClasses=classes;
     }else{
-      state.sections=(await api('/teacher/sections')).sections;
+      const [{sections}]=await Promise.all([api('/teacher/sections'),portalReady]);
+      if(state.user?.id!==user.id)return;
+      state.sections=sections;
       if(typeof teachingSelection==='function')Object.assign(state,teachingSelection(state.sections,state));
       if(state.sectionId!=='all'&&!state.sections.some(s=>Number(s.id)===Number(state.sectionId)))state.sectionId=state.sections.length>1?'all':state.sections[0]?.id||null;
       if(state.sectionId){
@@ -748,7 +768,7 @@ function myClassesPage(){
 async function redeemJoinCode(event){event.preventDefault();const button=event.submitter,error=document.querySelector('#join-code-error');button.disabled=true;button.textContent='Joining class';error.textContent='';try{const result=await api('/join-codes/redeem',{method:'POST',body:JSON.stringify({code:document.querySelector('#student-join-code').value})});showToast(`You joined ${result.section.name}.`);appRoute.hash='class';await loadData()}catch(e){error.textContent=e.message;button.disabled=false;button.textContent='Join class'}}
 function questAction(q){const status=q.submission?.status||'pending';return status==='rejected'?'View feedback':status==='pending'?'Begin quest':status==='submitted'?'View submission':'View completed quest'}
 function journeyItem(q,index,nextId){const status=q.submission?.status||'pending',number=String(Number(q.quest_slot)||index+1).padStart(2,'0');return `<li class="journey-item ${status} ${q.id===nextId?'current':''}"><span class="journey-node" aria-hidden="true">${status==='verified'?icons.check:number}</span><article class="journey-card"><div class="journey-card-meta"><span>Quest ${number}</span>${statusPill(status)}</div><h3>${escapeHtml(q.title)}</h3><p>${escapeHtml(q.description)}</p><button class="journey-link" onclick="openQuest(${q.id})">${questAction(q)}</button></article></li>`}
-function studentOverview(quests){const c=counts(quests),total=quests.length,previewQuests=quests.slice(0,4),firstName=escapeHtml(state.user.name.split(' ')[0]),next=quests.find(q=>q.submission?.status==='rejected')||quests.find(q=>!q.submission),pct=total?Math.round(c.verified/total*100):0;const message=next?(next.submission?'Your teacher has left feedback. Revise this quest to continue.':'Your next quest is ready when you are.'):(c.submitted?'Your work is with your teacher. Check back for a decision.':total?'Every quest is completed. Your journey is complete.':'Your teacher has not published any quests yet.');shell(`<div class="journey-page"><header class="journey-heading"><span class="journey-eyebrow">Rizal Life · Student journey</span><h1>Good to see you, ${firstName}.</h1><p>${escapeHtml(message)}</p></header><section class="journey-hero"><div class="journey-hero-copy"><span class="journey-eyebrow">Your learning journey</span><h2>${next?'The next chapter awaits.':total&&c.verified===total?'A journey completed.':'Explore your course, one quest at a time.'}</h2><p>${next?escapeHtml(next.title):total?'Your teacher-approved progress is shown here.':'New quests will appear here when your teacher publishes them.'}</p>${next?`<button class="button journey-primary" onclick="openQuest(${next.id})">${next.submission?'View feedback':'Begin quest'}</button>`:total&&c.submitted?`<a class="button journey-primary" href="#submissions">View submissions</a>`:''}</div><div class="journey-portrait"><img class="rizal-frame rizal-frame-rest" src="assets/jose-rizal-resting-v5.webp" alt="José Rizal facing forward, greeting the student"><img class="rizal-frame rizal-frame-raised" src="assets/jose-rizal-waving-v3.webp" alt="" aria-hidden="true"><img class="rizal-frame rizal-frame-wave" src="assets/jose-rizal-waving-v4.webp" alt="" aria-hidden="true"></div></section><section class="journey-progress" aria-label="Completed course progress"><div><span class="journey-eyebrow">Course progress</span><h2>${c.verified} <small>of ${total} quests completed</small></h2><p>Only teacher-approved work counts toward completion.</p></div><div class="journey-progress-bar"><strong>${pct}%</strong><div class="progress-track"><i style="width:${pct}%"></i></div></div></section>${total?`<section class="journey-section"><div class="journey-section-head"><div><span class="journey-eyebrow">The path ahead</span><h2>Your quests</h2><p>Showing ${previewQuests.length} of ${total} quests. Open the full list whenever you need it.</p></div><a href="#quests">View all quests</a></div><ol class="journey-list">${previewQuests.map((q,i)=>journeyItem(q,i,next?.id)).join('')}</ol></section><section class="journey-milestone"><span class="milestone-icon">${icons.check}</span><div><span class="journey-eyebrow">Milestone</span><h2>${total>0&&c.verified===total?'Published quests completed':c.verified?'Your first completed quest':'Your first milestone'}</h2><p>${c.verified===total?'Every published quest is completed.':c.verified?'Your teacher approved your work. Keep going.':'Complete a quest and receive teacher approval to earn your first milestone.'}</p></div><span class="milestone-state">${c.verified?'Earned':'To earn'}</span></section>`:`<section class="journey-empty">${emptyState('No quests yet','Your teacher will publish course activities here.')}</section>`}</div>`)}
+function studentOverview(quests){const c=counts(quests),total=quests.length,previewQuests=quests.slice(0,4),firstName=escapeHtml(state.user.name.split(' ')[0]),next=quests.find(q=>q.submission?.status==='rejected')||quests.find(q=>!q.submission),pct=total?Math.round(c.verified/total*100):0;const message=next?(next.submission?'Your teacher has left feedback. Revise this quest to continue.':'Your next quest is ready when you are.'):(c.submitted?'Your work is with your teacher. Check back for a decision.':total?'Every quest is completed. Your journey is complete.':'Your teacher has not published any quests yet.');shell(`<div class="journey-page"><header class="journey-heading"><span class="journey-eyebrow">Rizal Life · Student journey</span><h1>Good to see you, ${firstName}.</h1><p>${escapeHtml(message)}</p></header><section class="journey-hero"><div class="journey-hero-copy"><span class="journey-eyebrow">Your learning journey</span><h2>${next?'The next chapter awaits.':total&&c.verified===total?'A journey completed.':'Explore your course, one quest at a time.'}</h2><p>${next?escapeHtml(next.title):total?'Your teacher-approved progress is shown here.':'New quests will appear here when your teacher publishes them.'}</p>${next?`<button class="button journey-primary" onclick="openQuest(${next.id})">${next.submission?'View feedback':'Begin quest'}</button>`:total&&c.submitted?`<a class="button journey-primary" href="#submissions">View submissions</a>`:''}</div><div class="journey-portrait"><img class="rizal-frame rizal-frame-rest" src="assets/jose-rizal-resting-v5.webp" alt="José Rizal facing forward, greeting the student"><picture><source media="(prefers-reduced-motion: no-preference)" srcset="assets/jose-rizal-waving-v3.webp"><img class="rizal-frame rizal-frame-raised" alt="" aria-hidden="true"></picture><picture><source media="(prefers-reduced-motion: no-preference)" srcset="assets/jose-rizal-waving-v4.webp"><img class="rizal-frame rizal-frame-wave" alt="" aria-hidden="true"></picture></div></section><section class="journey-progress" aria-label="Completed course progress"><div><span class="journey-eyebrow">Course progress</span><h2>${c.verified} <small>of ${total} quests completed</small></h2><p>Only teacher-approved work counts toward completion.</p></div><div class="journey-progress-bar"><strong>${pct}%</strong><div class="progress-track"><i style="width:${pct}%"></i></div></div></section>${total?`<section class="journey-section"><div class="journey-section-head"><div><span class="journey-eyebrow">The path ahead</span><h2>Your quests</h2><p>Showing ${previewQuests.length} of ${total} quests. Open the full list whenever you need it.</p></div><a href="#quests">View all quests</a></div><ol class="journey-list">${previewQuests.map((q,i)=>journeyItem(q,i,next?.id)).join('')}</ol></section><section class="journey-milestone"><span class="milestone-icon">${icons.check}</span><div><span class="journey-eyebrow">Milestone</span><h2>${total>0&&c.verified===total?'Published quests completed':c.verified?'Your first completed quest':'Your first milestone'}</h2><p>${c.verified===total?'Every published quest is completed.':c.verified?'Your teacher approved your work. Keep going.':'Complete a quest and receive teacher approval to earn your first milestone.'}</p></div><span class="milestone-state">${c.verified?'Earned':'To earn'}</span></section>`:`<section class="journey-empty">${emptyState('No quests yet','Your teacher will publish course activities here.')}</section>`}</div>`)}
 function activityList(quests){const items=quests.filter(q=>q.submission).sort((a,b)=>b.submission.id-a.submission.id).slice(0,5);if(!items.length)return emptyState('No activity yet','Submit evidence for a quest to see updates here.');return `<div class="activity-list">${items.map(q=>`<button onclick="openQuest(${q.id})"><span class="activity-dot ${q.submission.status}">${q.submission.status==='verified'?icons.check:icons.clock}</span><span><b>${escapeHtml(q.title)}</b><small>${statusLabel(q.submission.status)} · ${formatDate(q.submission.reviewed_at||q.submission.submitted_at)}</small></span><strong>›</strong></button>`).join('')}</div>`}
 function questNumber(q){return Number(q.quest_slot)||state.student.quests.indexOf(q)+1}
 function questPreview(text,max=150){const clean=String(text||'').replace(/\s+/g,' ').trim();return clean.length>max?`${clean.slice(0,max).trimEnd()}…`:clean}
@@ -987,7 +1007,20 @@ async function selectCourseTaskSection(id) {
 }
 
 let courseTaskRequest = 0;
-async function teacherTasks(){if(state.teacher?.serverPaged)return renderTaskWorkspace();return renderSelectedCourseTasks();}
+async function teacherTasks(){
+  const user=state.user;
+  if(globalThis.loadRizLifeTasks){
+    if(typeof renderTaskWorkspace!=='function')shell(contentSkeleton('Loading course tasks'));
+    try {
+      await globalThis.loadRizLifeTasks();
+    } catch(error) {
+      if(state.user===user&&state.page==='tasks')shell(`<section class="course-task-error" role="alert"><p>${escapeHtml(error.message)}</p><button class="button secondary" onclick="teacherTasks()">Try again</button></section>`);
+      return;
+    }
+    if(state.user?.id!==user?.id||state.page!=='tasks')return;
+  }
+  return state.teacher?.serverPaged?renderTaskWorkspace():renderSelectedCourseTasks();
+}
 async function renderSelectedCourseTasks() {
   const section = state.sections.find(item => String(item.id) === String(state.sectionId));
   if (!section) return courseTaskPage(emptyState('Select a section', 'Choose a class section to view its Quest Card.'));
@@ -2033,14 +2066,17 @@ async function start() {
     if (invitePath) return errorScreen('This invitation link is incomplete, invalid, or has expired. Open the latest invitation sent by your teacher.');
   }
   try {
-    const session = await api('/me');
+    const initialRead = globalThis.rizlifeSessionProbe;
+    delete globalThis.rizlifeSessionProbe;
+    const session = await api('/me',{},true,initialRead);
     state.user = session.user;
     microsoftStudentSignIn = session.microsoftStudentSignIn === true;
     await loadData();
   } catch (error) {
     if (error.status === 409) return location.replace('/student-setup');
     if (error.status !== 401) return errorScreen(error.message);
-    await loadAuthOptions();
+    if(typeof error.microsoftStudentSignIn==='boolean')microsoftStudentSignIn=error.microsoftStudentSignIn;
+    else await loadAuthOptions();
     loginPage();
   }
 }

@@ -37,26 +37,45 @@
       loader.innerHTML='<div class="boot-recovery"><p>RizLife could not start. Check your connection and reload.</p><a href="" onclick="location.reload();return false">Reload RizLife</a></div>';
     },true);
   </script>
+  <script>
+    // Start session discovery while the browser downloads the sign-in shell.
+    (() => {
+      const query = new URLSearchParams(location.search);
+      const hash = new URLSearchParams(location.hash.slice(1));
+      if (['/accept-invite','/student-setup'].includes(location.pathname) || query.has('microsoft') ||
+          query.get('confirmation_url') || hash.get('type') === 'invite') return;
+      window.rizlifeSessionProbe = (async () => {
+        try {
+          const response = await fetch('/api/me', {signal:AbortSignal.timeout(25000),headers:{'content-type':'application/json'}});
+          const result = await response.json().catch(error => {
+            if (error.name === 'TimeoutError' || error.name === 'AbortError') throw error;
+            return {error:'The server returned an invalid response.'};
+          });
+          return {response,result};
+        } catch (error) { return {error}; }
+      })();
+    })();
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="tokens.css" />
   <link rel="stylesheet" href="styles.css" />
-  <link rel="stylesheet" href="student.css" />
-  <link rel="stylesheet" href="teacher.css" />
+  <link rel="stylesheet" data-portal-style="shared" data-href="student.css" />
+  <link rel="stylesheet" data-portal-style="shared" data-href="teacher.css" />
   <link rel="stylesheet" href="enterprise.css" />
-  <link rel="stylesheet" href="workspace.css" />
+  <link rel="stylesheet" data-portal-style="shared" data-href="workspace.css" />
   <link rel="stylesheet" href="components.css" />
-  <link rel="stylesheet" href="faculty-pages.css" />
-  <link rel="stylesheet" href="teaching-workspace.css" />
-  <link rel="stylesheet" href="student-reviews.css" />
-  <link rel="stylesheet" href="task-evidence.css">
+  <link rel="stylesheet" data-portal-style="teacher" data-href="faculty-pages.css" />
+  <link rel="stylesheet" data-portal-style="teacher" data-href="teaching-workspace.css" />
+  <link rel="stylesheet" data-portal-style="teacher" data-href="student-reviews.css" />
+  <link rel="stylesheet" data-portal-style="shared" data-href="task-evidence.css" />
   <link rel="stylesheet" href="auth.css" />
-  <link rel="stylesheet" href="quest-journey.css" />
+  <link rel="stylesheet" data-portal-style="shared" data-href="quest-journey.css" />
   <link rel="stylesheet" href="adaptive.css" />
-  <link rel="stylesheet" href="class-flow.css" />
-  <link rel="stylesheet" href="course-tasks.css" />
-  <link rel="stylesheet" href="assistant.css" />
+  <link rel="stylesheet" data-portal-style="shared" data-href="class-flow.css" />
+  <link rel="stylesheet" data-portal-style="tasks" data-href="course-tasks.css" />
+  <link rel="stylesheet" data-portal-style="teacher" data-href="assistant.css" />
 </head>
 <body>
   <div id="app">
@@ -82,19 +101,7 @@
     <button type="button" class="icon-btn toast-close" aria-label="Dismiss notification" onclick="dismissToast()" hidden>×</button>
   </div>
   <script defer src="router.js"></script>
-  <script defer src="profile-crop.js"></script>
-  <script defer src="live-sync.js"></script>
-  <script defer src="review-sync.js"></script>
-  <script defer src="class-members.js"></script>
-  <script defer src="teacher-notifications.js"></script>
-  <script defer src="faculty-workspace.js"></script>
-  <script defer src="faculty-pages.js"></script>
-  <script defer src="teaching-workspace.js"></script>
-  <script defer src="student-reviews.js"></script>
-  <script defer src="class-flow.js"></script>
-  <script defer src="quest-card.js"></script>
-  <script defer src="task-evidence.js"></script>
-  <script defer src="task-workspace.js"></script>
+  <script defer src="portal-loader.js"></script>
   <script defer src="app.js"></script>
 </body>
 </html>

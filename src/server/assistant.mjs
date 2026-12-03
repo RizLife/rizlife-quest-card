@@ -525,47 +525,40 @@ export async function runAssistant({teacher,body,admin,access,getCode,appUrl,com
   if(mentions.length>1&&grounded.some(entry=>entry.plan&&!helpActions.includes(entry.plan.action))&&
     mentions.some(name=>!grounded.some(entry=>entry.plan?.classNames?.some(label=>sameClassLabel(label,name)))))
     return {...zero('Please specify which classes go with each lookup.'),context:null};
-  const results=[];
-  const reads=new Map(),questReads=new Map(),codeReads=new Map();
-  const readActivity=(sections,withNames)=>{
-    const key=sections.map(section=>section.id).sort().join(',')+':'+withNames;
-    if(!reads.has(key))reads.set(key,activity(sections,withNames));
-    return reads.get(key);
+  // At most four independently grounded plans. Share reads only within this turn.
+  const bySectionSet=read=>{
+    const reads=new Map();
+    return (sections,...args)=>{
+      const key=JSON.stringify([sections.map(section=>section.id).sort(),args]);
+      if(!reads.has(key))reads.set(key,read(sections,...args));
+      return reads.get(key);
+    };
   };
-  const freshQuests=sections=>{
-    const key=sections.map(section=>section.id).sort().join(',');
-    if(!questReads.has(key))questReads.set(key,readQuests(sections));
-    return questReads.get(key);
-  };
+  const readActivity=bySectionSet(activity);
+  const freshQuests=bySectionSet(readQuests);
+  const readEnrollments=bySectionSet(enrollments);
+  const codeReads=new Map();
   const freshCode=(user,id)=>{
     if(!codeReads.has(id))codeReads.set(id,getCode(user,id));
     return codeReads.get(id);
   };
-  for(const entry of grounded){
-    if(entry.message){results.push({...zero(entry.message),next:null});continue;}
+  const results=await Promise.all(grounded.map(async entry=>{
+    if(entry.message)return {...zero(entry.message),next:null};
     const {plan}=entry;
     const legacyStatus={not_started:'missing',incomplete:'missing',complete:'completed',follow_up:'incomplete'}[plan.action];
     if(plan.action==='student_query'||(legacyStatus&&plan.activityName&&!plan.studentName)){
       const options=plan.academic||{filters:[{activity:plan.activityName,status:legacyStatus}]};
       const prior=options.reuse&&!previous?.purpose?previous?.academic:null;
-      if((options.reuse&&!prior)||!filtersAreExplicit(options,safeQuestion)){
-        results.push({...zero('Which activity and submission status would you like me to check?'),next:null});
-        continue;
-      }
-      if(plan.previousStudent&&!plan.studentName&&!prior?.studentName){
-        results.push({...zero('Which student would you like me to check?'),next:null});
-        continue;
-      }
+      if((options.reuse&&!prior)||!filtersAreExplicit(options,safeQuestion))
+        return {...zero('Which activity and submission status would you like me to check?'),next:null};
+      if(plan.previousStudent&&!plan.studentName&&!prior?.studentName)
+        return {...zero('Which student would you like me to check?'),next:null};
       const {reuse,changeClass,...supplied}=options;
       const query={...prior,...supplied,...(plan.studentName?{studentName:plan.studentName}:{})};
-      if((query.dateFrom||query.dateThrough)&&(query.minimumMissing||query.filters?.some(filter=>['missing','incomplete'].includes(filter.status)))){
-        results.push({...zero('A date range applies to recorded submissions. Would you like to check submissions within those dates or students who have never submitted?'),next:null});
-        continue;
-      }
-      if(query.output==='compare'&&((query.filters?.length||0)<2||query.minimumMissing)){
-        results.push({...zero('Name two or three published activities to compare.'),next:null});
-        continue;
-      }
+      if((query.dateFrom||query.dateThrough)&&(query.minimumMissing||query.filters?.some(filter=>['missing','incomplete'].includes(filter.status))))
+        return {...zero('A date range applies to recorded submissions. Would you like to check submissions within those dates or students who have never submitted?'),next:null};
+      if(query.output==='compare'&&((query.filters?.length||0)<2||query.minimumMissing))
+        return {...zero('Name two or three published activities to compare.'),next:null};
       const explicit=plan.classNames.length>0;
       let found;
       if(explicit){
@@ -583,31 +576,24 @@ export async function runAssistant({teacher,body,admin,access,getCode,appUrl,com
         (plan.reference==='page'||!['owned','shared','all'].includes(plan.scope))){
         found=chooseSections({...plan,reference:'page'},sections,page,previous);
       }else found={sections:[]};
-      if(found.message){
-        results.push({...zero(found.message),next:null});
-        continue;
-      }
+      if(found.message)return {...zero(found.message),next:null};
       const candidates=sections.filter(section=>plan.scope==='owned'?section.owned:plan.scope==='shared'?!section.owned:true);
       const selected=prior&&!options.filters&&!explicit&&!previous.pick?previous.selected:undefined;
-      results.push(await performAcademic(query,found.sections,candidates,{selected}));
-      continue;
+      return performAcademic(query,found.sections,candidates,{selected,readQuests:freshQuests});
     }
     if(plan.action==='invitation'&&!codeIntent.test(safeQuestion)&&!(previous?.action==='invitation'&&bare)){
       const missing=plan.classNames.find(name=>!matchSections(name,sections).length);
-      results.push(clearsTarget(missing?missingClass(missing):'What would you like to look up for that class?',plan.action));
-      continue;
+      return clearsTarget(missing?missingClass(missing):'What would you like to look up for that class?',plan.action);
     }
     if(helpActions.includes(plan.action)&&mentions.length){
       const missing=mentions.find(name=>!matchSections(name,sections).length);
-      if(missing){results.push(clearsTarget(missingClass(missing),plan.action));continue;}
+      if(missing)return clearsTarget(missingClass(missing),plan.action);
     }
     if(plan.action==='invitation'&&(plan.studentName||plan.activityName)){
-      results.push(clearsTarget('Please ask for a class invitation code separately.',plan.action));
-      continue;
+      return clearsTarget('Please ask for a class invitation code separately.',plan.action);
     }
-    const result=await readPlan({plan,teacher,catalog,page,previous,getCode:freshCode,activity:readActivity,readQuests:freshQuests,enrollments});
-    results.push(result);
-  }
+    return readPlan({plan,teacher,catalog,page,previous,getCode:freshCode,activity:readActivity,readQuests:freshQuests,enrollments:readEnrollments});
+  }));
   const pending=results.find(result=>result.next?.pick);
   const next=pending?.next??[...results].reverse().find(result=>result.next!==undefined)?.next;
   return {answer:results.map(result=>result.answer).join('\n\n'),cards:results.flatMap(result=>result.cards.filter(card=>card.kind!=='choices'||result===pending)),

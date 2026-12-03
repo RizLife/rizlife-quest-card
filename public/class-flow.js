@@ -111,10 +111,6 @@ function classPendingBadge(count){
   return count>0?`<span class="class-pending-badge">${formatCount(count)} to review</span>`:'';
 }
 
-function classProgress(value,max,label){
-  return `<span class="class-progress" role="progressbar" aria-label="${escapeHtml(label)}" aria-valuenow="${value}" aria-valuemax="${max}"><i style="width:${Math.min(100,value/max*100)}%"></i></span>`;
-}
-
 function classCards(view,search,academicTerm='all',limit=Infinity){
   const term=search.trim().toLocaleLowerCase();
   const matches=view.sections.filter(section=>(!view.faculty||section.teacher_id===view.faculty)&&

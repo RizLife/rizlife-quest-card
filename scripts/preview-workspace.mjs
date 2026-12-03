@@ -38,7 +38,8 @@ function pageData(params,directory=false,grouped=false){
   const size=directory?25:20,page=Number(params.get('page')||1);
   return {items:rows.slice((page-1)*size,page*size).map(({evidence,feedback,...row})=>({...row,recent_at:'2026-12-01T01:00:00Z'})),total:rows.length,page,pageSize:size,counts};
 }
-const root=resolve('public');
+const root=resolve(process.env.RIZLIFE_FIXTURE_PUBLIC_DIR||'public');
+const fixturePort=Number(process.env.RIZLIFE_FIXTURE_PORT||8876);
 createServer(async(req,res)=>{try{
 const url=new URL(req.url,'http://localhost');
 const cookie=req.headers.cookie||'';
@@ -91,4 +92,4 @@ else if(/\/api\/teacher\/submissions\/\d+/.test(url.pathname)&&req.method==='GET
 else if(/\/api\/teacher\/submissions\/\d+/.test(url.pathname)&&req.method==='PATCH'){let body='';for await(const chunk of req)body+=chunk;const input=JSON.parse(body),row=reviews.find(r=>r.id===Number(url.pathname.split('/').at(-1)));if(row.status!=='submitted'){res.writeHead(409,{'content-type':'application/json'});res.end(JSON.stringify({error:'Already reviewed'}));return}Object.assign(row,{status:input.status,feedback:input.feedback,reviewer_name:'Dr. Maria Santos',reviewed_by:'faculty-1',cross_section:row.teacher_id!=='faculty-1',reviewed_at:new Date().toISOString()});const learner=students.find(s=>s.id===row.student_id),work=reviews.filter(r=>r.student_id===row.student_id);Object.assign(learner,{verified:work.filter(r=>r.status==='verified').length,submitted:work.filter(r=>r.status==='submitted').length,rejected:work.filter(r=>r.status==='rejected').length});data={ok:true}}
 else if(url.pathname.startsWith('/api/')){res.writeHead(404,{'content-type':'application/json'});res.end(JSON.stringify({error:'This isolated fixture endpoint is not implemented.'}));return}
 if(data){res.writeHead(200,{'content-type':'application/json'});res.end(JSON.stringify(data));return}
-const file=resolve(root,(/^\/(?:overview|tasks|reviews|classes|quests|submissions)(?:\/|$)/.test(url.pathname)||url.pathname==='/')?'index.html':url.pathname.slice(1));if(!file.startsWith(root+sep)){res.writeHead(403);res.end();return}const content=await readFile(file);res.writeHead(200,{'content-type':{'.html':'text/html','.js':'text/javascript','.css':'text/css','.webp':'image/webp','.png':'image/png'}[extname(file)]||'application/octet-stream'});res.end(content)}catch(e){res.writeHead(500);res.end('Fixture preview failed')}}).listen(8876,'127.0.0.1',()=>console.log('Isolated RizLife preview: http://127.0.0.1:8876'));
+const file=resolve(root,(/^\/(?:overview|tasks|reviews|classes|quests|submissions)(?:\/|$)/.test(url.pathname)||url.pathname==='/')?'index.html':url.pathname.slice(1));if(!file.startsWith(root+sep)){res.writeHead(403);res.end();return}const content=await readFile(file);res.writeHead(200,{'content-type':{'.html':'text/html','.js':'text/javascript','.css':'text/css','.webp':'image/webp','.png':'image/png'}[extname(file)]||'application/octet-stream'});res.end(content)}catch(e){res.writeHead(500);res.end('Fixture preview failed')}}).listen(fixturePort,'127.0.0.1',()=>console.log(`Isolated RizLife preview: http://127.0.0.1:${fixturePort}`));

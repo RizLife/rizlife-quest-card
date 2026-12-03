@@ -136,6 +136,28 @@ test('mismatched records cannot create cards and separately named requests keep 
   assert.deepEqual(missing.cards,[]);
 });
 
+test('independently grounded tools overlap and keep their original response order',async()=>{
+  const started=[];
+  let finishFirst;
+  const first=new Promise(resolve=>{finishFirst=resolve;});
+  const {ask}=fixture({activity:async selected=>{
+    const [section]=selected;
+    started.push(section.id);
+    if(section.id===1)await first;
+    return [{section,learners:new Map(),questCount:2,completed:0,pending:0,approved:0,progress:0,quests:[]}];
+  }});
+  const answer=ask([plan('summary',{classNames:['IT242']}),plan('reviews',{classNames:['IT243']})],{question:'Summarize IT242 and show reviews for IT243.'});
+  try {
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.deepEqual(started,[1,2]);
+  } finally {
+    finishFirst();
+  }
+  const result=await answer;
+  assert.equal(result.cards[0].rows[0].section.id,1);
+  assert.equal(result.cards[1].kind,'reviews');
+});
+
 test('illustrative faculty intents resolve to allowlisted, read-only outputs',async()=>{
   const {ask,owners,received}=fixture();
   assert.match((await ask(null,{question:'Hello.'})).answer,/Hello!/);

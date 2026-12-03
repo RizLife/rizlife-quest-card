@@ -5,6 +5,8 @@ import vm from 'node:vm';
 
 const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
 const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+const portalLoader=readFileSync(new URL('../public/portal-loader.js',import.meta.url),'utf8');
+const server=readFileSync(new URL('../src/server/app.mjs',import.meta.url),'utf8');
 const extract=(from,to)=>app.slice(app.indexOf(from),app.indexOf(to,app.indexOf(from)));
 const deferred=()=>{let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no});return {promise,resolve,reject}};
 
@@ -18,12 +20,35 @@ test('first paint contains branding before deferred application scripts, without
   const scripts=[...html.matchAll(/<script([^>]*)src="([^"]+)"/g)];
   const scriptNames=scripts.map(([, ,name])=>name);
   assert.equal(scriptNames.at(-1),'app.js');
-  assert.ok(scriptNames.includes('class-flow.js')&&scriptNames.includes('quest-card.js'));
+  assert.deepEqual(scriptNames,['router.js','portal-loader.js','app.js']);
   assert.ok(scripts.every(([,attributes])=>attributes.includes('defer')));
   assert.match(html,/media="print" onload="this.media='all'"/);
   assert.match(html,/@media\(prefers-reduced-motion:reduce\)/);
   assert.match(html,/<noscript>/);
   assert.doesNotMatch(html,/setTimeout|setInterval|animationend/);
+});
+
+test('portal assets are role-scoped, load once, and can retry a failed download',async()=>{
+  const requests=[];
+  const makeLink=(role,path)=>({dataset:{portalStyle:role,href:path},removeAttribute(){},set href(value){requests.push(value);queueMicrotask(this.onload);}});
+  const links=[makeLink('shared','shared.css'),makeLink('teacher','teacher.css')];
+  let rejectFirst=true;
+  const window={};
+  const document={querySelectorAll:()=>links,createElement:()=>({remove(){}}),head:{append(script){
+    requests.push(script.src);
+    const failed=script.src==='quest-card.js'&&rejectFirst;
+    if(failed)rejectFirst=false;
+    queueMicrotask(failed?script.onerror:script.onload);
+  }}};
+  runClient(portalLoader,vm.createContext({window,document}));
+  await assert.rejects(window.loadRizLifePortal('student'),/could not load/);
+  await Promise.all([window.loadRizLifePortal('student'),window.loadRizLifePortal('student')]);
+  assert.equal(requests.filter(path=>path==='quest-card.js').length,2);
+  assert.equal(requests.filter(path=>path==='class-members.js').length,1);
+  assert.ok(!requests.includes('teacher.css')&&!requests.includes('class-flow.js'));
+  await window.loadRizLifePortal('teacher');
+  assert.equal(requests.filter(path=>path==='shared.css').length,1);
+  assert.ok(requests.includes('teacher.css')&&requests.includes('class-flow.js'));
 });
 
 test('failed application script exposes a reload action and stops the loader',()=>{
@@ -47,6 +72,25 @@ test('startup holds initial branding until session discovery, then hands off wit
   session.resolve({user:{id:'a',role:'student'}});
   await pending;
   assert.equal(handedOff,true);
+});
+
+test('the auth shell starts one session read and skips invitation and Microsoft callback routes',async()=>{
+  const boot=html.match(/<script>\s*\/\/ Start session discovery[\s\S]*?<\/script>/)[0].replace(/^<script>|<\/script>$/g,'');
+  for(const location of [{pathname:'/'},{pathname:'/student-setup'},{pathname:'/accept-invite'},{pathname:'/',search:'?microsoft=denied'},{pathname:'/',hash:'#type=invite'}]){
+    const requests=[];
+    const context=vm.createContext({AbortSignal,URLSearchParams,location:{search:'',hash:'',...location},window:{},
+      fetch:async path=>{requests.push(path);return {ok:true,json:async()=>({user:{id:'u',role:'student'}})};}});
+    runClient(boot,context);
+    const ordinary=location.pathname==='/'&&!location.search&&!location.hash;
+    assert.deepEqual(requests,ordinary?['/api/me']:[]);
+    if(!ordinary)continue;
+    const probe=context.window.rizlifeSessionProbe;
+    context.rizlifeSessionProbe=probe;
+    runClient(extract('let sessionRefresh=', 'let modalFocusOrigin='),context);
+    const session=await runClient("api('/me',{},true,rizlifeSessionProbe)",context);
+    assert.equal(session.user.id,'u');
+    assert.deepEqual(requests,['/api/me']);
+  }
 });
 
 test('startup distinguishes expired sessions from temporary network failures',async()=>{
@@ -111,6 +155,38 @@ test('timed-out requests return recoverable guidance instead of hanging indefini
   const context=vm.createContext({AbortSignal,fetch:async()=>{throw Object.assign(new Error(),{name:'TimeoutError'})}});
   runClient(extract('let sessionRefresh=', 'let modalFocusOrigin='),context);
   await assert.rejects(runClient("api('/me')",context),/took too long.*try again/);
+});
+
+test('anonymous session discovery uses the login configuration without an unnecessary refresh',async()=>{
+  const requests=[];
+  let logins=0;
+  const context=vm.createContext({AbortSignal,URLSearchParams,location:{search:'',hash:'',pathname:'/'},state:{},
+    loginPage:()=>logins++,errorScreen:()=>assert.fail('Unexpected error'),signOut:()=>assert.fail('Unexpected sign-out'),
+    fetch:async path=>{requests.push(path);return {ok:false,status:401,json:async()=>({error:'Please sign in.',sessionRefreshAvailable:false,microsoftStudentSignIn:true})};}});
+  runClient('let microsoftStudentSignIn = false;',context);
+  runClient(extract('let sessionRefresh=', 'let modalFocusOrigin='),context);
+  runClient(extract('async function loadAuthOptions()','\nstart();'),context);
+  await runClient('start()',context);
+  assert.deepEqual(requests,['/api/me']);
+  assert.equal(runClient('microsoftStudentSignIn',context),true);
+  assert.equal(logins,1);
+});
+
+test('the session endpoint reports refresh availability only on a 401',async()=>{
+  const start=server.indexOf("  if (req.method === 'GET' && path === '/api/me')");
+  const end=server.indexOf("  if (req.method === 'GET' && path === '/api/profile')",start);
+  for(const [status,refreshToken] of [[401,undefined],[401,'test-refresh'],[409,'test-refresh']]){
+    const context=vm.createContext({req:{method:'GET'},path:'/api/me',res:{},microsoft:{enabled:true},
+      requireUser:async()=>{throw Object.assign(new Error('Session unavailable'),{status});},
+      getCookies:()=>({rizlife_refresh:refreshToken}),send:(_,code,body)=>({code,body})});
+    const request=runClient(`(async()=>{${server.slice(start,end)}})()`,context);
+    if(status!==401){await assert.rejects(request,{status});continue;}
+    const {code,body}=await request;
+    assert.equal(code,401);
+    assert.equal(body.microsoftStudentSignIn,true);
+    assert.equal(body.sessionRefreshAvailable,Boolean(refreshToken));
+    assert.doesNotMatch(JSON.stringify(body),/test-refresh/);
+  }
 });
 
 test('background sync callbacks tolerate slowly downloading deferred application scripts',async()=>{
