@@ -74,6 +74,10 @@
     {
       "source": "/submissions/:path*",
       "destination": "/index.html"
+    },
+    {
+      "source": "/leaderboard/:path*",
+      "destination": "/index.html"
     }
   ]
 }

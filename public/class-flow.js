@@ -333,7 +333,7 @@ function resetClassRosterFilters(){
 
 function classRosterManagement(view){
   if(!view.section.owned)return '';
-  const groups=[['',[['edit','Edit class information',icons.edit]]],
+  const groups=[['',[['edit','Edit class information',icons.edit],['leaderboard','Leaderboard settings',icons.trophy]]],
     ['Enrollment',[['invite','Manage invitation code',icons.ticket],['add','Enroll student',icons.personAdd],['import','Import roster',icons.people]]],
     ['Danger zone',[['delete','Delete class',icons.trash]]]];
   return `<details class="faculty-settings class-management-menu" id="class-settings-${view.section.id}" ontoggle="syncClassSettings(this)" onkeydown="classSettingsKeydown(event)"><summary aria-label="Class settings">${icons.settings}<span>Settings</span><span class="class-settings-caret">${icons.chevron}</span></summary><div>
@@ -395,6 +395,7 @@ async function runClassAction(action,button){
     menu.querySelector('summary').focus({preventScroll:true});
   }
   if(action==='invite')return openJoinCodeManager(section.id);
+  if(action==='leaderboard')return openLeaderboardSettings(section);
   const entry=classRosterEntry(view);
   const studentId=button.dataset.student,name=button.dataset.name;
   let management=entry.data?.management;

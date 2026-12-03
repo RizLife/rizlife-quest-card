@@ -1,0 +1,74 @@
+.hall-shell { max-width:1120px;min-width:0;margin-inline:auto;color:#17294b; }
+.hall-student { background:#f3eddd;border:1px solid #d8cfb7;border-radius:18px;overflow:hidden; }
+.hall-banner { position:relative;padding:clamp(21px,4vw,35px);background:radial-gradient(ellipse at 100% 0%,#253b63,transparent 65%),#14254b;color:#fff9ec; }
+.hall-banner h1 { margin:7px 0 4px;font:700 clamp(1.55rem,4vw,2.25rem)/1.2 Georgia,serif;color:#fff9ec; }
+.hall-banner p { margin:0;color:#e3e7ee;font-size:.94rem; }
+.hall-brand { display:inline-flex;align-items:center;gap:6px;color:#f2ce78;font-size:.81rem;font-weight:800; }
+.hall-brand svg { width:17px;height:17px; }
+.hall-content { display:grid;gap:16px;min-width:0; }
+.hall-student .hall-content { padding:clamp(13px,3vw,24px); }
+.hall-tabs { display:flex;flex-wrap:wrap;gap:8px; }
+.hall-tabs .button[aria-current="page"] { background:#14254b;color:#fff;border-color:#14254b; }
+.hall-subtabs .button { font-size:.8125rem; }
+.hall-context,.hall-footnote { font-size:.875rem;line-height:1.55;color:#475773;margin:0; }
+.hall-class-grid { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px; }
+.hall-class-grid .class-tile h3 { margin:2px 0;font-size:1.08rem; }
+.hall-class-grid .class-tile p { margin:0;font-size:.875rem; }
+.hall-personal,.hall-list,.hall-achievements,.hall-guide { background:#fffefa;border:1px solid #ded7c5;border-radius:14px;min-width:0;padding:clamp(13px,2.5vw,22px); }
+.hall-personal header { display:flex;align-items:center;gap:12px; }
+.hall-personal h2,.hall-list h2,.hall-achievements h2,.hall-podium h2 { color:#14254b;margin:0 0 10px;font-size:1.13rem; }
+.hall-personal h2 { margin:2px 0 0;font-family:Georgia,serif;font-size:1.32rem; }
+.hall-personal header p,.hall-next p { margin:0;color:#475773;font-size:.86rem; }
+.hall-medal { display:grid;place-items:center;flex:none;width:50px;height:50px;border:2px solid #b58a38;border-radius:50%;background:#14254b;color:#f5d58a;box-shadow:inset 0 0 0 3px #14254b,inset 0 0 0 4px #f4d49170;font-weight:800; }
+.hall-medal svg { width:23px;height:23px; }
+.hall-medal.level-1 { border-color:#9c9b86; }.hall-medal.level-2 { border-color:#aa7852; }.hall-medal.level-3 { border-color:#8598b2; }.hall-medal.level-5 { border-color:#3d795e; }
+.hall-personal dl { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;border-block:1px solid #e4ddce;margin:15px 0;padding:12px 0; }
+.hall-personal dl div { display:flex;flex-direction:column-reverse;gap:3px; }
+.hall-personal dt { color:#475773;font-size:.8rem; }
+.hall-personal dd { margin:0;font-size:1.17rem;font-weight:800;overflow-wrap:anywhere; }
+.hall-personal dl div:last-child dd { color:#236046; }
+.hall-next { display:grid;gap:6px;font-size:.88rem; }
+.hall-next progress { width:100%;height:9px;accent-color:#916b20; }
+.hall-levels { list-style:none;margin:14px 0 0;padding:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;text-align:center; }
+.hall-levels li { display:grid;justify-items:center;gap:4px;color:#485773;min-width:0; }
+.hall-levels li span { display:grid;place-items:center;width:29px;height:29px;border-radius:50%;border:1px solid #bfc5ce;background:#f1f2f3;font-size:.8rem;font-weight:800; }
+.hall-levels li.reached span { background:#ead18f;border-color:#a87b2c;color:#14254b; }
+.hall-levels li[aria-current] span { outline:2px solid #14254b;outline-offset:2px; }
+.hall-levels svg { width:15px;height:15px; }.hall-levels small { font-size:.68rem;overflow-wrap:anywhere; }
+.hall-podium h2 { text-align:center;margin-bottom:12px; }
+.hall-podium-grid { display:flex;align-items:end;justify-content:center;flex-wrap:wrap;gap:8px; }
+.hall-podium article { flex:1 1 29%;max-width:260px;min-width:0;display:grid;justify-items:center;gap:5px;text-align:center;overflow-wrap:anywhere; }
+.hall-podium article small { color:#475773;font-size:.8rem; }
+.hall-podium .hall-place-1 { order:2; }.hall-podium .hall-place-2 { order:1; }.hall-podium .hall-place-3 { order:3; }
+.hall-place-1 .hall-medal { width:58px;height:58px; }.hall-place-2 .hall-medal { border-color:#899ab0; }.hall-place-3 .hall-medal { border-color:#9e6847; }
+.hall-place { display:grid;place-items:center;width:100%;min-height:35px;border-radius:8px;background:#e3d9c0;color:#594625;font-weight:800; }
+.hall-place-1 .hall-place { min-height:48px;background:#14254b;color:#f5d58a; }
+.hall-search { margin-bottom:10px;display:grid;gap:4px; }.hall-search label { font-size:.85rem;font-weight:700; }.hall-search>div { display:flex;gap:8px; }
+.hall-search input { min-width:0;flex:1;padding:8px 10px;border:1px solid #8996ad;border-radius:8px;background:#fff;color:#14254b; }
+.hall-table-wrap { overflow:auto; }.hall-table-wrap:focus-visible { outline:2px solid #916b20;outline-offset:-2px; }
+.hall-list table { width:100%;min-width:0;border-collapse:collapse;text-align:left;font-size:.875rem; }
+.hall-list th,.hall-list td { border-bottom:1px solid #e9e3d5;padding:10px 6px;overflow-wrap:anywhere; }
+.hall-list thead { color:#475773; }.hall-list tbody small { display:block;font-weight:400;color:#475773; }
+.hall-list tbody th { background:transparent;color:#17294b; }
+.hall-list tbody a { color:#284d80;text-decoration:underline;text-underline-offset:2px; }.hall-self { background:#f6eac8; }
+.hall-pagination { display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:12px; }
+.hall-achievements ul { list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,120px),1fr));gap:9px;margin:0;padding:0; }
+.hall-achievements li { text-align:center;display:grid;justify-items:center;align-content:start;gap:6px;padding:10px 4px; }
+.hall-achievements small { color:#475773;font-size:.78rem; }.hall-achievements li:not(.earned) .hall-medal { background:#e7e5dc;color:#565c66;border-color:#b6b1a4;box-shadow:none; }
+.hall-guide summary { cursor:pointer;font-weight:750; }.hall-guide .hall-tabs { margin-top:12px; }.hall-guide p:empty { display:none; }
+.hall-skeleton { display:grid;grid-template-columns:32px 1fr 48px;gap:10px;padding:12px 0;border-bottom:1px solid #e9e3d5; }.hall-skeleton i { height:12px;display:block;border-radius:6px; }
+.hall-setting { display:flex;align-items:start;gap:8px;padding:8px 0;font-weight:600; }.hall-setting input { flex:none;width:18px;height:18px; }
+.quest-hall-link { display:inline-flex;align-items:center;gap:5px;color:#604716;text-decoration:underline;text-underline-offset:3px;font-weight:750;font-size:.84rem; }
+.quest-hall-link svg { width:16px;height:16px; }
+.hall-unlocked .hall-medal { animation:hall-unlock .45s ease-out; }
+@keyframes hall-unlock { from { transform:scale(.88);box-shadow:0 0 0 6px #dbc07c70; } }
+@media(max-width:900px) {
+  .student-shell .student-bottom-nav { grid-template-columns:repeat(5,minmax(0,1fr)) !important; }
+  .student-shell .student-bottom-nav a { min-width:0;font-size:clamp(.58rem,2.5vw,.76rem);padding-inline:2px; }
+  .student-shell .student-bottom-nav a span { font-size:clamp(.56rem,2.55vw,.72rem); }
+}
+@media(max-width:420px) {
+  .hall-levels { grid-template-columns:repeat(3,minmax(0,1fr));row-gap:10px; }
+  .hall-list th,.hall-list td { padding-inline:3px;font-size:.78rem; }.hall-podium article small { font-size:.72rem; }
+}
+@media(prefers-reduced-motion:reduce) { .hall-unlocked .hall-medal { animation:none; } }

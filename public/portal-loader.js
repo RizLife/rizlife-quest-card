@@ -1,6 +1,6 @@
 // The scripts are classic scripts because existing templates call global handlers.
 (() => {
-  const shared = ['profile-crop.js', 'live-sync.js', 'review-sync.js', 'quest-card.js', 'task-evidence.js'];
+  const shared = ['profile-crop.js', 'live-sync.js', 'review-sync.js', 'quest-card.js', 'task-evidence.js', 'leaderboard.js'];
   const teacher = ['teacher-notifications.js', 'faculty-workspace.js', 'faculty-pages.js', 'teaching-workspace.js', 'student-reviews.js', 'class-flow.js'];
   const assets = new Map();
 

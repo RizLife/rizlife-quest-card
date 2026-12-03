@@ -6,6 +6,7 @@ function reviewNavigationBadge(value){const exact=formatCount(value),compact=new
 const state = { facultyScope:'owned', assignedFacultyId:'all', reviewGlobal:false, reviewMode:readPreference('rizlife-review-mode')==='submissions'?'submissions':'students', reviewPageSize:[20,50,100].includes(Number(readPreference('rizlife-review-size')))?Number(readPreference('rizlife-review-size')):20, workspaceCollapsed:readPreference('rizlife-workspace-collapsed')!=='false', studentReview:null, academicTerm:'all', facultyPages:{}, user: null, student: null, studentClasses:null, teacher: null, sections:[], sectionId:savedSection==='all'?'all':Number(savedSection)||null, tasks: null, page: '', questFilter: 'all', questSearch:'', questSort:'number', questView:readPreference('rizlife-quest-view')||'card', selectedQuestId:null, studentSearch: '', studentStatus:'all', studentSort:'name', studentPage:1, reviewStatus:'pending', reviewSearch:'', reviewSection:'all', reviewSort:'oldest', reviewTeacher:'all', reviewFrom:'', reviewTo:'', classScope:'all', reviewPage:1, sidebarCollapsed:readPreference('rizlife-sidebar')==='collapsed', assistantOpen:false, assistantMessages:[] };
 
 const icons = {
+  trophy:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v5a5 5 0 0 1-10 0zm0 2H3v2a4 4 0 0 0 4 4m10-6h4v2a4 4 0 0 1-4 4M12 14v5m-4 1h8"/></svg>',
   home:'<svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5V21h-6v-6H9v6H3z"/></svg>',
   tasks:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5H6a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3"/><rect x="9" y="2" width="6" height="5" rx="1"/><path d="M8 11h8m-8 5h5"/></svg>',
   submit:'<svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M5 20h14"/></svg>',
@@ -532,6 +533,7 @@ async function signOut(callServer=true,{confirmed=false}={}){
   if(typeof invalidateFacultyPages==='function')invalidateFacultyPages();
   state.facultyScope='owned';state.assignedFacultyId='all';state.reviewGlobal=false;state.academicTerm='all';state.user=null;state.student=null;state.studentClasses=null;state.teacher=null;state.sections=[];state.tasks=null;state.pendingReviewDecision=null;state.studentReview=null;state.assistantMessages=[];state.assistantSending=false;state.assistantOpen=false;
   state.assistantContext=null;state.assistantFailure=null;
+  if(typeof resetLeaderboard==='function')resetLeaderboard();
   watchOverlayViewport();
   if(typeof resetClassFlow==='function')resetClassFlow();
   state.questCardIdentity=null;
@@ -583,7 +585,7 @@ async function performLogout(button){
   }
 }
 
-function navigation(){const teacher=state.user.role==='teacher';return teacher?[['overview','Overview','home'],['tasks','Tasks','tasks'],['reviews','Reviews','review'],['class','Classes','people']]:[['overview','My journey','home'],['quests','Quests','tasks'],['submissions','Submissions','submit'],['class','My classes','people']];}
+function navigation(){const teacher=state.user.role==='teacher';return [...(teacher?[['overview','Overview','home'],['tasks','Tasks','tasks'],['reviews','Reviews','review'],['class','Classes','people']]:[['overview','My journey','home'],['quests','Quests','tasks'],['submissions','Submissions','submit'],['class','My classes','people']]),['leaderboard','Leaderboard','trophy']];}
 function avatarContent(user=state.user){return user?.avatarUrl?`<img src="${escapeHtml(user.avatarUrl)}" alt="">`:`<span aria-hidden="true">${initials(user?.name||'R')}</span>`}
 function avatarMarkup(user=state.user,size='default',label=''){return `<span class="avatar avatar-${size}" ${label?`role="img" aria-label="${escapeHtml(label)}"`:'aria-hidden="true"'}>${avatarContent(user)}</span>`}
 function reconcileView(current,next){
@@ -731,6 +733,8 @@ function route(){
   if(!state.user||(state.user.role==='student'?!state.student||!state.studentClasses:!state.teacher))return;
   const allowed=navigation().map(x=>x[0]),requested=appRoute.hash.slice(1).split('?')[0];
   state.page=allowed.includes(requested)?requested:'overview';
+  if(state.page==='leaderboard')return renderLeaderboard();
+  if(typeof leaveLeaderboard==='function')leaveLeaderboard();
   if(state.user.role==='student')renderStudent();else{renderTeacher();queueMicrotask(enhanceTeacherPage)}
 }
 window.addEventListener('hashchange',()=>{
@@ -1796,11 +1800,16 @@ async function copyAssistantCode(button){
 }
 
 function assistantPage(){
+  if(state.page==='leaderboard'&&typeof hallLocation==='function'){
+    const view=hallLocation();
+    return {sectionId:view.section?Number(view.section):null,scope:view.scope==='shared'?'shared':'owned',facultyId:view.faculty,rankingScope:view.scope};
+  }
   const view=classFlowLocation();
   return {sectionId:view.section?.id||null,scope:view.global?'all':view.scope,facultyId:view.faculty};
 }
 
 function assistantSuggestions(){
+  if(state.page==='leaderboard')return [['How rankings work','How does the Hall of Scholars leaderboard score quests?'],['Section standings','Who is leading the leaderboard in this class?']];
   const view=classFlowLocation();
   if(state.page==='reviews')return [['Summarize pending reviews',view.section?'Summarize pending reviews for this class.':'Summarize pending reviews in this scope.'],['Find activities needing review',view.section?'Which activities in this class have the most pending submissions?':'Which activities have the most pending submissions in this scope?']];
   if(view.section)return [

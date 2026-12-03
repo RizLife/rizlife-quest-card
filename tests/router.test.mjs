@@ -7,7 +7,7 @@ function router(path='/',hash=''){
 }
 test('clean routes round-trip scope, class and student and preserve query filters',()=>{
  const {c,location}=router();
- for(const hash of ['#overview','#tasks','#class?scope=owned&section=12','#reviews?scope=owned&section=12&student=abc','#class?scope=shared&faculty=def&section=13','#reviews?scope=owned&search=all']){
+ for(const hash of ['#overview','#tasks','#class?scope=owned&section=12','#reviews?scope=owned&section=12&student=abc','#class?scope=shared&faculty=def&section=13','#reviews?scope=owned&search=all','#leaderboard?scope=overall&section=13&page=2']){
   c.value=hash;vm.runInContext('appRoute.hash=value',c);assert.equal(location.hash,'');assert.equal(vm.runInContext('routePath(appRoute.hash)',c),vm.runInContext('routePath(value)',c));
  }
 });
@@ -17,6 +17,6 @@ test('legacy view links upgrade while invitation tokens remain available for ses
 });
 test('Vercel declares refresh rewrites for every clean view without replacing API routes',()=>{
  const config=JSON.parse(readFileSync(new URL('../vercel.json',import.meta.url),'utf8'));
- for(const view of ['overview','tasks','reviews','classes','quests','submissions'])assert.ok(config.rewrites.some(r=>r.source===`/${view}/:path*`&&r.destination==='/index.html'));
+ for(const view of ['overview','tasks','reviews','classes','quests','submissions','leaderboard'])assert.ok(config.rewrites.some(r=>r.source===`/${view}/:path*`&&r.destination==='/index.html'));
  assert.ok(config.rewrites.some(r=>r.source==='/api/:path*'&&r.destination==='/api'));
 });

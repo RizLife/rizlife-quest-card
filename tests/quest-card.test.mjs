@@ -21,7 +21,7 @@ test('both Quest Card modes use the same 24 tiles and reserve unassigned slots',
     assert.match(html,/<span class="sr-only">Submitted, awaiting review<\/span>/);
     assert.match(html,/<span class="sr-only">Needs revision<\/span>/);
     assert.match(html,/<span class="sr-only">Verified<\/span>/);
-    assert.match(html,/1\/24 verified/);
+    assert.match(html,/1\/4 verified/);
   }
 });
 

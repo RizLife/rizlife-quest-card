@@ -1,0 +1,193 @@
+-- Apply after the collaborative review, faculty workspace, and task publishing migrations.
+begin;
+
+create table if not exists public.section_leaderboard_settings (
+  section_id bigint primary key references public.sections(id) on delete cascade,
+  student_visible boolean not null default false,
+  overall_opt_in boolean not null default false,
+  overall_approved boolean not null default false
+);
+alter table public.section_leaderboard_settings enable row level security;
+revoke all on public.section_leaderboard_settings from public, anon, authenticated;
+grant select, insert, update, delete on public.section_leaderboard_settings to service_role;
+
+-- Require an owner or an explicit grant for identifiable faculty rankings.
+create or replace function public.scholar_allowed_sections(p_actor uuid)
+returns table(section_id bigint, owned boolean)
+language sql stable security definer set search_path = '' as $$
+  select s.id, s.teacher_id=p_actor
+  from public.sections s cross join public.profiles actor
+  where actor.id=p_actor and actor.active and s.active and (
+    (actor.role='student' and exists(select 1 from public.section_students e where e.student_id=p_actor and e.section_id=s.id)) or
+    (actor.role='teacher' and (s.teacher_id=p_actor or exists(select 1 from public.section_reviewers r where r.teacher_id=p_actor and r.section_id=s.id)))
+  )
+$$;
+
+-- Compare the actual assigned work. Identical tasks can be published by
+-- different owners, while edits must break previously identical cohorts.
+create or replace function public.scholar_assignment_sets(p_sections bigint[])
+returns table(section_id bigint, assignments integer, signature text)
+language sql stable security definer set search_path = '' as $$
+  select q.section_id, count(*)::int,
+    encode(sha256(convert_to(jsonb_agg(jsonb_build_array(q.quest_slot,q.title,q.description,q.requirement,q.evidence_policy)
+      order by q.quest_slot,q.id)::text,'UTF8')),'hex')
+  from public.quests q
+  where q.section_id=any(p_sections) and q.active and not coalesce(q.draft,false)
+  group by q.section_id
+$$;
+
+create or replace function public.scholar_completion(p_sections bigint[],p_student uuid default null)
+returns table(section_id bigint, student_id uuid, student_name text, student_number text, verified integer, assigned integer)
+language sql stable security definer set search_path = '' as $$
+  select e.section_id, p.id, p.name, p.student_number,
+    count(*) filter(where a.status='verified')::int,count(q.id)::int
+  from public.section_students e join public.profiles p on p.id=e.student_id and p.active and p.role='student'
+  left join public.quests q on q.section_id=e.section_id and q.active and not coalesce(q.draft,false)
+  left join lateral (
+    select s.status from public.submissions s where s.student_id=e.student_id and s.quest_id=q.id
+    order by s.id desc limit 1
+  ) a on true
+  where e.section_id=any(p_sections) and (p_student is null or e.student_id=p_student)
+  group by e.section_id,p.id
+$$;
+
+create or replace function public.scholar_leaderboard(p_actor uuid,p_scope text,p_section bigint,p_page int,p_search text)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare
+  actor_role text;
+  anchor public.sections%rowtype;
+  anchor_owned boolean;
+  anchor_signature text;
+  reveal_identity boolean;
+  show_ranking boolean := true;
+  hidden_reason text;
+  section_ids bigint[];
+  allowed_ids bigint[];
+  candidate_ids bigint[];
+  excluded int := 0;
+  result jsonb;
+begin
+  select p.role into actor_role from public.profiles p where p.id=p_actor and p.active;
+  if actor_role is null or p_scope is null or (actor_role='student' and p_scope not in ('section','overall'))
+    or (actor_role='teacher' and p_scope not in ('owned','shared','combined','overall','catalog')) then
+    raise exception using errcode='42501',message='Leaderboard access denied';
+  end if;
+  if p_page is null or p_page<1 or p_page>10000 or length(coalesce(p_search,''))>100 then
+    raise exception using errcode='22023',message='Invalid leaderboard filters';
+  end if;
+
+  select coalesce(array_agg(a.section_id),'{}') into allowed_ids from public.scholar_allowed_sections(p_actor) a
+    where (p_scope not in ('owned','combined') or a.owned) and (p_scope<>'shared' or not a.owned);
+  if p_scope='catalog' then
+    select jsonb_build_object('sections',coalesce(jsonb_agg(to_jsonb(cards) order by cards.name,cards.id),'[]')) into result from (
+      select s.id,s.name,s.academic_term as term,s.teacher_id,
+        public.faculty_display_name(s.teacher_id) as teacher_name,s.teacher_id=p_actor as owned,
+        count(c.student_id)::int as eligible,coalesce(sum(c.verified),0)::int as verified,
+        floor(avg(c.verified*100.0/nullif(c.assigned,0)))::int as completion,
+        coalesce(k.overall_approved and k.overall_opt_in and k.student_visible,false) as overall
+      from public.sections s left join public.scholar_completion(allowed_ids) c on c.section_id=s.id
+      left join public.section_leaderboard_settings k on k.section_id=s.id
+      where s.id=any(allowed_ids) group by s.id,k.section_id
+    ) cards;
+    return result;
+  end if;
+
+  if p_section is not null and not (p_section=any(allowed_ids)) then
+    raise exception using errcode='42501',message='Leaderboard section unavailable';
+  end if;
+  select s.* into anchor from public.sections s where s.id=any(allowed_ids)
+    and (p_section is null or s.id=p_section) order by s.name,s.id limit 1;
+  if anchor.id is null then return jsonb_build_object('reason','no-section','rows','[]'::jsonb,'podium','[]'::jsonb,'total',0,'page',p_page,'pageSize',20); end if;
+  anchor_owned := anchor.teacher_id=p_actor;
+  reveal_identity := actor_role='teacher' and p_scope<>'overall';
+  section_ids := array[anchor.id];
+  if actor_role='student' and not exists(select 1 from public.section_leaderboard_settings k where k.section_id=anchor.id and k.student_visible) then
+    show_ranking := false;
+    hidden_reason := 'hidden';
+  end if;
+
+  if p_scope in ('combined','overall') then
+    select x.signature into anchor_signature from public.scholar_assignment_sets(array[anchor.id]) x;
+    if p_scope='overall' and not exists(select 1 from public.section_leaderboard_settings k where k.section_id=anchor.id
+       and k.student_visible and k.overall_opt_in and k.overall_approved) then
+      show_ranking := false;
+      hidden_reason := 'not-participating';
+    elsif nullif(trim(anchor.academic_term),'') is null or anchor_signature is null then
+      show_ranking := false;
+      hidden_reason := 'no-cohort';
+    elsif show_ranking then
+      select coalesce(array_agg(s.id),'{}') into candidate_ids from public.sections s
+        left join public.section_leaderboard_settings k on k.section_id=s.id
+        where s.active and lower(trim(s.academic_term))=lower(trim(anchor.academic_term)) and
+          ((p_scope='combined' and s.id=any(allowed_ids)) or
+           (p_scope='overall' and k.student_visible and k.overall_opt_in and k.overall_approved));
+      select coalesce(array_agg(x.section_id),'{}') into section_ids from public.scholar_assignment_sets(candidate_ids) x where x.signature=anchor_signature;
+      if p_scope='combined' then excluded := cardinality(allowed_ids)-cardinality(section_ids); end if;
+      if p_scope='overall' and cardinality(section_ids)<2 then
+        show_ranking := false;
+        hidden_reason := 'no-cohort';
+      end if;
+    end if;
+  end if;
+
+  with completion as materialized (
+    select c.*,row_number() over(partition by c.student_id order by c.verified desc,c.section_id) as enrollment_order
+    from public.scholar_completion(case when show_ranking then section_ids else array[anchor.id] end,
+      case when not show_ranking then p_actor end) c
+    where show_ranking or (actor_role='student' and c.student_id=p_actor)
+  ), ranked as materialized (
+    select c.*,case when show_ranking and c.verified>0 then rank() over(order by c.verified desc) end as rank
+    from completion c where enrollment_order=1
+  ), safe_rows as materialized (
+    select r.rank,r.verified,r.assigned,r.student_id=p_actor as self,
+      case when reveal_identity then r.student_name when r.student_id=p_actor then 'You'
+        else split_part(trim(r.student_name),' ',1)||coalesce(' '||left((regexp_match(trim(r.student_name),'\s+(\S+)$'))[1],1)||'.','') end as name,
+      case when reveal_identity then r.student_number end as student_number,
+      case when reveal_identity then r.student_id end as student_id,
+      case when reveal_identity then r.section_id end as section_id
+    from ranked r where r.rank is not null or r.student_id=p_actor
+  ), matched as materialized (
+    select r.* from safe_rows r where r.rank is not null and
+      (coalesce(p_search,'')='' or strpos(lower(r.name||' '||coalesce(r.student_number,'')),lower(p_search))>0)
+  ) select jsonb_build_object(
+    'section',jsonb_build_object('id',anchor.id,'name',anchor.name,'term',anchor.academic_term,'owned',anchor_owned),
+    'reason',hidden_reason,'sections',case when show_ranking then cardinality(section_ids) else 0 end,'excluded',excluded,
+    'personal',(select jsonb_strip_nulls(jsonb_build_object('name','You','self',true,'verified',c.verified,'assigned',c.assigned,
+      'rank',(select r.rank from safe_rows r where r.self))) from completion c where c.student_id=p_actor and c.section_id=anchor.id),
+    'podium',coalesce((select jsonb_agg(jsonb_strip_nulls(to_jsonb(r)) order by r.rank,r.name,r.student_id) from
+      (select * from safe_rows where rank<=3 order by rank,name,student_id limit 9) r),'[]'::jsonb),
+    'podiumTotal',(select count(*) from safe_rows where rank<=3),
+    'rows',coalesce((select jsonb_agg(jsonb_strip_nulls(to_jsonb(r)) order by r.rank,r.name,r.student_id) from
+      (select * from matched order by rank,name,student_id limit 20 offset (p_page-1)*20) r),'[]'::jsonb),
+    'total',(select count(*) from matched),'page',p_page,'pageSize',20
+  ) into result;
+  return result;
+end;
+$$;
+
+create or replace function public.scholar_leaderboard_settings(p_actor uuid,p_section bigint,p_visible boolean,p_opt_in boolean)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  settings public.section_leaderboard_settings%rowtype;
+begin
+  perform 1 from public.sections s join public.profiles p on p.id=s.teacher_id
+    where s.id=p_section and s.active and p.id=p_actor and p.active and p.role='teacher' for share of s,p;
+  if not found then raise exception using errcode='42501',message='Class ownership is required'; end if;
+  if p_visible is not null and p_opt_in is not null then
+    insert into public.section_leaderboard_settings(section_id,student_visible,overall_opt_in)
+      values(p_section,p_visible,false)
+      on conflict(section_id) do update set student_visible=excluded.student_visible,
+        overall_opt_in=p_opt_in and p_visible and section_leaderboard_settings.overall_approved;
+  end if;
+  select * into settings from public.section_leaderboard_settings s where s.section_id=p_section;
+  return jsonb_build_object('visible',coalesce(settings.student_visible,false),'optIn',coalesce(settings.overall_opt_in,false),
+    'approved',coalesce(settings.overall_approved,false));
+end;
+$$;
+
+revoke all on function public.scholar_allowed_sections(uuid),public.scholar_assignment_sets(bigint[]),
+  public.scholar_completion(bigint[],uuid),public.scholar_leaderboard(uuid,text,bigint,int,text),
+  public.scholar_leaderboard_settings(uuid,bigint,boolean,boolean) from public,anon,authenticated;
+grant execute on function public.scholar_leaderboard(uuid,text,bigint,int,text),
+  public.scholar_leaderboard_settings(uuid,bigint,boolean,boolean) to service_role;
+commit;

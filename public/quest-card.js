@@ -31,9 +31,10 @@ function questCardTile(slot,quest,submission,{mode,source}){
 function QuestCard({mode,source=mode,classroom,student,quests,submissions=new Map(quests.map(quest=>[Number(quest.id),quest.submission])),permissions={}}){
   const slots=new Map(quests.map(quest=>[Number(quest.quest_slot),quest]));
   const counts={verified:0,submitted:0,rejected:0};
+  const assigned=quests.filter(quest=>quest.active!==false&&!quest.draft).length;
   for(const quest of quests){
     const status=submissions.get(Number(quest.id))?.status;
-    if(quest.active!==false&&Object.hasOwn(counts,status))counts[status]++;
+    if(quest.active!==false&&!quest.draft&&Object.hasOwn(counts,status))counts[status]++;
   }
   const submittedOnly=source==='class'&&classFlowSettings(classroom.id).submittedOnly;
   const showTools=mode==='reviewer'&&source==='class'&&permissions.review;
@@ -45,8 +46,9 @@ function QuestCard({mode,source=mode,classroom,student,quests,submissions=new Ma
   return `<section class="quest-board quest-board-${mode}" id="${escapeHtml(cardId)}" aria-labelledby="${escapeHtml(cardId)}-name">
     <header class="quest-board-head"><div><p class="quest-journey-title">The Scholar's Journey</p><h2 id="${escapeHtml(cardId)}-name">${escapeHtml(student.name)}</h2>
     <p><span data-quest-student-id>${student.student_number?escapeHtml(student.student_number):'Student ID not recorded'}</span> · ${escapeHtml(classroom.name)}${classroom.teacher_name||classroom.teacherName?` · ${escapeHtml(classroom.teacher_name||classroom.teacherName)}`:''}</p></div>
-    <div class="quest-board-progress"><strong>${counts.verified}/24 verified</strong>${classProgress(counts.verified,24,'Verified quests')}</div></header>
-    <div class="quest-board-summary"><span class="class-pending-badge">${counts.submitted} to review</span><span class="quest-returned-chip">${counts.rejected} returned</span></div>
+    <div class="quest-board-progress"><strong>${assigned?`${counts.verified}/${assigned} verified`:'No published quests'}</strong>${assigned?classProgress(counts.verified,assigned,'Verified quests'):''}</div></header>
+    <div class="quest-board-summary"><span class="class-pending-badge">${counts.submitted} to review</span><span class="quest-returned-chip">${counts.rejected} returned</span>
+    ${mode==='student'&&typeof scholarProgress==='function'&&Number.isSafeInteger(Number(classroom.id))?`<a class="quest-hall-link" href="${hallLink('section',Number(classroom.id))}">${icons.trophy} ${scholarProgress({assigned,verified:counts.verified}).title.label} · Hall of Scholars</a>`:''}</div>
     ${showTools?`<div class="quest-board-tools"><label><input type="checkbox" ${submittedOnly?'checked':''} onchange="toggleClassSubmitted(this)"> Show only submitted</label>
     <button type="button" class="button secondary" data-next-pending onclick="nextClassPending(this)">Next pending</button>
     <button type="button" class="button primary" data-batch-review ${counts.submitted?'':'disabled'} onclick="openQuestBatch()">Verify all submitted</button></div>`:''}

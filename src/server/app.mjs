@@ -1,5 +1,6 @@
 import {evidencePolicy,validateEvidence} from './evidence-policy.mjs';
 import {runAssistant} from './assistant.mjs';
+import {readLeaderboard,leaderboardSettings,facultyLeaderboardAnswer} from './leaderboard.mjs';
 import { readFile } from 'node:fs/promises';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { extname, isAbsolute, join, normalize, relative } from 'node:path';
@@ -907,6 +908,18 @@ async function handleApi(req, res, url) {
     return send(res,200,await studentReviewWorkspace(admin,teacher.id,reviewStudentMatch[1],url.searchParams));
   }
 
+  if(req.method==='GET'&&path==='/api/leaderboard'){
+    const user=await requireUser(req);
+    return send(res,200,await readLeaderboard(admin,user,url.searchParams),{'cache-control':'private, no-store'});
+  }
+
+  const leaderboardSettingsMatch=path.match(/^\/api\/teacher\/sections\/(\d+)\/leaderboard-settings$/);
+  if(leaderboardSettingsMatch&&['GET','PATCH'].includes(req.method)){
+    const teacher=await requireUser(req,'teacher');
+    const body=req.method==='PATCH'?await parseBody(req,2048):undefined;
+    return send(res,200,await leaderboardSettings(admin,teacher,leaderboardSettingsMatch[1],body));
+  }
+
   if (req.method === 'POST' && path === '/api/assistant') {
     const teacher = await requireUser(req, 'teacher');
     if(assistantInFlight.has(teacher.id))throw new HttpError(409,'Wait for the current Ask Rizal reply before sending another question.');
@@ -915,7 +928,8 @@ async function handleApi(req, res, url) {
     try {
       const body=await parseBody(req,4096);
       limitAssistant(teacher.id,typeof body?.resultPage==='string'||Number.isSafeInteger(body?.choice)||typeof body?.studentFollowUp==='string');
-      const reply=await runAssistant({teacher,body,admin,access,getCode:readTeacherJoinCode,appUrl:config.appUrl});
+      const hall=body?.question?await facultyLeaderboardAnswer(admin,teacher,body):null;
+      const reply=hall||await runAssistant({teacher,body,admin,access,getCode:readTeacherJoinCode,appUrl:config.appUrl});
       console.info('ask-rizal.request',{outcome:'ok',ms:Date.now()-assistantStarted,cards:reply.cards?.length||0});
       return send(res,200,reply,{'cache-control':'private, no-store'});
     }catch(error){
@@ -1124,7 +1138,7 @@ export async function handleRequest(req,res) {
     setSecurityHeaders(res);
     const url = new URL(req.url, 'http://localhost');
     if (url.pathname.startsWith('/api/')) return await handleApi(req,res,url);
-    const filePath = normalize(join(root, (/^\/(?:overview|tasks|reviews|classes|quests|submissions)(?:\/|$)/.test(url.pathname)||['/', '/accept-invite', '/student-setup'].includes(url.pathname)) ? 'index.html' : url.pathname.slice(1)));
+    const filePath = normalize(join(root, (/^\/(?:overview|tasks|reviews|classes|quests|submissions|leaderboard)(?:\/|$)/.test(url.pathname)||['/', '/accept-invite', '/student-setup'].includes(url.pathname)) ? 'index.html' : url.pathname.slice(1)));
     const pathFromRoot = relative(root, filePath);
     if (pathFromRoot.startsWith('..') || isAbsolute(pathFromRoot)) throw new HttpError(403, 'Forbidden.');
     const file = await readFile(filePath);

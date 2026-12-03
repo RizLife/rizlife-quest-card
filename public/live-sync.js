@@ -113,6 +113,7 @@ function onLiveMessage(message) {
   if (typeof state === 'undefined') return;
   if (!message || !state.user) return;
   if (message.kind === 'logout') { if (message.userId === state.user.id) signOut(false); return; }
+  if(typeof refreshLeaderboard==='function')refreshLeaderboard();
   clearTimeout(liveMessageTimer);
   liveMessageTimer = setTimeout(refreshLiveData, 300);
 }

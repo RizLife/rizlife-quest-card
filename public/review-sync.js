@@ -10,7 +10,10 @@ async function refreshReviewRevision(){
     const {revision}=await api('/review-revision');
     if(!state.user||state.user.id!==userId)return;
     const workspace=state.user.role==='student'?state.student:state.teacher;
-    if(Number(revision)!==Number(workspace?.reviewRevision||0))await refreshLiveData();
+    if(Number(revision)!==Number(workspace?.reviewRevision||0)){
+      if(typeof refreshLeaderboard==='function')refreshLeaderboard();
+      await refreshLiveData();
+    }
   }catch(error){if(state.user&&navigator.onLine)console.warn('Review updates will retry:',error.message)}
   finally{reviewRevisionInFlight=false}
 }
