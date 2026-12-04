@@ -44,7 +44,8 @@ begin
   ), places as (
     select p.* from safe_rows p where p.rank<=3 and p.verified>0
   ) select jsonb_build_object(
-    'section',(select jsonb_build_object('id',s.id,'name',s.name,'teacher_name',public.faculty_display_name(s.teacher_id)) from public.sections s where s.id=p_section),
+    'section',(select jsonb_build_object('id',s.id,'name',s.name,'teacher_name',p.name)
+      from public.sections s join public.profiles p on p.id=s.teacher_id where s.id=p_section),
     'total',(select count(*) from standings),
     'summary',jsonb_build_object('verified',(select coalesce(sum(verified),0) from standings),
       'completion',(select round(avg(score)*100,1) from standings)),
