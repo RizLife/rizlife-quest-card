@@ -33,8 +33,16 @@
 .profile-crop-layer .profile-crop-dialog{max-height:calc(var(--visible-height,100dvh) - 32px)}
 .profile-crop-layer .profile-crop-stage{width:min(100%,340px,52dvh)}
 .profile-dropdown{max-height:calc(100dvh - 24px);overflow:auto;overscroll-behavior:contain}
-.teacher-shell .sidebar{height:100dvh;overflow-y:auto;overscroll-behavior:contain}
+.teacher-shell .sidebar{height:100dvh;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
 .teacher-shell .sidebar > *{flex-shrink:0}
+.teacher-shell .sidebar .nav-context{padding-block:14px 8px}
+.teacher-shell .sidebar .sidebar-course{padding:10px 12px;margin-block-end:8px}
+.teacher-shell .sidebar .sidebar-profile-trigger{min-height:56px;padding-block:8px}
+@media (min-width:901px) {
+  .teacher-shell:not(.sidebar-collapsed){grid-template-columns:clamp(216px,19vw,244px) minmax(0,1fr)}
+  .teacher-shell .sidebar{padding-block:16px 12px}
+  .teacher-shell .sidebar nav{gap:3px}
+}
 .dialog.dialog-wide{width:min(100%,960px)}
 .dialog :is(input,textarea,select){font-size:1rem;max-width:100%}
 .dialog .dialog-head{gap:12px}.dialog-head>div{min-width:0}.dialog-head h2{overflow-wrap:anywhere}

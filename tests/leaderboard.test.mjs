@@ -16,7 +16,7 @@ test('authorized leaderboard rankings and settings use actual disposable Postgre
     await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;
       create schema auth;create table auth.users(id uuid primary key);
       create function auth.uid() returns uuid language sql stable as $$ select null::uuid $$;`);
-    for(const file of ['schema.sql','collaborative-review-migration.sql','faculty-workspace-migration.sql','task-publishing-migration.sql','scholar-leaderboard-migration.sql','scholar-leaderboard-migration.sql']){
+    for(const file of ['schema.sql','collaborative-review-migration.sql','faculty-workspace-migration.sql','task-publishing-migration.sql','scholar-leaderboard-migration.sql','faculty-scholar-rankings-migration.sql','faculty-scholar-rankings-migration.sql']){
       await db.exec(readFileSync(new URL(`../supabase/${file}`,import.meta.url),'utf8'));
     }
     await db.exec(`insert into auth.users values('${owner}'),('${colleague}'),('${learner}'),('${peer}'),('${absent}');
@@ -40,6 +40,7 @@ test('authorized leaderboard rankings and settings use actual disposable Postgre
       update quests set active=false where id=200;
       select review_submission('${owner}',2,1,'verified','Checked evidence');`);
     const board=async(actor,scope,section=null,page=1,search='')=>(await db.query('select public.scholar_leaderboard($1,$2,$3,$4,$5) board',[actor,scope,section,page,search])).rows[0].board;
+    const facultyBoard=async(actor,scope,section=null,page=1)=>(await db.query('select public.faculty_scholar_rankings($1,$2,$3,$4) board',[actor,scope,section,page])).rows[0].board;
     const settings=async(actor,section,visible=null,optIn=null)=>(await db.query('select public.scholar_leaderboard_settings($1,$2,$3,$4) settings',[actor,section,visible,optIn])).rows[0].settings;
 
     await t.test('hidden by default, private student progress survives and settings require ownership',async()=>{
@@ -108,7 +109,38 @@ test('authorized leaderboard rankings and settings use actual disposable Postgre
       const second=await board(owner,'owned',5,2);
       assert.equal(second.rows.length,20);assert.equal(second.total,480);assert.equal(second.podium.length,9);assert.equal(second.podiumTotal,480);
       assert.ok(second.rows.every(row=>row.rank===1&&row.verified===24));
+      const overall=await facultyBoard(owner,'overall',null,25);
+      assert.equal(overall.total,482);assert.equal(overall.rows.length,2);
+      assert.equal(overall.rows.every(row=>row.rank===1),true);
+      assert.deepEqual(overall.podium,[]);
       console.log(`Hall query on 480 learners and 11,520 attempts: ${Math.round(performance.now()-start)} ms in disposable PostgreSQL.`);
+    });
+
+    await t.test('faculty Overall covers authorized classes, deduplicates students, and ranks percentage across workloads',async()=>{
+      const zero='bbbbbbbb-0000-0000-0000-000000000004',unassigned='bbbbbbbb-0000-0000-0000-000000000005';
+      await db.exec(`update sections set active=true where id=3;
+        insert into auth.users values('${zero}'),('${unassigned}');
+        insert into profiles(id,name,student_number) values('${zero}','Zero Student','PRIVATE-ZERO'),('${unassigned}','No Assignments',null);
+        insert into sections(teacher_id,name) values('${owner}','No work published');
+        insert into section_students(section_id,student_id) values(1,'${zero}'),(6,'${unassigned}'),(5,'${learner}');
+        insert into submissions(quest_id,student_id,evidence_type,evidence,status)
+          values(105,'${learner}','text','Verified','verified'),(201,'${learner}','text','Verified','verified');`);
+      const overall=await facultyBoard(owner,'overall');
+      assert.equal(overall.total,485);
+      assert.equal(overall.rows.find(row=>row.name==='Ana Reyes').section_name,'Section A');
+      assert.doesNotMatch(JSON.stringify(overall),/student_id|student_number|PRIVATE-ZERO|Section D/);
+      const last=await facultyBoard(owner,'overall',null,25);
+      assert.equal(last.rows.find(row=>row.name==='Zero Student').completion,0);
+      assert.equal(last.rows.find(row=>row.name==='No Assignments').completion,null);
+      assert.equal(last.rows.find(row=>row.name==='No Assignments').rank,null);
+      assert.equal(overall.summary.verified,11523);
+      assert.equal(overall.summary.completion,99.8);
+      assert.equal((await facultyBoard(owner,'shared',3)).rows[0].name,'Eli Santos');
+      await assert.rejects(facultyBoard(owner,'shared',4),{code:'42501'});
+      await assert.rejects(facultyBoard(learner,'overall'),{code:'42501'});
+      await db.exec('set role authenticated');
+      try { await assert.rejects(facultyBoard(owner,'overall'),{code:'42501'}); }
+      finally { await db.exec('reset role'); }
     });
   }finally{await db.close();}
 });
@@ -123,4 +155,6 @@ test('leaderboard API binds the actor and faculty help uses the same authorized 
   const reply=await facultyLeaderboardAnswer(admin,{id:owner,role:'teacher'},{question:'Who is leading the leaderboard in this class?',page:{sectionId:1}});
   assert.match(reply.answer,/#1 Ana Reyes \(4\/5 verified\)/);
   assert.equal(calls[1][1].p_actor,owner);
+  await readLeaderboard(admin,{id:owner,role:'teacher'},new URLSearchParams('scope=overall&section=99'),{facultyRankings:true});
+  assert.deepEqual(calls[2],['faculty_scholar_rankings',{p_actor:owner,p_scope:'overall',p_section:null,p_page:1}]);
 });

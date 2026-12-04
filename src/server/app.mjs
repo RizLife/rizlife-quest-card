@@ -915,7 +915,7 @@ async function handleApi(req, res, url) {
 
   if(req.method==='GET'&&path==='/api/leaderboard'){
     const user=await requireUser(req);
-    return send(res,200,await readLeaderboard(admin,user,url.searchParams),{'cache-control':'private, no-store'});
+    return send(res,200,await readLeaderboard(admin,user,url.searchParams,{facultyRankings:true}),{'cache-control':'private, no-store'});
   }
 
   const leaderboardSettingsMatch=path.match(/^\/api\/teacher\/sections\/(\d+)\/leaderboard-settings$/);

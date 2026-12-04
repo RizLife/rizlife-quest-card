@@ -12,12 +12,22 @@ function sectionNumber(value){
   return Number(value);
 }
 
-export async function readLeaderboard(admin,user,params){
+export async function readLeaderboard(admin,user,params,{facultyRankings=false}={}){
   const scopes=user.role==='student'?['section','overall']:user.role==='teacher'?['owned','shared','combined','overall','catalog']:[];
   const scope=params.get('scope')||scopes[0];
   if(!scopes.includes(scope))throw new HttpError(403,'This leaderboard scope is unavailable for your account.');
   const section=params.get('section'),page=Number(params.get('page')||1),search=(params.get('search')||'').trim();
-  if(!Number.isSafeInteger(page)||page<1||page>10000||search.length>100)throw new HttpError(400,'Check the leaderboard filters.');
+  const scopedFaculty=facultyRankings&&user.role==='teacher'&&scope!=='catalog';
+  if(!Number.isSafeInteger(page)||page<1||page>(scopedFaculty?2147483647:10000)||search.length>100)throw new HttpError(400,'Check the leaderboard filters.');
+  if(scopedFaculty){
+    const rankingScope=scope==='combined'?'overall':scope;
+    const {data,error}=await admin.rpc('faculty_scholar_rankings',{
+      p_actor:user.id,p_scope:rankingScope,p_section:rankingScope==='overall'||section===null?null:sectionNumber(section),p_page:page,
+    });
+    if(!error)return data;
+    // Preserve the existing section view while the additive migration is rolling out.
+    if(rankingScope==='overall'||!['42883','PGRST202'].includes(error.code))leaderboardError(error);
+  }
   const {data,error}=await admin.rpc('scholar_leaderboard',{
     p_actor:user.id,p_scope:scope,p_section:section===null?null:sectionNumber(section),p_page:page,p_search:search,
   });

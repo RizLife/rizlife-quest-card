@@ -1,8 +1,8 @@
 # The Hall of Scholars
 
-The new `/leaderboard` route gives students a section ranking, a private standing and progress panel, scholar titles, medallions, and access to approved overall rankings. Faculty can open owned or explicitly shared section rankings, compare eligible owned sections, and see the same abbreviated Overall view. Identifiable faculty entries link to the existing student Reviews workspace.
+The `/leaderboard` route gives students a section ranking, a private standing and progress panel, scholar titles, medallions, and access to approved overall rankings. Faculty can browse owned and explicitly shared sections or open Overall for a combined ranking of authorized students. Section ranking entries link to the existing student Reviews workspace.
 
-## Scoring and eligibility
+## Student scoring and eligibility
 
 RizLife has no quest-point values. The Hall assigns a score of one per eligible quest whose latest submission is verified. Pending or returned work scores zero. A new attempt, status correction, archived assignment, or enrollment change is reflected on the next authorized read. There is no score ledger and no grade integration.
 
@@ -10,7 +10,7 @@ Personal completion is `floor(100 × verified published quests ÷ eligible publi
 
 Competitive rank uses PostgreSQL `rank()` on verified quest count. Equal counts share a position and leave the usual gaps. Students with zero verifications are unranked. The podium includes ranks 1–3, displays up to nine tied entries, and links students to the ranking list for the rest. Multi-section comparisons count a student once using their highest qualifying enrollment, while their personal title remains based on the selected section. No activity date, submission speed, or enrollment date is used to award rank.
 
-Combined ranks require the same recorded term and an identical set of published slots, titles, instructions, and evidence requirements. The migration fingerprints these fields, so editing the work in one section separates its cohort automatically. RizLife currently operates as a single course. An explicit course identifier would be required before reusing the comparison logic for multiple courses. All My Classes shows the cohort matching the selected owned class and reports other owned classes excluded from comparison. Overall requires two or more matching sections with owner opt-in, visible student rankings, and institutional approval. It shows abbreviated display names rather than full institutional identity.
+Student Overall requires the same recorded term and an identical set of published slots, titles, instructions, and evidence requirements. The migration fingerprints these fields, so editing the work in one section separates its cohort automatically. Overall requires two or more matching sections with owner opt-in, visible student rankings, and institutional approval. It shows abbreviated display names.
 
 ## Data and rollout
 
@@ -32,3 +32,11 @@ Students get deterministic Ask Rizal answers in the Hall for their own standing 
 - The migration and `src/server/leaderboard.mjs` implement the rules. `src/server/app.mjs` exposes the authenticated endpoints. `public/leaderboard.js` and `public/leaderboard.css` implement the Hall, with small navigation, Settings, Quest Card, assistant, and existing sync integrations. Tests are in `tests/leaderboard.test.mjs` and `scripts/check-leaderboard-browser.mjs`.
 
 Browser fixture previews: [student desktop](screenshots/leaderboard/student-desktop.png), [student mobile](screenshots/leaderboard/student-mobile.png), and [faculty desktop](screenshots/leaderboard/faculty-desktop.png). Each uses fictional roster data.
+
+## Faculty Overall rankings
+
+Run `supabase/faculty-scholar-rankings-migration.sql` after the existing `scholar-leaderboard-migration.sql`. The additive migration exposes the new query to the server only. Faculty section rankings still use the existing scoped query until it is installed. The new Overall tab requires the migration.
+
+Faculty Overall includes active students across active owned and explicitly shared sections. Each student appears once with their best eligible section by verified completion percentage. If their percentages match across sections, the displayed section has the higher verified count, then the lower section ID. Counts affect that display choice only. Equal percentages share a competition rank (`1, 1, 3`). Students with published work and no verified quests rank at 0%. Students without published work appear unranked and are omitted from the average. The verified quest total sums the displayed section’s count once per student. A podium appears when first, second, and third each have a distinct student with verified work.
+
+The previous term, assignment-set, and opt-in comparison still applies to student-facing Overall and the existing Ask Rizal class lookup.
