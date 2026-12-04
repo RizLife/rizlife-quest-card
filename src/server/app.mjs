@@ -1143,7 +1143,7 @@ export async function handleRequest(req,res) {
     setSecurityHeaders(res);
     const url = new URL(req.url, 'http://localhost');
     if (url.pathname.startsWith('/api/')) return await handleApi(req,res,url);
-    const filePath = normalize(join(root, (/^\/(?:overview|tasks|reviews|classes|quests|submissions|leaderboard)(?:\/|$)/.test(url.pathname)||['/', '/accept-invite', '/student-setup'].includes(url.pathname)) ? 'index.html' : url.pathname.slice(1)));
+    const filePath = normalize(join(root, (/^\/(?:overview|tasks|reviews|classes|quests|submissions|leaderboard)(?:\/|$)/.test(url.pathname)||['/', '/accept-invite', '/student-setup', '/create-account'].includes(url.pathname)) ? 'index.html' : url.pathname.slice(1)));
     const pathFromRoot = relative(root, filePath);
     if (pathFromRoot.startsWith('..') || isAbsolute(pathFromRoot)) throw new HttpError(403, 'Forbidden.');
     const file = await readFile(filePath);

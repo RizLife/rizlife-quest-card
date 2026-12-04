@@ -42,7 +42,7 @@
     (() => {
       const query = new URLSearchParams(location.search);
       const hash = new URLSearchParams(location.hash.slice(1));
-      if (['/accept-invite','/student-setup'].includes(location.pathname) || query.has('microsoft') ||
+      if (['/accept-invite','/student-setup','/create-account'].includes(location.pathname) || query.has('microsoft') ||
           query.get('confirmation_url') || hash.get('type') === 'invite') return;
       window.rizlifeSessionProbe = (async () => {
         try {

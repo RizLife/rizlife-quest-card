@@ -80,6 +80,7 @@ test('separate HTTP deployments enforce role and sign-in method at every entry p
   assert.deepEqual(await (await get(facultyOrigin,'/api/auth/options')).json(),{portal:'faculty',microsoftStudentSignIn:false});
   assert.deepEqual(await (await get(combinedOrigin,'/api/auth/options')).json(),{portal:'combined',microsoftStudentSignIn:false});
   assert.equal((await get(studentOrigin,'/reviews')).status,200);
+  assert.equal((await get(studentOrigin,'/create-account')).status,200);
   assert.equal((await get(facultyOrigin,'/student-setup')).status,200);
   for(const path of ['/api/teacher/dashboard','/api/teacher/sections','/api/teacher/sections/1/join-code','/api/teacher/sections/1/students']){
     assert.equal((await get(studentOrigin,path,teacherToken)).status,404);

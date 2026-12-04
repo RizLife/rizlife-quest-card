@@ -266,14 +266,14 @@ const microsoftSignInMessages = {
   unavailable:'Microsoft sign-in is temporarily unavailable. Please contact your course administrator.',
 };
 
-function microsoftSignInButton() {
-  return `<a class="button secondary full microsoft-sign-in" href="/api/auth/microsoft/start"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path fill="#f25022" d="M1 1h8v8H1z"/><path fill="#7fba00" d="M11 1h8v8h-8z"/><path fill="#00a4ef" d="M1 11h8v8H1z"/><path fill="#ffb900" d="M11 11h8v8h-8z"/></svg>Continue with Microsoft</a>`;
+function microsoftSignInButton(label = 'Continue with Microsoft') {
+  return `<a class="button secondary full microsoft-sign-in" href="/api/auth/microsoft/start"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path fill="#f25022" d="M1 1h8v8H1z"/><path fill="#7fba00" d="M11 1h8v8h-8z"/><path fill="#00a4ef" d="M1 11h8v8H1z"/><path fill="#ffb900" d="M11 11h8v8h-8z"/></svg>${label}</a>`;
 }
 
 function loginPage(microsoftMessage = '') {
   const error = microsoftMessage ? `<p class="form-error microsoft-error" role="alert">${escapeHtml(microsoftMessage)}</p>` : '';
   if (authPortal === 'student') {
-    authLayout(`<section class="auth-card"><span class="auth-label dark">RizLife Student Portal</span><h1 class="auth-title" id="auth-title" tabindex="-1">Student sign-in</h1><p class="form-intro">Use your official @student.apc.edu.ph Microsoft account.</p>${microsoftSignInButton()}${error}<p class="auth-help">First time here? Sign in to set up your student profile.</p></section>`);
+    authLayout(`<section class="auth-card"><span class="auth-label dark">RizLife Student Portal</span><h1 class="auth-title" id="auth-title" tabindex="-1">Student sign-in</h1><p class="form-intro">Use your official @student.apc.edu.ph Microsoft account.</p>${microsoftSignInButton('Log in with Microsoft')}${error}<p class="auth-help">New to RizLife? <a class="auth-link" href="/create-account">Create an account</a></p></section>`);
   } else {
     const faculty = authPortal === 'faculty';
     authLayout(`<form class="auth-card" id="login-form" onsubmit="signIn(event)" novalidate>
@@ -307,9 +307,9 @@ function registrationActions(step) {
   return `<div class="registration-actions">${step?`<button class="button secondary" type="button" onclick="goToRegistrationStep(${step-1})">Back</button>`:''}<button class="button primary" type="submit" ${step===2?'id="register-submit"':''}>${step===2?'Submit registration':'Continue'}</button></div>`;
 }
 function registrationPage() {
-  if (authPortal !== 'combined') return loginPage();
+  if (authPortal === 'faculty') return loginPage();
   if (microsoftStudentSignIn) {
-    authLayout(`<section class="auth-card microsoft-setup"><span class="auth-label dark">Student registration</span><h1 class="auth-title" id="auth-title" tabindex="-1">Create your student account.</h1><p class="form-intro">Sign in with your official APC Microsoft account to verify your school email. Have the class invitation code from your teacher ready.</p>${microsoftSignInButton()}<p class="auth-switch">Already have an account? <button type="button" class="auth-link" onclick="loginPage()">Sign in</button></p></section>`, true);
+    authLayout(`<section class="auth-card microsoft-setup"><span class="auth-label dark">Student registration</span><h1 class="auth-title" id="auth-title" tabindex="-1">Create your student account</h1><p class="form-intro">Verify your school email with Microsoft. If you’re new to RizLife, you’ll complete your profile and enter your teacher’s class invitation code to request approval.</p>${microsoftSignInButton('Verify with Microsoft')}<p class="auth-switch">Already have an account? <a class="auth-link" href="/">Log in</a></p></section>`, true);
     document.querySelector('#auth-title').focus({preventScroll:true});
     return;
   }
@@ -2110,7 +2110,8 @@ async function start() {
   const confirmationUrl = query.get('confirmation_url');
   const hash = new URLSearchParams(appRoute.hash.slice(1));
   const invitePath = location.pathname === '/accept-invite';
-  if (location.pathname === '/student-setup' || query.has('microsoft') || invitePath || confirmationUrl || hash.get('type') === 'invite') {
+  const createAccountPath = location.pathname === '/create-account';
+  if (createAccountPath || location.pathname === '/student-setup' || query.has('microsoft') || invitePath || confirmationUrl || hash.get('type') === 'invite') {
     try { await loadAuthOptions(); }
     catch (error) { return errorScreen(error.message); }
     if (authPortal === 'faculty') {
@@ -2118,6 +2119,7 @@ async function start() {
       return loginPage();
     }
   }
+  if (createAccountPath) return registrationPage();
   if (location.pathname === '/student-setup') {
     return studentSetup();
   }

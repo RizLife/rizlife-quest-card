@@ -48,6 +48,10 @@
       "destination": "/index.html"
     },
     {
+      "source": "/create-account",
+      "destination": "/index.html"
+    },
+    {
       "source": "/api/:path*",
       "destination": "/api"
     },

@@ -19,4 +19,5 @@ test('Vercel declares refresh rewrites for every clean view without replacing AP
  const config=JSON.parse(readFileSync(new URL('../vercel.json',import.meta.url),'utf8'));
  for(const view of ['overview','tasks','reviews','classes','quests','submissions','leaderboard'])assert.ok(config.rewrites.some(r=>r.source===`/${view}/:path*`&&r.destination==='/index.html'));
  assert.ok(config.rewrites.some(r=>r.source==='/api/:path*'&&r.destination==='/api'));
+ assert.ok(config.rewrites.some(r=>r.source==='/create-account'&&r.destination==='/index.html'));
 });

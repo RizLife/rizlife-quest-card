@@ -76,7 +76,7 @@ test('startup holds initial branding until session discovery, then hands off wit
 
 test('the auth shell starts one session read and skips invitation and Microsoft callback routes',async()=>{
   const boot=html.match(/<script>\s*\/\/ Start session discovery[\s\S]*?<\/script>/)[0].replace(/^<script>|<\/script>$/g,'');
-  for(const location of [{pathname:'/'},{pathname:'/student-setup'},{pathname:'/accept-invite'},{pathname:'/',search:'?microsoft=denied'},{pathname:'/',hash:'#type=invite'}]){
+  for(const location of [{pathname:'/'},{pathname:'/student-setup'},{pathname:'/create-account'},{pathname:'/accept-invite'},{pathname:'/',search:'?microsoft=denied'},{pathname:'/',hash:'#type=invite'}]){
     const requests=[];
     const context=vm.createContext({AbortSignal,URLSearchParams,location:{search:'',hash:'',...location},window:{},
       fetch:async path=>{requests.push(path);return {ok:true,json:async()=>({user:{id:'u',role:'student'}})};}});
