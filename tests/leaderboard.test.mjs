@@ -139,6 +139,8 @@ test('authorized leaderboard rankings and settings use actual disposable Postgre
       await db.exec('drop function public.faculty_display_name(uuid)');
       assert.equal((await facultyBoard(owner,'overall')).total,485);
       assert.equal((await facultyBoard(owner,'shared',3)).section.teacher_name,'Faculty Colleague');
+      const catalog=await board(owner,'catalog');
+      assert.equal(catalog.sections.find(item=>item.id===3).teacher_name,'Faculty Colleague');
       await assert.rejects(facultyBoard(owner,'shared',4),{code:'42501'});
       await assert.rejects(facultyBoard(learner,'overall'),{code:'42501'});
       await db.exec('set role authenticated');

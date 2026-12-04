@@ -81,13 +81,19 @@ begin
   if p_scope='catalog' then
     select jsonb_build_object('sections',coalesce(jsonb_agg(to_jsonb(cards) order by cards.name,cards.id),'[]')) into result from (
       select s.id,s.name,s.academic_term as term,s.teacher_id,
-        public.faculty_display_name(s.teacher_id) as teacher_name,s.teacher_id=p_actor as owned,
+        concat_ws(' ',case when to_jsonb(owner)->>'title_verified_at' is not null
+          and nullif(trim(to_jsonb(owner)->>'professional_title'),'') is not null
+          and lower(left(owner.name,char_length(trim(to_jsonb(owner)->>'professional_title'))+1))
+            <>lower(trim(to_jsonb(owner)->>'professional_title')||' ')
+          then trim(to_jsonb(owner)->>'professional_title') end,owner.name) as teacher_name,
+        s.teacher_id=p_actor as owned,
         count(c.student_id)::int as eligible,coalesce(sum(c.verified),0)::int as verified,
         floor(avg(c.verified*100.0/nullif(c.assigned,0)))::int as completion,
         coalesce(k.overall_approved and k.overall_opt_in and k.student_visible,false) as overall
-      from public.sections s left join public.scholar_completion(allowed_ids) c on c.section_id=s.id
+      from public.sections s join public.profiles owner on owner.id=s.teacher_id
+      left join public.scholar_completion(allowed_ids) c on c.section_id=s.id
       left join public.section_leaderboard_settings k on k.section_id=s.id
-      where s.id=any(allowed_ids) group by s.id,k.section_id
+      where s.id=any(allowed_ids) group by s.id,owner.id,k.section_id
     ) cards;
     return result;
   end if;
@@ -190,4 +196,6 @@ revoke all on function public.scholar_allowed_sections(uuid),public.scholar_assi
   public.scholar_leaderboard_settings(uuid,bigint,boolean,boolean) from public,anon,authenticated;
 grant execute on function public.scholar_leaderboard(uuid,text,bigint,int,text),
   public.scholar_leaderboard_settings(uuid,bigint,boolean,boolean) to service_role;
+-- PostgREST resolves RPC signatures from its schema cache. Notify on commit.
+notify pgrst, 'reload schema';
 commit;
