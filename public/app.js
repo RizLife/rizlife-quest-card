@@ -87,8 +87,11 @@ async function api(path, options={}, allowRefresh=true, initialRead) {
   if(!response.ok){
     const error=new Error(result.error||'The request could not be completed.');
     error.status=response.status;
-    if(path==='/me'&&typeof result.microsoftStudentSignIn==='boolean')error.microsoftStudentSignIn=result.microsoftStudentSignIn;
-    if(response.status===401&&!['/login','/auth/microsoft/setup'].includes(path)&&!(path==='/me'&&!state.user))signOut(false);
+    if(path==='/me'&&typeof result.microsoftStudentSignIn==='boolean'){
+      error.microsoftStudentSignIn=result.microsoftStudentSignIn;
+      error.portal=result.portal;
+    }
+    if(response.status===401&&state.user&&!['/login','/auth/microsoft/setup'].includes(path))signOut(false);
     throw error;
   }
   if(path.startsWith('/teacher/dashboard?')&&result&&typeof result==='object'&&typeof dashboardQueries!=='undefined')dashboardQueries.set(result,dashboardQueryKey(path));
@@ -233,7 +236,8 @@ const authSymbols = {
 };
 
 function authBrand(registration=false) {
-  const description = 'Course quests, student submissions, and verified progress in one place.';
+  const description = authPortal === 'faculty' ? 'Manage classes, review submissions, and track student progress.'
+    : 'Course quests, student submissions, and verified progress in one place.';
   return `<aside class="auth-brand" aria-label="About RizLife">
     <div class="auth-brand-inner">
       <div class="auth-institution"><img src="assets/apc-seal.webp" width="56" height="56" alt="Asia Pacific College seal"><div><b>Asia Pacific College</b><span>RizLife Quest Card</span></div></div>
@@ -243,7 +247,8 @@ function authBrand(registration=false) {
   </aside>`;
 }
 function mobileAuthBrand() {
-  return `<div class="mobile-brand"><img src="assets/apc-seal.webp" width="44" height="44" alt="Asia Pacific College seal"><div><b>Asia Pacific College</b><span>RizLife Academic Workspace</span></div></div>`;
+  const name = {student:'Student Portal', faculty:'Faculty Portal'}[authPortal] || 'Academic Workspace';
+  return `<div class="mobile-brand"><img src="assets/apc-seal.webp" width="44" height="44" alt="Asia Pacific College seal"><div><b>Asia Pacific College</b><span>RizLife ${name}</span></div></div>`;
 }
 function authLayout(content, registration=false) {
   app.innerHTML = `<main class="auth-layout${registration?' registration-layout':''}">${authBrand(registration)}<section class="auth-form-wrap" aria-label="${registration?'Student registration':'Sign in'}"><div class="auth-content">${mobileAuthBrand()}${content}<p class="auth-sr-only" id="auth-request-status" role="status" aria-live="polite"></p></div></section></main>`;
@@ -252,6 +257,7 @@ function passwordControl(id, label, autocomplete, extra='') {
   return `<div class="form-field"><label for="${id}">${label}</label><div class="password-field"><input id="${id}" name="${id}" type="password" autocomplete="${autocomplete}" required ${extra}><button type="button" class="password-toggle" onclick="togglePassword('${id}',this)" aria-label="Show ${label.toLowerCase()}" aria-controls="${id}" aria-pressed="false">${authSymbols.eye}</button></div><span class="field-error" id="${id}-error"></span></div>`;
 }
 let microsoftStudentSignIn = false;
+let authPortal = 'combined';
 const microsoftSignInMessages = {
   cancelled:'Microsoft sign-in was cancelled or the account was refused. Try again with your official APC student account.',
   denied:'Use your official @student.apc.edu.ph Microsoft account. If you already did, ask your teacher to check your enrollment.',
@@ -265,16 +271,22 @@ function microsoftSignInButton() {
 }
 
 function loginPage(microsoftMessage = '') {
-  authLayout(`<form class="auth-card" id="login-form" onsubmit="signIn(event)" novalidate>
-    <span class="auth-label dark">RizLife Academic Workspace</span><h1 class="auth-title" id="auth-title" tabindex="-1">Welcome back.</h1><p class="form-intro">Sign in to your RizLife account.</p>
-    ${microsoftStudentSignIn ? `<div class="microsoft-student-sign-in"><p class="microsoft-account-hint">Students, sign in with your @student.apc.edu.ph Microsoft account.</p>${microsoftSignInButton()}${microsoftMessage ? `<p class="form-error microsoft-error" role="alert">${escapeHtml(microsoftMessage)}</p>` : ''}</div><h2 class="faculty-sign-in-heading">Faculty sign-in</h2>` : ''}
+  const error = microsoftMessage ? `<p class="form-error microsoft-error" role="alert">${escapeHtml(microsoftMessage)}</p>` : '';
+  if (authPortal === 'student') {
+    authLayout(`<section class="auth-card"><span class="auth-label dark">RizLife Student Portal</span><h1 class="auth-title" id="auth-title" tabindex="-1">Student sign-in</h1><p class="form-intro">Use your official @student.apc.edu.ph Microsoft account.</p>${microsoftSignInButton()}${error}<p class="auth-help">First time here? Sign in to set up your student profile.</p></section>`);
+  } else {
+    const faculty = authPortal === 'faculty';
+    authLayout(`<form class="auth-card" id="login-form" onsubmit="signIn(event)" novalidate>
+    <span class="auth-label dark">${faculty ? 'RizLife Faculty Portal' : 'RizLife Academic Workspace'}</span><h1 class="auth-title" id="auth-title" tabindex="-1">${faculty ? 'Faculty sign-in' : 'Welcome back.'}</h1><p class="form-intro">${faculty ? 'Sign in with your authorized RizLife faculty account.' : 'Sign in to your RizLife account.'}</p>
+    ${!faculty && microsoftStudentSignIn ? `<div class="microsoft-student-sign-in"><p class="microsoft-account-hint">Students, sign in with your @student.apc.edu.ph Microsoft account.</p>${microsoftSignInButton()}${error}</div><h2 class="faculty-sign-in-heading">Faculty sign-in</h2>` : ''}
     <div class="form-field"><label for="login-email">Email address</label><input id="login-email" name="email" type="email" autocomplete="email" placeholder="name@apc.edu.ph" required maxlength="200" aria-describedby="login-email-error"><span class="field-error" id="login-email-error"></span></div>
     ${passwordControl('login-password','Password','current-password','aria-describedby="login-password-error"')}
     <p class="form-error" id="login-error" role="alert" aria-atomic="true"></p><button type="submit" class="button primary full" id="login-button">Sign in</button>
-    <p class="auth-switch">New to RizLife? <button type="button" class="auth-link" onclick="registrationPage()">Create student account</button></p>
+    ${faculty ? '' : '<p class="auth-switch">New to RizLife? <button type="button" class="auth-link" onclick="registrationPage()">Create student account</button></p>'}
     <p class="auth-help">Having trouble signing in?<br>Contact your course administrator.</p>
   </form>`);
-  document.querySelector('#login-form').addEventListener('input', event => clearAuthFieldError(event.target));
+    document.querySelector('#login-form').addEventListener('input', event => clearAuthFieldError(event.target));
+  }
   document.querySelector('#auth-title').focus({preventScroll:true});
   if(history.state?.loggedOut){
     history.replaceState(null,'');
@@ -295,6 +307,7 @@ function registrationActions(step) {
   return `<div class="registration-actions">${step?`<button class="button secondary" type="button" onclick="goToRegistrationStep(${step-1})">Back</button>`:''}<button class="button primary" type="submit" ${step===2?'id="register-submit"':''}>${step===2?'Submit registration':'Continue'}</button></div>`;
 }
 function registrationPage() {
+  if (authPortal !== 'combined') return loginPage();
   if (microsoftStudentSignIn) {
     authLayout(`<section class="auth-card microsoft-setup"><span class="auth-label dark">Student registration</span><h1 class="auth-title" id="auth-title" tabindex="-1">Create your student account.</h1><p class="form-intro">Sign in with your official APC Microsoft account to verify your school email. Have the class invitation code from your teacher ready.</p>${microsoftSignInButton()}<p class="auth-switch">Already have an account? <button type="button" class="auth-link" onclick="loginPage()">Sign in</button></p></section>`, true);
     document.querySelector('#auth-title').focus({preventScroll:true});
@@ -700,10 +713,14 @@ function counts(quests){const result={verified:0,submitted:0,rejected:0,pending:
 function loadingScreen(){return `<div class="loading-shell" role="status" aria-label="Loading workspace"><aside><span class="skeleton brand-skeleton"></span>${[1,2,3,4].map(()=>'<span class="skeleton nav-skeleton"></span>').join('')}</aside><main><span class="skeleton title-skeleton"></span><div class="skeleton-grid">${[1,2,3,4].map(()=>'<span class="skeleton metric-skeleton"></span>').join('')}</div><span class="skeleton content-skeleton"></span></main></div>`}
 function contentSkeleton(label='Loading content'){return `<section class="content-loading" role="status" aria-label="${escapeHtml(label)}"><span class="skeleton title-skeleton"></span><div class="skeleton-grid">${[1,2,3,4].map(()=>'<span class="skeleton metric-skeleton"></span>').join('')}</div><span class="skeleton content-skeleton"></span></section>`}
 function modalSkeleton(){return `<div class="modal-skeleton" role="status" aria-label="Loading details"><span class="skeleton modal-title-skeleton"></span><span class="skeleton modal-line-skeleton"></span><span class="skeleton modal-block-skeleton"></span>${[1,2,3].map(()=>'<span class="skeleton modal-line-skeleton"></span>').join('')}</div>`}
-function errorScreen(message){app.innerHTML=`<main class="system-state"><div class="brand-mark brand-mark-large">R</div><p class="kicker">Rizal Life</p><h1>We couldn't load your workspace</h1><p>${escapeHtml(message)}</p><button class="button primary" onclick="loadData()">Try again</button><button class="text-button" onclick="signOut()">Return to sign in</button></main>`}
+function errorScreen(message){app.innerHTML=`<main class="system-state"><div class="brand-mark brand-mark-large">R</div><p class="kicker">Rizal Life</p><h1>We couldn't load your workspace</h1><p>${escapeHtml(message)}</p><button class="button primary" onclick="state.user ? loadData() : start()">Try again</button><a class="text-button" href="/">Return to sign in</a></main>`}
 async function loadData(){
   try{
-    if(!state.user)state.user=(await api('/me')).user;
+    if(!state.user){
+      const session=await api('/me');
+      applyAuthOptions(session);
+      state.user=session.user;
+    }
     if(!app.querySelector('.app-shell'))app.innerHTML=loadingScreen();
     const user=state.user;
     const portalReady=globalThis.loadRizLifePortal?.(user.role);
@@ -732,6 +749,7 @@ async function loadData(){
 function route(){
   if(!state.user||(state.user.role==='student'?!state.student||!state.studentClasses:!state.teacher))return;
   const allowed=navigation().map(x=>x[0]),requested=appRoute.hash.slice(1).split('?')[0];
+  if(authPortal!=='combined'&&!allowed.includes(requested))return appRoute.replace('overview');
   state.page=allowed.includes(requested)?requested:'overview';
   if(state.page==='leaderboard')return renderLeaderboard();
   if(typeof leaveLeaderboard==='function')leaveLeaderboard();
@@ -2078,7 +2096,12 @@ async function submitMicrosoftSetup(event) {
 }
 
 async function loadAuthOptions() {
-  const options = await api('/auth/options', {}, false).catch(() => ({}));
+  const options = await api('/auth/options', {}, false);
+  applyAuthOptions(options);
+}
+
+function applyAuthOptions(options) {
+  authPortal = ['student', 'faculty'].includes(options.portal) ? options.portal : 'combined';
   microsoftStudentSignIn = options.microsoftStudentSignIn === true;
 }
 
@@ -2087,17 +2110,22 @@ async function start() {
   const confirmationUrl = query.get('confirmation_url');
   const hash = new URLSearchParams(appRoute.hash.slice(1));
   const invitePath = location.pathname === '/accept-invite';
+  if (location.pathname === '/student-setup' || query.has('microsoft') || invitePath || confirmationUrl || hash.get('type') === 'invite') {
+    try { await loadAuthOptions(); }
+    catch (error) { return errorScreen(error.message); }
+    if (authPortal === 'faculty') {
+      history.replaceState(null, '', '/');
+      return loginPage();
+    }
+  }
   if (location.pathname === '/student-setup') {
-    microsoftStudentSignIn = true;
     return studentSetup();
   }
   if (query.has('microsoft')) {
-    await loadAuthOptions();
     history.replaceState(null, '', '/');
     return loginPage(microsoftSignInMessages[query.get('microsoft')] || microsoftSignInMessages.failed);
   }
   if (invitePath || confirmationUrl || hash.get('type') === 'invite') {
-    await loadAuthOptions();
     if (microsoftStudentSignIn) {
       history.replaceState(null, '', '/accept-invite');
       return microsoftSetupNotice('Join your class', 'Sign in with your official APC Microsoft account to access your enrollment.', microsoftSignInButton());
@@ -2110,14 +2138,17 @@ async function start() {
     const initialRead = globalThis.rizlifeSessionProbe;
     delete globalThis.rizlifeSessionProbe;
     const session = await api('/me',{},true,initialRead);
+    applyAuthOptions(session);
     state.user = session.user;
-    microsoftStudentSignIn = session.microsoftStudentSignIn === true;
     await loadData();
   } catch (error) {
     if (error.status === 409) return location.replace('/student-setup');
     if (error.status !== 401) return errorScreen(error.message);
-    if(typeof error.microsoftStudentSignIn==='boolean')microsoftStudentSignIn=error.microsoftStudentSignIn;
-    else await loadAuthOptions();
+    if(typeof error.microsoftStudentSignIn==='boolean')applyAuthOptions(error);
+    else {
+      try { await loadAuthOptions(); }
+      catch (failure) { return errorScreen(failure.message); }
+    }
     loginPage();
   }
 }

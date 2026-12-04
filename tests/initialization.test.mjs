@@ -97,7 +97,10 @@ test('startup distinguishes expired sessions from temporary network failures',as
   for(const status of [401,503,undefined]){
     let login=0,recovery=0;
     const error=Object.assign(new Error('Please retry'),{status});
-    const context=vm.createContext({URLSearchParams,location:{search:'',hash:'',pathname:'/'},state:{},api:async()=>{throw error},loginPage:()=>login++,errorScreen:()=>recovery++});
+    const context=vm.createContext({URLSearchParams,location:{search:'',hash:'',pathname:'/'},state:{},api:async path=>{
+      if(path==='/auth/options')return {portal:'combined',microsoftStudentSignIn:false};
+      throw error;
+    },loginPage:()=>login++,errorScreen:()=>recovery++});
     runClient(extract('async function loadAuthOptions()','\nstart();'),context);
     await runClient('start()',context);
     assert.equal(login,status===401?1:0);
@@ -176,7 +179,7 @@ test('the session endpoint reports refresh availability only on a 401',async()=>
   const start=server.indexOf("  if (req.method === 'GET' && path === '/api/me')");
   const end=server.indexOf("  if (req.method === 'GET' && path === '/api/profile')",start);
   for(const [status,refreshToken] of [[401,undefined],[401,'test-refresh'],[409,'test-refresh']]){
-    const context=vm.createContext({req:{method:'GET'},path:'/api/me',res:{},microsoft:{enabled:true},
+    const context=vm.createContext({req:{method:'GET'},path:'/api/me',res:{},authOptions:{portal:'student',microsoftStudentSignIn:true},
       requireUser:async()=>{throw Object.assign(new Error('Session unavailable'),{status});},
       getCookies:()=>({rizlife_refresh:refreshToken}),send:(_,code,body)=>({code,body})});
     const request=runClient(`(async()=>{${server.slice(start,end)}})()`,context);
@@ -184,6 +187,7 @@ test('the session endpoint reports refresh availability only on a 401',async()=>
     const {code,body}=await request;
     assert.equal(code,401);
     assert.equal(body.microsoftStudentSignIn,true);
+    assert.equal(body.portal,'student');
     assert.equal(body.sessionRefreshAvailable,Boolean(refreshToken));
     assert.doesNotMatch(JSON.stringify(body),/test-refresh/);
   }

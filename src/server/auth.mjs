@@ -1,8 +1,9 @@
 import { HttpError, getBearerToken, getCookies } from './http.mjs';
 import { facultyDisplayName } from './faculty-name.mjs';
 import { sessionClaims } from './microsoft-auth.mjs';
+import { requirePortalAccount } from './portal.mjs';
 
-export function createAuthorizer({ admin, createAuthClient, microsoft }) {
+export function createAuthorizer({ admin, createAuthClient, microsoft, portal }) {
   return async function requireUser(request, requiredRole) {
     const token = getBearerToken(request) || getCookies(request).rizlife_access;
     if (!token) throw new HttpError(401, 'Please sign in.');
@@ -16,7 +17,8 @@ export function createAuthorizer({ admin, createAuthClient, microsoft }) {
       .eq('id', user.id)
       .maybeSingle();
     if (profileError) throw profileError;
-    if (microsoft?.enabled) {
+    requirePortalAccount(portal, profile);
+    if (microsoft?.enabled || portal === 'faculty') {
       if (profile?.role === 'teacher') {
         if (!sessionClaims(token).amr?.some(({method}) => method === 'password')) throw new HttpError(401, 'Faculty must sign in with their email and password.');
       } else {

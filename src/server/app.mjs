@@ -12,6 +12,7 @@ import {facultyReviews,studentReviewWorkspace} from './student-reviews.mjs';
 import {optionalMetadata,optionalMetadataByIds,latestQuestMetadata} from './workspace-compat.mjs';
 import { facultyDisplayName } from './faculty-name.mjs';
 import { createAuthorizer } from './auth.mjs';
+import { requirePortalAccount, requirePortalRoute } from './portal.mjs';
 import { microsoftAuth, sessionClaims } from './microsoft-auth.mjs';
 import { HttpError, getCookies, parseJsonBody as parseBody, sendJson as send } from './http.mjs';
 import { emailAddress, httpUrl, requiredText as assertText, manualEnrollmentFields, studentProfileFields } from './validation.mjs';
@@ -19,7 +20,8 @@ import { emailAddress, httpUrl, requiredText as assertText, manualEnrollmentFiel
 const root = config.publicDirectory;
 const access = facultyAccess(admin);
 const microsoft = microsoftAuth({ admin, config, createAuthClient });
-const requireUser = createAuthorizer({ admin, createAuthClient, microsoft });
+const requireUser = createAuthorizer({ admin, createAuthClient, microsoft, portal:config.portal });
+const authOptions = {portal:config.portal, microsoftStudentSignIn:microsoft.enabled};
 const loginAttempts = new Map();
 const assistantAttempts = new Map();
 const assistantInFlight = new Set();
@@ -304,7 +306,7 @@ async function inviteStudentAccount(email, name, sectionIds, studentNumber=null)
   if (sections.length!==uniqueSectionIds.length) throw new HttpError(400,'One or more selected sections are not available.');
   const sectionNames=sections.map(section=>section.name);
   const { data:created,error:createError } = await admin.auth.admin.generateLink({type:'invite',email,options:{
-    data:{name,role:'student',section_names:sectionNames.join(', ')},redirectTo:`${config.appUrl}/accept-invite`
+    data:{name,role:'student',section_names:sectionNames.join(', ')},redirectTo:`${config.studentAppUrl}/accept-invite`
   }});
   if (createError?.code==='email_exists'||createError?.code==='user_already_exists')
     throw new HttpError(409,'This school email already has an account.');
@@ -331,15 +333,16 @@ function questDescription(value) {
   }
   const actionLink=created.properties?.action_link;
   if(!actionLink)throw new HttpError(500,'The secure invitation link could not be generated.');
-  return {...created.user,invitationUrl:`${config.appUrl}/accept-invite?confirmation_url=${encodeURIComponent(actionLink)}`,sectionNames};
+  return {...created.user,invitationUrl:`${config.studentAppUrl}/accept-invite?confirmation_url=${encodeURIComponent(actionLink)}`,sectionNames};
 }
 
 async function handleApi(req, res, url) {
   const path = url.pathname;
   enforceSameOrigin(req);
+  requirePortalRoute(config.portal, path);
 
   if (req.method === 'GET' && path === '/api/auth/options') {
-    return send(res, 200, {microsoftStudentSignIn:microsoft.enabled});
+    return send(res, 200, authOptions);
   }
 
   if (req.method === 'GET' && path === '/api/auth/microsoft/start') {
@@ -410,8 +413,9 @@ async function handleApi(req, res, url) {
     });
     if (error || !data.session) throw new HttpError(401, 'Invalid email or password.');
     const { data:profile } = await admin.from('profiles').select('*').eq('id',data.user.id).single();
-    if (microsoft.enabled && profile?.role !== 'teacher') {
+    if ((microsoft.enabled || config.portal === 'faculty') && profile?.role !== 'teacher') {
       await createAuthClient().auth.admin.signOut(data.session.access_token, 'local');
+      requirePortalAccount(config.portal, profile);
       throw new HttpError(403, 'Students must sign in with their official APC Microsoft account.');
     }
     if (!profile?.active) {
@@ -458,9 +462,10 @@ async function handleApi(req, res, url) {
     const refreshToken = String(body.refreshToken || getCookies(req).rizlife_refresh || '');
     const { data, error } = await createAuthClient().auth.refreshSession({ refresh_token:refreshToken });
     if (error || !data.session) throw new HttpError(401, 'Please sign in again.');
-    if (microsoft.enabled) {
+    if (microsoft.enabled || config.portal === 'faculty') {
       const { data:profile, error:profileError } = await admin.from('profiles').select('role,active').eq('id',data.user.id).maybeSingle();
       if (profileError) throw profileError;
+      requirePortalAccount(config.portal, profile);
       if (profile?.role === 'teacher') {
         if (!profile.active || !sessionClaims(data.session.access_token).amr?.some(({method}) => method === 'password')) throw new HttpError(401, 'Please sign in again.');
       } else {
@@ -471,22 +476,22 @@ async function handleApi(req, res, url) {
   }
 
   if (req.method === 'POST' && path === '/api/logout') {
-    if (microsoft.enabled) {
+    if (microsoft.enabled || config.portal === 'faculty') {
       const cookies = getCookies(req);
       const client = createAuthClient();
       let accessToken = cookies.rizlife_access;
-      if (!accessToken && cookies.rizlife_refresh) {
+      const verified = async token => token ? (await client.auth.getUser(token)).data.user : null;
+      let user = await verified(accessToken);
+      if (!user && cookies.rizlife_refresh) {
         const {data} = await client.auth.refreshSession({refresh_token:cookies.rizlife_refresh});
         accessToken = data.session?.access_token;
+        user = await verified(accessToken);
       }
-      if (accessToken) {
-        const {data:{user}} = await client.auth.getUser(accessToken);
-        if (user) {
-          const faculty = sessionClaims(accessToken).amr?.some(({method}) => method === 'password');
-          if (!faculty) await microsoft.revoke(accessToken);
-          const {error} = await admin.auth.admin.signOut(accessToken, faculty ? 'global' : 'local');
-          if (error && error.status !== 401 && error.status !== 404) throw error;
-        }
+      const faculty = Boolean(sessionClaims(accessToken).amr?.some(({method}) => method === 'password'));
+      if (user && (config.portal === 'combined' || faculty === (config.portal === 'faculty'))) {
+        if (!faculty) await microsoft.revoke(accessToken);
+        const {error} = await admin.auth.admin.signOut(accessToken, faculty && config.portal === 'combined' ? 'global' : 'local');
+        if (error && error.status !== 401 && error.status !== 404) throw error;
       }
       return send(res, 200, {ok:true}, {'set-cookie':clearSessionCookies()});
     }
@@ -510,11 +515,11 @@ async function handleApi(req, res, url) {
       if (error.status !== 401) throw error;
       return send(res, 401, {
         error:error.message,
-        microsoftStudentSignIn:microsoft.enabled,
+        ...authOptions,
         sessionRefreshAvailable:Boolean(getCookies(req).rizlife_refresh),
       });
     }
-    return send(res, 200, { microsoftStudentSignIn:microsoft.enabled, user:{ id:user.id, name:user.name, email:user.email, role:user.role, avatarUrl:await signedAvatarUrl(user.avatar_path) } });
+    return send(res, 200, { ...authOptions, user:{ id:user.id, name:user.name, email:user.email, role:user.role, avatarUrl:await signedAvatarUrl(user.avatar_path) } });
   }
 
   if (req.method === 'GET' && path === '/api/profile') {
@@ -841,10 +846,10 @@ async function handleApi(req, res, url) {
       if(membership)throw new HttpError(409,'This student is already enrolled in the class.');
       let invitationUrl;
       if (!existing.email_confirmed_at) {
-        const {data:invited,error:inviteError}=await admin.auth.admin.generateLink({type:'invite',email,options:{redirectTo:`${config.appUrl}/accept-invite`}});
+        const {data:invited,error:inviteError}=await admin.auth.admin.generateLink({type:'invite',email,options:{redirectTo:`${config.studentAppUrl}/accept-invite`}});
         if(inviteError||invited?.user?.id!==existing.id||!invited?.properties?.action_link)
           throw new HttpError(409,'This student already has an invitation. Have them accept it before enrolling them in another class.');
-        invitationUrl=`${config.appUrl}/accept-invite?confirmation_url=${encodeURIComponent(invited.properties.action_link)}`;
+        invitationUrl=`${config.studentAppUrl}/accept-invite?confirmation_url=${encodeURIComponent(invited.properties.action_link)}`;
       }
       if (!profile.student_number) {
         const update=admin.from('profiles').update({student_number:studentNumber}).eq('id',profile.id);
@@ -875,9 +880,9 @@ async function handleApi(req, res, url) {
     if (authResult.error || !authResult.data.user) throw new HttpError(404,'Student account not found.');
     if (authResult.data.user.email_confirmed_at) throw new HttpError(409,'This student has already accepted the invitation.');
     const email = authResult.data.user.email;
-    const {data:invited,error:inviteError} = await admin.auth.admin.generateLink({type:'invite',email,options:{redirectTo:`${config.appUrl}/accept-invite`}});
+    const {data:invited,error:inviteError} = await admin.auth.admin.generateLink({type:'invite',email,options:{redirectTo:`${config.studentAppUrl}/accept-invite`}});
     if (inviteError || invited?.user?.id !== studentId || !invited?.properties?.action_link) throw new HttpError(409,'The invitation could not be renewed. Contact your administrator; the student account has been preserved.');
-    const invitationUrl = `${config.appUrl}/accept-invite?confirmation_url=${encodeURIComponent(invited.properties.action_link)}`;
+    const invitationUrl = `${config.studentAppUrl}/accept-invite?confirmation_url=${encodeURIComponent(invited.properties.action_link)}`;
     return send(res,200,{id:studentId,name:profile.name,email,sectionName:section.name,invitationPrepared:true,invitationUrl});
   }
 
