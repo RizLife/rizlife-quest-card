@@ -1,0 +1,150 @@
+/* Shared portal layout and controls. Role styles retain workflow-specific layouts. */
+.app-shell .main-column .content {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  padding-inline: max(var(--page-inset), env(safe-area-inset-left)) max(var(--page-inset), env(safe-area-inset-right));
+  padding-block-start: var(--page-gap);
+}
+
+.app-shell .content :is(.teacher-page, .journey-page, .hall-shell, .quest-detail-page) {
+  width: 100%;
+  max-width: var(--page-width);
+  margin-inline: auto;
+}
+
+.app-shell :is(.teacher-page-header, .journey-heading, .course-task-header) {
+  gap: var(--space-3) var(--space-4);
+  margin-block-end: var(--page-gap);
+}
+.app-shell .teacher-page-header { align-items: flex-start; }
+.app-shell .teacher-page-header > :first-child { flex: 1 1 18rem; min-inline-size: 0; }
+.app-shell .teacher-header-tools { gap: var(--space-2); margin: 0; }
+.app-shell .course-tasks > .course-task-header { margin-block-end: 0; }
+.app-shell :is(.teacher-page-header, .journey-heading, .course-task-header, .hall-banner, .quest-detail-header) h1 {
+  font: var(--type-medium) var(--type-page)/var(--leading-heading) var(--font-heading);
+  letter-spacing: var(--tracking-heading);
+  margin-block: 0;
+}
+.app-shell :is(.teacher-page-header, .journey-heading, .course-task-header, .hall-banner) p {
+  font-size: var(--type-body);
+  line-height: var(--leading-body);
+  margin-block: var(--space-1) 0;
+}
+.app-shell :is(.scholar-panel, .hall-list, .hall-podium, .hall-achievements, .student-class-panel, .journey-section, .quest-detail-section) h2,
+.dialog .dialog-head h2 {
+  font: var(--type-medium) var(--type-section)/var(--leading-heading) var(--font-heading);
+  letter-spacing: var(--tracking-heading);
+}
+.app-shell :is(.submission-card, .my-class-card, .quest-board) h2,
+.app-shell :is(.empty-state, .journey-card) h3 {
+  font: var(--type-medium) var(--type-title)/var(--leading-heading) var(--font-heading);
+}
+.app-shell .empty-state p { font-size: var(--type-body); line-height: var(--leading-body); }
+.dialog :is(.profile-summary, .dialog-description, .teacher-notification-item) { font-size: var(--type-body); line-height: var(--leading-body); }
+
+.portal-scope-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.portal-scope-tabs-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.class-flow > .portal-scope-tabs { margin-block-end: var(--space-4); }
+.portal-scope-tabs a {
+  display: flex;
+  min-block-size: var(--control-target);
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-1);
+  border-block-end: 2px solid var(--border);
+  border-radius: var(--radius-control) var(--radius-control) 0 0;
+  color: var(--muted);
+  font-size: var(--type-body);
+  font-weight: var(--type-medium);
+  line-height: 1.25;
+  text-align: center;
+  text-decoration: none;
+}
+.portal-scope-tabs a[aria-current] { color: var(--primary-dark); border-color: var(--gold); }
+.portal-scope-tabs a:hover { background: var(--primary-soft); }
+.portal-scope-tabs span, .portal-search > span:first-child, .portal-row-mark { display: grid; place-items: center; flex: none; }
+:is(.portal-scope-tabs, .portal-search, .portal-class-row) svg {
+  width: var(--icon-size);
+  height: var(--icon-size);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--icon-stroke);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.portal-search { display: block; position: relative; width: 100%; min-inline-size: 0; }
+:is(.class-picker-controls, .hall-search) .portal-search { flex: 1 1 15rem; max-inline-size: 30rem; }
+:is(.review-controls, .directory-filters) .portal-search { flex: 1 1 16rem; }
+.portal-search > span:first-child { position: absolute; inset: 0 auto 0 12px; color: var(--muted); pointer-events: none; }
+:is(.app-shell, .dialog) .portal-search input {
+  display: block;
+  width: 100%;
+  min-height: var(--control-target);
+  padding: var(--space-2) var(--space-3) var(--space-2) 38px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 1rem;
+}
+.portal-search input::placeholder { color: var(--muted); }
+.portal-search input:hover { border-color: var(--primary); }
+.portal-search input:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.class-picker-controls + :is(#class-picker-results, .task-picker-results) { margin-block-start: var(--space-4); }
+.class-flow-panel > #class-picker-results:first-child { margin-block-start: 0; }
+.class-flow .faculty-class-directory { margin-block-end: 0; }
+.class-flow .task-class-grid { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+.class-faculty-list { gap: var(--space-2); }
+
+.app-shell .portal-class-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  min-height: 64px;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  box-shadow: none;
+}
+.app-shell .portal-class-row :is(h2, h3) {
+  margin: 0;
+  font: var(--type-medium) var(--type-title)/var(--leading-heading) var(--font-heading);
+}
+.portal-class-row .class-tile-identity p { margin-block-start: var(--space-1); }
+.portal-row-mark { width: 36px; height: 36px; border-radius: var(--radius-control); background: var(--primary-soft); color: var(--primary); }
+.portal-row-mark .avatar { width: 36px; height: 36px; }
+.portal-row-aside { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-3); color: var(--muted); font-size: var(--type-meta); }
+.portal-row-aside .class-tile-progress { inline-size: 6.5rem; }
+.app-shell .portal-class-row .class-tile-arrow { display: flex; grid-area: 1 / 3; color: var(--muted); }
+.portal-class-row:focus-visible, .portal-scope-tabs a:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+.student-shell .hall-banner { background: var(--primary-dark); }
+.student-shell .journey-hero h2 { font-size: var(--type-page); letter-spacing: var(--tracking-heading); }
+.student-shell .journey-hero-copy p { font-size: var(--type-body); line-height: var(--leading-body); }
+.teacher-shell .assistant-bubble { font-size: var(--type-body); line-height: var(--leading-body); }
+
+@media (min-width: 901px) {
+  .teacher-shell:not(.sidebar-collapsed) .sidebar { width: 100%; min-width: 0; }
+}
+@media (min-width: 1200px) {
+  .teacher-shell:has(.assistant-panel.open) .main-column .content {
+    max-width: calc(100% - var(--assistant-panel-width) - max(20px, env(safe-area-inset-right)));
+  }
+}
+@media (max-width: 640px) {
+  .app-shell .teacher-page-header { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .app-shell .teacher-header-tools { display: contents; }
+  .teacher-header-tools > .teacher-notification-button { grid-area: 1 / 2; }
+  .teacher-header-tools > :not(.teacher-notification-button) { grid-column: 1 / -1; justify-self: start; }
+  .portal-scope-tabs a { gap: var(--space-1); font-size: var(--type-meta); }
+  .portal-scope-tabs svg { width: 16px; height: 16px; }
+  .portal-class-row .class-tile-identity { grid-column: 1 / 3; }
+  .portal-row-aside { grid-column: 1 / 3; padding-inline-start: 48px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .portal-class-row { transition: none; }
+}

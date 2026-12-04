@@ -20,12 +20,7 @@
 .assistant-launcher-icon { display:grid; place-items:center; color:var(--primary); }
 .assistant-launcher-icon svg { width:17px; height:17px; }
 .assistant-launcher.open, body:has(.modal-layer) .assistant-launcher { visibility: hidden; }
-@media (min-width:901px) {
-  .teacher-shell { --assistant-launcher-gutter:166px; }
-  .teacher-shell:not(:has(.assistant-panel.open)) .content { padding-inline-end:var(--assistant-launcher-gutter); }
-}
 @media (901px <= width < 1440px) {
-  .teacher-shell { --assistant-launcher-gutter:80px; }
   .assistant-launcher {
     width:48px;
     padding:6px;
@@ -194,13 +189,6 @@
 @media (max-width:380px) {
   .assistant-head,.assistant-messages,.assistant-compose,.assistant-feedback{padding-inline:12px}
   .assistant-head-avatar{width:36px;height:36px}
-}
-@media(min-width:1200px) {
-  .teacher-shell:has(.assistant-panel.open) .content {
-    max-width: calc(100% - var(--assistant-panel-width) - max(20px,env(safe-area-inset-right)));
-    margin-inline-start: 0;
-    padding-inline-end: var(--space-4);
-  }
 }
 @media(prefers-reduced-motion:reduce) {
   .assistant-launcher { transition:none; }

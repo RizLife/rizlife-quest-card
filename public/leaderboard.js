@@ -56,8 +56,10 @@ function hallLocation(){
 function hallScopeLabel(scope){return ({section:'My section',owned:'My classes',shared:'Shared classes',combined:'All my classes',overall:'Overall RizLife'})[scope];}
 function hallNavigation(view){
   const {scope,student,section}=view;
-  const tabs=student?['section','overall']:['owned','shared','overall'];
-  return `<nav class="${student?'hall-tabs':'hall-faculty-tabs'}" aria-label="Leaderboard scope">${tabs.map(target=>`<a class="${student?'button secondary':''}" href="${escapeHtml(hallLink(target,student?section:null))}" ${target===scope?'aria-current="page"':''}>${!student?scholarSymbol({owned:'book',shared:'people',overall:'trophy'}[target]):''}${!student&&target==='overall'?'Overall':hallScopeLabel(target)}</a>`).join('')}</nav>`;
+  if(!student)return portalScopeTabs('Leaderboard scope',scope,[
+    ['owned','My classes','book'],['shared','Shared classes','people'],['overall','Overall','trophy']
+  ].map(([key,label,icon])=>[key,label,scholarSymbol(icon),hallLink(key)]));
+  return `<nav class="hall-tabs" aria-label="Leaderboard scope">${['section','overall'].map(target=>`<a class="button secondary" href="${escapeHtml(hallLink(target,section))}" ${target===scope?'aria-current="page"':''}>${hallScopeLabel(target)}</a>`).join('')}</nav>`;
 }
 
 function hallLoading(){return `<div class="hall-list" role="status" aria-label="Loading scholar rankings" aria-busy="true">${Array.from({length:4},()=>'<div class="hall-skeleton"><i class="skeleton"></i><i class="skeleton"></i><i class="skeleton"></i></div>').join('')}</div>`;}
@@ -79,7 +81,7 @@ function hallDirectory(view,classes){
 }
 
 function hallDirectoryRow(url,name,icon,detail,completion=''){
-  return `<a class="class-tile hall-directory-row" href="${escapeHtml(url)}"><span class="class-tile-identity"><span class="class-tile-icon" aria-hidden="true">${icon}</span><span><strong>${escapeHtml(name)}</strong><small>${escapeHtml(detail)}</small></span></span>${completion?`<small class="hall-directory-progress">${completion}</small>`:''}<span class="class-tile-arrow" aria-hidden="true">${icons.chevron}</span></a>`;
+  return portalClassRow({href:url,name,icon,detail,aside:escapeHtml(completion)});
 }
 
 function hallPersonal(row,section){
@@ -139,7 +141,7 @@ function hallPagination(view,board){
 function hallTable(view,board){
   const section=view.section||board.section?.id;
   return `<section class="hall-list" aria-labelledby="hall-table-title"><h2 id="hall-table-title">Scholar rankings</h2>
-    <form class="hall-search" onsubmit="searchHall(event)"><label for="hall-search">Find a scholar</label><div><input id="hall-search" type="search" name="search" maxlength="100" value="${escapeHtml(view.search)}" placeholder="${!view.student&&view.scope!=='overall'?'Name or student ID':'Display name'}"><button class="button secondary">Search</button></div></form>
+    <form class="hall-search" onsubmit="searchHall(event)"><div>${portalSearch({id:'hall-search',name:'search',label:'Find a scholar',placeholder:'Search by display name',value:view.search,maxlength:100})}<button class="button secondary">Search</button></div></form>
     ${board.rows.length?`<div class="hall-table-wrap" tabindex="0" role="region" aria-label="Scholar ranking table"><table><thead><tr><th scope="col">Rank</th><th scope="col">Scholar</th><th scope="col">Verified</th><th scope="col">Completion</th></tr></thead><tbody>${board.rows.map(row=>{
       const item=hallCatalog?.data?.sections?.find(item=>Number(item.id)===Number(row.section_id))||state.sections?.find(item=>Number(item.id)===Number(row.section_id));
       const review=row.student_id&&item?classFlowUrl({page:'reviews',scope:item.owned?'owned':'shared',faculty:item.owned?null:item.teacher_id,section:item.id,student:row.student_id}):null;
@@ -177,7 +179,7 @@ function hallBoard(view,board){
     ${view.student?hallPersonal(board.personal,board.section):''}
     ${board.excluded?`<p class="hall-context">${board.excluded} ${board.excluded===1?'class is':'classes are'} outside this comparison. Their term or published assignments differ.</p>`:''}
     ${unavailable?emptyState(...unavailable,icons.trophy):`${hallPodium(board)}${hallTable(view,board)}`}
-    ${view.student?`${hallAchievements(board.personal)}<details class="hall-guide"><summary>Ask Rizal about the Hall</summary><div class="hall-tabs"><button type="button" class="button secondary" value="standing" onclick="askScholarGuide(this)">My standing</button><button type="button" class="button secondary" value="scoring" onclick="askScholarGuide(this)">How scoring works</button><button type="button" class="button secondary" value="title" onclick="askScholarGuide(this)">My next title</button><button type="button" class="button secondary" value="overall" onclick="askScholarGuide(this)">About Overall</button></div><p role="status"></p></details>`:''}
+    ${view.student?`${hallAchievements(board.personal)}<details class="hall-guide"><summary>Leaderboard help</summary><div class="hall-tabs"><button type="button" class="button secondary" value="standing" onclick="askScholarGuide(this)">My standing</button><button type="button" class="button secondary" value="scoring" onclick="askScholarGuide(this)">How scoring works</button><button type="button" class="button secondary" value="title" onclick="askScholarGuide(this)">My next title</button><button type="button" class="button secondary" value="overall" onclick="askScholarGuide(this)">About Overall</button></div><p role="status"></p></details>`:''}
     <p class="hall-footnote">${explanation}</p>`;
 }
 

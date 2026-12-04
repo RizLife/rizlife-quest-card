@@ -26,6 +26,7 @@ function membersWorkspace(total = 120) {
     document,
     avatarMarkup:user => `<span>${user.name}</span>`,
     escapeHtml:value => value,
+    portalSearch:() => '',
     dialogHeader:() => '',
     openModal:() => {},
     showToast:() => {}

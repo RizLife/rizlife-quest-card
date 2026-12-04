@@ -28,6 +28,17 @@
   --focus-inverse: #ffdc78;
   --font-body: "DM Sans", "Segoe UI", sans-serif;
   --font-heading: "Manrope", var(--font-body);
+  --type-page: clamp(1.75rem, 1.6rem + .35vw, 2rem);
+  --type-section: 1.25rem;
+  --type-title: 1rem;
+  --type-body: .9375rem;
+  --type-meta: .8125rem;
+  --type-medium: 600;
+  --leading-heading: 1.2;
+  --leading-body: 1.5;
+  --tracking-heading: -.025em;
+  --icon-size: 18px;
+  --icon-stroke: 1.75;
   --radius: 12px;
   --radius-control: 8px;
   --panel-radius: var(--radius);
@@ -39,6 +50,8 @@
   --space-6: 24px;
   --space-8: 32px;
   --page-gap: clamp(16px, 2vw, 24px);
+  --page-inset: clamp(16px, 2.6vw, 40px);
+  --page-width: 1280px;
   --shadow: 0 2px 8px rgb(20 37 75 / 8%);
   --shadow-hover: 0 4px 14px rgb(20 37 75 / 12%);
   --shadow-overlay: 0 12px 36px rgb(20 37 75 / 22%);

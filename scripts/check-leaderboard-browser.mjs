@@ -61,7 +61,7 @@ try{
   await student.getByText(/2 comparable sections/).waitFor();
   await student.reload();await student.getByText(/2 comparable sections/).waitFor();
   await student.goBack();await student.getByRole('heading',{name:'Scholar rankings',exact:true}).waitFor();
-  await student.getByText('Ask Rizal about the Hall').click();
+  await student.getByText('Leaderboard help').click();
   await student.getByRole('button',{name:'My standing',exact:true}).click();
   await student.getByText(/Your standing is #6/).waitFor();
   verified=20;

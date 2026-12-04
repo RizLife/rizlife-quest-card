@@ -54,9 +54,9 @@ function classFlowLink(view,section,student){
 }
 
 function classScopeLinks(view){
-  return `<nav class="class-scope${view.page==='reviews'?'':' class-browser-tabs'}" aria-label="Class access">${[
+  return portalScopeTabs('Class access',view.scope,[
     ['owned','My classes',teachingBookIcon],['shared','Shared classes',icons.people]
-  ].map(([scope,label,icon])=>`<a href="${classFlowUrl({page:view.page,scope})}" ${scope===view.scope?'aria-current="page"':''}>${view.page==='reviews'?'':icon}${label}</a>`).join('')}</nav>`;
+  ].map(([scope,label,icon])=>[scope,label,icon,classFlowUrl({page:view.page,scope})]));
 }
 
 function classTrail(view,studentName){
@@ -79,10 +79,10 @@ function classFlowShell(view,title,body,studentName,{description='',action=''}={
   const headerAction=action||(reviews&&!view.global?`<a class="button secondary" href="${escapeHtml(globalLink)}">Search all authorized classes</a>`:
     !reviews&&!detail&&view.scope==='owned'?`<button type="button" class="button primary" onclick="openSectionForm()">${icons.plus}Create class</button>`:'');
   shell(`<div class="teacher-page phase2-page class-flow${reviews?' student-review-page':''}">
-    <nav class="class-crumbs" aria-label="Breadcrumb"><ol>${trail.map(([label,href],index)=>{
+    ${detail?`<nav class="class-crumbs" aria-label="Breadcrumb"><ol>${trail.map(([label,href],index)=>{
       if(index===trail.length-1)return `<li aria-current="page">${escapeHtml(label)}</li>`;
       return `<li>${href===trail[index+1][1]?`<span>${escapeHtml(label)}</span>`:`<a href="${escapeHtml(href)}">${escapeHtml(label)}</a>`}</li>`;
-    }).join('')}</ol></nav>
+    }).join('')}</ol></nav>`:''}
     ${teacherPageHeader('',title,escapeHtml(description||(!reviews&&!detail?'Manage your classes and students.':'')),headerAction)}
     ${detail?'':classScopeLinks(view)}
     ${body}</div>`);
@@ -102,9 +102,11 @@ function classTeacherCards(view,search,faculty,limit=Infinity){
   if(!matches.length)return emptyState('No teachers found',term?'Try a different faculty name.':'Other active faculty will appear here.')+
     (term?'<button type="button" class="button secondary" onclick="clearClassFlowSearch()">Clear search</button>':'');
   const heading=view.page==='overview'?'h3':'h2';
-  return `<div class="class-faculty-list">${matches.slice(0,limit).map(teacher=>`<a class="class-tile class-faculty-tile" href="${escapeHtml(classFlowUrl({page:view.page,scope:'shared',faculty:teacher.id}))}">
-    <div class="class-tile-identity">${avatarMarkup(teacher,'default')}<div><${heading}>${escapeHtml(teacher.name)}</${heading}><p>${formatCount(teacher.classes)} shared ${teacher.classes===1?'class':'classes'}</p></div></div>
-    ${['class','tasks'].includes(view.page)?'':classPendingBadge(teacher.pending)}<span class="class-tile-arrow" aria-hidden="true">${icons.chevron}</span></a>`).join('')}</div>${moreClassPickerResults(matches.length,limit,'faculty members')}`;
+  return `<div class="class-faculty-list">${matches.slice(0,limit).map(teacher=>portalClassRow({
+    href:classFlowUrl({page:view.page,scope:'shared',faculty:teacher.id}),name:teacher.name,heading,
+    icon:avatarMarkup(teacher,'default'),detail:`${formatCount(teacher.classes)} shared ${teacher.classes===1?'class':'classes'}`,
+    aside:view.page==='reviews'||view.page==='overview'?classPendingBadge(teacher.pending):'',className:'class-faculty-tile'
+  })).join('')}</div>${moreClassPickerResults(matches.length,limit,'faculty members')}`;
 }
 
 function classPendingBadge(count){
@@ -116,20 +118,14 @@ function classCards(view,search,academicTerm='all',limit=Infinity){
   const matches=view.sections.filter(section=>(!view.faculty||section.teacher_id===view.faculty)&&
     (academicTerm==='all'||(section.academic_term||'')===academicTerm)&&
     `${section.name} ${section.academic_term||''}`.toLocaleLowerCase().includes(term));
-  if(!matches.length)return emptyState(term?'No classes found':'No classes yet',term?'Try another class name or academic term.':view.scope==='owned'?'Your assigned classes will appear here.':'Classes in this workspace will appear here.');
+  if(!matches.length)return emptyState(term?'No classes found':'No classes yet',term?'Try another class name.':view.scope==='owned'?'Your assigned classes will appear here.':'Classes in this workspace will appear here.');
   const reviews=view.page==='reviews',heading=view.page==='overview'?'h3':'h2';
-  return `<div class="${reviews?'class-tile-grid':'class-faculty-list'} faculty-class-directory">${matches.slice(0,limit).map(section=>{
+  return `<div class="class-faculty-list faculty-class-directory">${matches.slice(0,limit).map(section=>{
     const students=Number.isFinite(section.studentCount)?`${formatCount(section.studentCount)} ${section.studentCount===1?'student':'students'}`:'';
-    const details=[section.academic_term?.trim(),students].filter(Boolean).join(' · ');
-    if(!reviews)return `<a class="class-tile class-section-row" href="${escapeHtml(classFlowLink(view,section))}">
-      <div class="class-tile-identity"><span class="class-tile-icon" aria-hidden="true">${teachingBookIcon}</span><div><${heading}>${escapeHtml(section.name)}</${heading}><p>${classCourseName}</p>${details?`<p>${escapeHtml(details)}</p>`:''}</div></div>
-      ${view.page!=='class'&&Number.isFinite(section.verifiedProgress)?`<div class="class-tile-progress"><span>${section.verifiedProgress}% verified</span>${classProgress(section.verifiedProgress,100,'Published quest progress')}</div>`:''}
-      ${view.page==='class'?'':classPendingBadge(section.pendingReviews)}<span class="class-tile-arrow" aria-hidden="true">${icons.chevron}</span></a>`;
-    return `<a class="class-tile" href="${escapeHtml(classFlowLink(view,section))}">
-    <div class="class-tile-icon" aria-hidden="true">${teachingBookIcon}</div>
-    <div><h2>${escapeHtml(section.name)}</h2>${section.academic_term?.trim()?`<p>${escapeHtml(section.academic_term.trim())}</p>`:''}</div>
-    <p class="class-review-count">Pending reviews <strong>${formatCount(section.pendingReviews)}</strong></p>
-    <span class="class-tile-action">Open reviews <span aria-hidden="true">→</span></span></a>`;
+    const progress=Number.isFinite(section.verifiedProgress)?`<div class="class-tile-progress"><span>${section.verifiedProgress}% verified</span>${classProgress(section.verifiedProgress,100,'Published quest progress')}</div>`:'';
+    const pending=classPendingBadge(section.pendingReviews);
+    const aside=reviews?(pending||'<span>No pending reviews</span>')+'<span class="sr-only">Open reviews</span>':progress+(view.page==='overview'?pending:'');
+    return portalClassRow({href:classFlowLink(view,section),name:section.name,icon:teachingBookIcon,detail:students,aside,heading,className:'class-section-row'});
   }).join('')}</div>${moreClassPickerResults(matches.length,limit,'classes')}`;
 }
 
@@ -168,7 +164,7 @@ function classPickerBody(view,{overview=false}={}){
   if(settings.term!=='all'&&!terms.includes(settings.term))settings.term='all';
   const search=settings.search;
   const showSearch=teachers||scopedSections.length>1||search;
-  return `${showSearch?`<div class="class-picker-controls"><label class="faculty-control class-search"><span${overview?' class="sr-only"':''}>${label}</span><span class="icon-field">${icons.search}<input id="class-flow-search" type="search" maxlength="100" placeholder="${teachers?'Search teacher name':'Class name or academic term'}" value="${escapeHtml(search)}" oninput="scheduleClassFlowSearch(this,event)"></span></label>
+  return `${showSearch?`<div class="class-picker-controls">${portalSearch({id:'class-flow-search',label,placeholder:teachers?'Search faculty':'Search classes',value:search,maxlength:100,oninput:'scheduleClassFlowSearch(this,event)'})}
     ${!teachers&&!overview&&terms.length>1?`<label class="faculty-control"><span>Academic term</span><select onchange="filterClassPickerTerm(this.value)"><option value="all">All terms</option>${terms.map(term=>`<option value="${escapeHtml(term)}" ${term===settings.term?'selected':''}>${escapeHtml(term||'Term not specified')}</option>`).join('')}</select></label>`:''}</div>`:''}
     <div id="class-picker-results" aria-live="polite">${classPickerResults(view,settings)}</div>`;
 }
@@ -446,7 +442,7 @@ function renderClassRoster(view){
   classFlowShell(view,view.section.name,`${invitation}<section class="scholar-panel class-list-panel class-flow-panel" aria-labelledby="class-list-heading">
     <div class="list-toolbar"><h2 id="class-list-heading">Class List</h2>${enrolled==null?'':`<span>${formatCount(enrolled)} ${enrolled===1?'student':'students'}</span>`}</div>
     <div class="class-roster-filters" ${students?.length===0?'hidden':''}>
-      <label class="faculty-control icon-field"><span class="sr-only">Search students</span>${icons.search}<input id="class-roster-search" type="search" maxlength="200" placeholder="Search name or student ID" value="${escapeHtml(settings.search)}" oninput="scheduleClassFlowSearch(this,event)"></label>
+      ${portalSearch({id:'class-roster-search',label:'Search students',placeholder:'Search name or student ID',value:settings.search,maxlength:200,oninput:'scheduleClassFlowSearch(this,event)'})}
       <label class="faculty-control icon-field"><span class="sr-only">Sort students</span>${icons.sort}<select onchange="classFlowSettings(classFlowLocation().section.id).sort=this.value;paintClassRoster()">${[['name','Name A-Z'],['id','Student ID'],['recent','Last activity']].map(([value,label])=>`<option value="${value}" ${settings.sort===value?'selected':''}>${label}</option>`).join('')}</select></label>
     </div>
     <div id="class-roster-results" aria-live="polite">${entry.loading?`<div class="class-list-skeleton" role="status" aria-busy="true"><span class="sr-only">Loading Class List</span>${Array.from({length:3},()=>'<span class="skeleton"></span>').join('')}</div>`:classFlowBody(entry,data=>classRosterResults(view,data.students),'Loading Class List')}</div></section>`,null,
