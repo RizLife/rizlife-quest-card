@@ -175,7 +175,7 @@ try{
     ],certificates:[{section:'IT242',sectionId:1,term,id:ids[0],issuedAt:date,issuer:'Dr. Maria Santos'}]}});
   });
   await student.goto(`${base}/leaderboard?portal=student`);
-  await student.getByRole('button',{name:'My certificates',exact:true}).waitFor();
+  await primary(student,'My Certificates').waitFor();
   await capture(student,'student-leaderboard');
   await student.getByRole('button',{name:/Open profile menu/}).filter({visible:true}).click();
   await student.getByRole('menuitem',{name:'View Profile'}).click();
@@ -185,16 +185,20 @@ try{
   await student.getByRole('button',{name:'Equip frame',exact:true}).click();
   await student.getByRole('button',{name:/RizLife Conqueror.*Equipped/}).waitFor();
   await student.reload();
-  await student.getByRole('button',{name:'Profile frames',exact:true}).click();
+  await primary(student,'Profile Frames').click();
   await student.getByRole('button',{name:/RizLife Conqueror.*Equipped/}).waitFor();
   await capture(student,'student-frames');
   await student.getByRole('button',{name:'Unequip frame'}).click();
   await student.getByRole('heading',{name:'No frame'}).waitFor();
   await student.keyboard.press('Escape');
-  await student.getByRole('button',{name:'My certificates',exact:true}).click();
+  await primary(student,'My Certificates').click();
+  await selected(primary(student,'My Certificates'));
+  await student.reload();
   await student.getByText(/Eligible · awaiting faculty issuance/).waitFor();
   assert.equal(await student.getByRole('link',{name:'Download PDF'}).getAttribute('href'),`/api/certificates/${ids[0]}?download=1`);
   await capture(student,'student-certificates');
+  await student.goBack();
+  await selected(primary(student,'Profile Frames'));
   assert.deepEqual(errors,[]);
   console.log('Scholar navigation browser checks passed at 320, 375, 768, and 1440 px.');
 }finally{await browser.close();}

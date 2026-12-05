@@ -95,8 +95,24 @@ async function openScholarRewards(view='frames'){
   }}
 }
 
+function renderStudentAwardWorkspace(view){
+  const route=location.pathname+location.search,user=state.user.id;
+  hallStudentWorkspace(view,`<section class="hall-awards scholar-panel" aria-label="${view==='frames'?'Profile Frames':'My Certificates'}">
+    <div data-scholar-body tabindex="-1">${hallLoading('Loading your awards')}</div></section>`);
+  const layer=document.querySelector('.hall-awards');
+  loadScholarRewards({notify:true}).then(data=>{
+    if(data&&layer.isConnected&&state.user?.id===user&&location.pathname+location.search===route)
+      renderScholarRewards(layer,data,data.equipped,view);
+  }).catch(error=>{
+    if(layer.isConnected)layer.querySelector('[data-scholar-body]').innerHTML=
+      `<p class="form-error" role="alert">${escapeHtml(error.message)}</p><button class="button secondary" type="button" onclick="renderLeaderboard()">Try again</button>`;
+  });
+}
+
 function renderScholarRewards(layer,data,preview,view='frames'){
   const certificates=view==='certificates';
+  const embedded=layer.classList.contains('hall-awards');
+  const body=layer.querySelector(embedded?'[data-scholar-body]':'.dialog');
   const frame=data.frames.find(frame=>frame.id===preview);
   const progress=data.progress.reduce((best,item)=>item.framesEnabled?Math.max(best,item.verified):best,0);
   const next=data.frames.filter(frame=>frame.available!==false&&!frame.unlocked&&frame.milestone>progress).sort((a,b)=>a.milestone-b.milestone)[0];
@@ -126,8 +142,8 @@ function renderScholarRewards(layer,data,preview,view='frames'){
       ${data.certificates.map(item=>`<div class="scholar-certificate-row"><span><strong>${escapeHtml(item.section)}</strong> · ${escapeHtml(item.term)}<br><small>${item.revoked?'Revoked':`Issued ${formatDate(item.issuedAt)} by ${escapeHtml(item.issuer)}`}</small></span>
       ${item.revoked?'':`<a class="button secondary" href="/api/certificates/${item.id}" target="_blank" rel="noopener">Preview or print</a><a class="button primary" href="/api/certificates/${item.id}?download=1">Download PDF</a>`}</div>`).join('')}
     </section>`;
-  layer.querySelector('.dialog').innerHTML=`${dialogHeader('Scholar rewards',certificates?'My certificates':'Profile frames')}
-    ${navigation}${certificates?certificateSummary:profileFrames}
+  body.innerHTML=`${embedded?`<h2>${certificates?'My Certificates':'Profile Frames'}</h2>`:dialogHeader('Scholar rewards',certificates?'My certificates':'Profile frames')}
+    ${embedded?'':navigation}${certificates?certificateSummary:profileFrames}
     <details class="scholar-help"><summary>Ask Rizal about rewards</summary><form onsubmit="askRizalAboutRewards(event)">
       <label class="form-field"><span>Your question</span><input name="question" maxlength="500" required placeholder="Am I eligible for my certificate?"></label>
       <button class="button secondary">Ask Rizal</button><p role="status"></p>
@@ -151,7 +167,7 @@ function renderScholarRewards(layer,data,preview,view='frames'){
       rewardSnapshot={user:state.user.id,data:saved,loadedAt:Date.now()};
       syncScholarAvatar();
       renderScholarRewards(layer,saved,saved.equipped);
-      layer.querySelector('.dialog').focus();
+      body.focus();
       showToast('Profile frame updated.');
     }catch(error){
       if(layer.isConnected){layer.querySelector('[data-award-error]').textContent=error.message;buttons.forEach(item=>item.disabled=false);}

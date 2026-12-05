@@ -64,17 +64,36 @@ function hallNavigation(view){
   return `<nav class="hall-tabs" aria-label="Leaderboard scope">${['section','overall'].map(target=>`<a class="button secondary" href="${escapeHtml(hallLink(target,section))}" ${target===scope?'aria-current="page"':''}>${hallScopeLabel(target)}</a>`).join('')}</nav>`;
 }
 
-function hallFacultyWorkspace(active,content){
-  const views=[
-    ['rankings','Rankings',icons.trophy,'#leaderboard'],
-    ['certificates','Certificates',scholarSymbol('certificate'),'#leaderboard?workspace=certificates'],
-    ['rewards','Rewards',scholarSymbol('medal'),'#leaderboard?workspace=rewards']
-  ];
-  const navigation=`<nav class="hall-workspace-nav" aria-label="Hall of Scholars views">${views.map(([id,label,icon,href])=>
-    `<a href="${href}"${id===active?' aria-current="page"':''}><span aria-hidden="true">${icon}</span>${label}</a>`
+function hallPrimaryNavigation(active,student=false){
+  const context=new URLSearchParams(location.search);
+  for(const key of ['workspace','view','certificate','catalog','page','search'])context.delete(key);
+  const destination=view=>{
+    const params=new URLSearchParams(context);
+    if(view!=='rankings')params.set('workspace',view);
+    return '#leaderboard'+(params.size?'?'+params:'');
+  };
+  const views=[['rankings','Rankings',icons.trophy],
+    ['certificates',student?'My Certificates':'Certificates',scholarSymbol('certificate')],
+    [student?'frames':'rewards',student?'Profile Frames':'Rewards',scholarSymbol('medal')]];
+  return `<nav class="hall-workspace-nav" aria-label="Hall of Scholars views">${views.map(([id,label,icon])=>
+    `<a href="${escapeHtml(destination(id))}"${id===active?' aria-current="page"':''}><span aria-hidden="true">${icon}</span>${label}</a>`
   ).join('')}</nav>`;
-  shell(`<div class="teacher-page class-flow hall-faculty hall-shell scholar-award-page">${teacherPageHeader('','The Hall of Scholars','Recognize student achievement and manage academic awards.')}
-    ${navigation}<div class="hall-content">${content}</div></div>`);
+}
+
+function hallWorkspaceHeader(student){
+  return `<header class="teacher-page-header hall-page-header"><div><h1>The Hall of Scholars</h1>
+    <p>${student?'Celebrate your achievements and continue your journey.':'Recognize student achievement and manage academic awards.'}</p></div>
+    ${student?'':`<div class="teacher-header-action teacher-header-tools">${notificationBell()}</div>`}</header>`;
+}
+
+function hallStudentWorkspace(active,content){
+  shell(`<div class="journey-page hall-student hall-shell">${hallWorkspaceHeader(true)}
+    ${hallPrimaryNavigation(active,true)}<div class="hall-content">${content}</div></div>`);
+}
+
+function hallFacultyWorkspace(active,content){
+  shell(`<div class="teacher-page class-flow hall-faculty hall-shell scholar-award-page">${hallWorkspaceHeader(false)}
+    ${hallPrimaryNavigation(active)}<div class="hall-content">${content}</div></div>`);
 }
 
 function hallLoading(label='Loading scholar rankings'){return `<div class="hall-list" role="status" aria-label="${escapeHtml(label)}" aria-busy="true">${Array.from({length:4},()=>'<div class="hall-skeleton"><i class="skeleton"></i><i class="skeleton"></i><i class="skeleton"></i></div>').join('')}</div>`;}
@@ -107,10 +126,13 @@ function hallPersonal(row,section){
   const animate=hallPage?.view.scope==='section'&&old!==undefined&&milestones>old;
   const unlocked=animate?(p.index>Math.floor(old/2)?p.title.label:'First Achievement'):'';
   if(hallPage?.view.scope==='section')hallAchievementMemory.set(key,Math.max(milestones,old??0));
-  return `<section class="hall-personal${animate?' hall-unlocked':''}" aria-labelledby="hall-personal-title"><header>${row.frameId?avatarMarkup({...state.user,frameId:row.frameId,frameArtwork:row.frameArtwork}):'<div class="hall-medal">'+scholarSymbol(p.title.icon)+'</div>'}<div><p>Your scholar title · Level ${p.index+1}</p><h2 id="hall-personal-title">${p.title.label}</h2></div></header>
-    <dl><div><dt>Standing in this view</dt><dd>${row.rank?`#${row.rank}`:'Unranked'}</dd></div><div><dt>My section verified</dt><dd>${p.verified}/${p.assigned}</dd></div><div><dt>My section completion</dt><dd>${p.assigned?`${p.percent}%`:'No published quests'}</dd></div></dl>
-    ${p.assigned?`<div class="hall-next"><b>${p.next?`Next title: ${p.next.label}`:'Highest scholar title reached'}</b><progress aria-label="Verified completion" max="100" value="${p.percent}">${p.percent}%</progress>${p.next?`<p>Verify ${p.remaining} more ${p.remaining===1?'quest':'quests'} to reach this title.</p>`:''}</div>`:''}
-    <ol class="hall-levels" aria-label="Scholar title progression">${scholarTitles.map((item,index)=>`<li class="${index<=p.index?'reached':''}" ${index===p.index?'aria-current="step"':''}><span>${index<p.index?icons.check:index+1}</span><small>${item.short}</small></li>`).join('')}</ol>
+  const coursePercent=Math.floor(p.verified*100/24);
+  return `<section class="hall-personal${animate?' hall-unlocked':''}" aria-labelledby="hall-personal-title"><header><div class="hall-medal">${scholarSymbol(p.title.icon)}</div><div><p>Level ${p.index+1} · ${escapeHtml(section?.name||'My section')}</p><h2 id="hall-personal-title">${p.title.label}</h2></div></header>
+    <dl><div><dt>Standing in this view</dt><dd>${row.rank?`#${row.rank}`:'Unranked'}</dd></div><div><dt>Course quests verified</dt><dd>${p.verified}/24</dd></div><div><dt>Course completion</dt><dd>${coursePercent}%</dd></div></dl>
+    <div class="hall-next"><progress aria-label="Course completion" max="24" value="${p.verified}">${coursePercent}%</progress>
+      <p>${p.assigned?`${p.assigned} of 24 quests published · ${p.percent}% of published quests verified.`:'No quests have been published for your section yet.'}</p>
+      ${p.assigned?`<p>${p.next?`Verify ${p.remaining} more ${p.remaining===1?'quest':'quests'} to reach ${p.next.label}.`:'Highest scholar title reached for the published quest set.'}</p>`:''}</div>
+    <ol class="hall-levels" aria-label="Scholar title progression">${scholarTitles.map((item,index)=>`<li class="${index<=p.index?'reached':''}" ${index===p.index?'aria-current="step"':''}><span class="hall-medal">${scholarSymbol(item.icon)}</span><b>${item.short}</b><small>${item.at}% of published quests</small></li>`).join('')}</ol>
     ${animate?`<p class="sr-only" role="status">Unlocked ${unlocked}</p>`:''}</section>`;
 }
 
@@ -200,6 +222,10 @@ function hallBoard(view,board){
 
 function renderLeaderboard(){
   const workspace=new URLSearchParams(location.search);
+  if(state.user.role==='student'&&['frames','certificates'].includes(workspace.get('workspace'))){
+    hallRequest?.abort();hallRequest=null;hallPage=null;
+    return renderStudentAwardWorkspace(workspace.get('workspace'));
+  }
   if(state.user.role==='teacher'){
     const view=workspace.get('workspace');
     const templates=view==='certificates'&&workspace.get('view')==='templates';
@@ -221,18 +247,13 @@ function renderLeaderboard(){
     if(!catalog)void loadHallPage();
   }
   const {data,error}=hallPage;
-  const title='The Hall of Scholars';
   const teacherName=view.scope==='shared'&&view.faculty?(data?.section?.teacher_name||(Array.isArray(data?.sections)?data.sections:hallCatalog?.data.sections)?.find(item=>item.teacher_id===view.faculty)?.teacher_name):null;
   const breadcrumb=view.section||teacherName?`<nav class="class-crumbs" aria-label="Breadcrumb"><ol>${view.student?`<li><a href="${hallLink('section')}">Leaderboard</a></li>`:''}<li><a href="${escapeHtml(hallLink(view.scope))}">${hallScopeLabel(view.scope)}</a></li>${teacherName?`<li>${view.section?`<a href="${escapeHtml(hallLink('shared',null,view.faculty))}">${escapeHtml(teacherName)}</a>`:escapeHtml(teacherName)}</li>`:''}${data?.section?`<li aria-current="page">${escapeHtml(data.section.name)}</li>`:''}</ol></nav>`:'';
   const choices=view.student&&state.studentClasses.classes.length>1?`<nav class="hall-tabs hall-subtabs" aria-label="My sections">${state.studentClasses.classes.map(item=>`<a class="button secondary" href="${escapeHtml(hallLink(view.scope,item.id))}" ${(view.section||String(data?.section?.id))===String(item.id)?'aria-current="page"':''}>${escapeHtml(item.name)}</a>`).join('')}</nav>`:'';
   const content=error?`<div class="faculty-query-error" role="alert"><p>${escapeHtml(error)}</p><button type="button" class="button secondary" onclick="loadHallPage()">Try again</button></div>`:!data?hallLoading():inDirectory?hallDirectory(view,data.sections):view.student?hallBoard(view,data):facultyHallBoard(view,data);
   const tabs=hallNavigation(view);
   if(!view.student)return hallFacultyWorkspace('rankings',tabs+breadcrumb+content);
-  shell(`<div class="journey-page hall-student hall-shell"><header class="hall-banner"><span class="hall-brand">${icons.trophy} RizLife</span><h1>${title}</h1>
-    <p>See where your verified quests have taken you.</p><div class="hall-student-awards">
-      <button class="button secondary" type="button" onclick="openScholarRewards()">Profile frames</button>
-      <button class="button secondary" type="button" onclick="openScholarRewards('certificates')">My certificates</button>
-    </div></header><div class="hall-content">${breadcrumb}${tabs}${choices}${content}</div></div>`);
+  hallStudentWorkspace('rankings',breadcrumb+tabs+choices+content);
 }
 
 async function loadHallPage(){
