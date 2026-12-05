@@ -1,0 +1,38 @@
+.avatar:has(.scholar-frame-art){position:relative;overflow:visible}
+.avatar:has(.scholar-frame-art)>img:not(.scholar-frame-art){border-radius:50%;width:100%;height:100%;object-fit:cover}
+.avatar>.scholar-frame-art{position:absolute;inset:-18%;width:136%!important;height:136%!important;max-width:none!important;object-fit:contain;pointer-events:none;border-radius:0}
+.scholar-preview{display:flex;align-items:center;gap:var(--space-6);padding:var(--space-4);border:1px solid var(--border);border-radius:var(--radius);background:#fbf6ea}
+.scholar-preview h3,.scholar-preview p{margin:0}
+.scholar-frame-collection{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:var(--space-2);margin:var(--space-4) 0}
+.scholar-frame-choice{display:grid;justify-items:center;gap:var(--space-2);padding:var(--space-3);min-width:0;border:1px solid var(--border);border-radius:var(--radius-control);background:var(--surface);color:var(--primary-dark);text-align:center}
+.scholar-frame-choice .avatar{margin:var(--space-2)}
+.scholar-frame-choice[aria-pressed=true]{border-color:#936c23;background:var(--gold-soft)}
+.scholar-frame-choice small,.scholar-award-page small,.scholar-certificate-summary small{color:var(--muted)}
+.scholar-award-actions{display:flex;flex-wrap:wrap;gap:var(--space-2);margin-block:var(--space-3)}
+.scholar-certificate-summary{padding-top:var(--space-3);border-top:1px solid var(--border)}
+.scholar-certificate-sample{display:flex;align-items:center;gap:var(--space-3);padding:var(--space-3);border:1px solid #c59d51;border-radius:var(--radius-control);background:#fffaf0;color:var(--primary-dark)}
+.scholar-certificate-sample img{background:var(--primary-dark);border-radius:50%}
+.scholar-award-section{display:grid;gap:var(--space-3);margin-block-start:var(--space-4)}
+.scholar-award-section h2{margin:0}
+.scholar-certificate-row{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-3);padding:var(--space-3);border-bottom:1px solid var(--border);overflow-wrap:anywhere}
+.scholar-certificate-row>span:not(.avatar){flex:1 1 11rem;min-width:0}
+.scholar-certificate-row input[type=checkbox]{width:20px;height:20px;accent-color:var(--primary-dark);margin:8px}
+.scholar-frame-rules{display:flex;flex-wrap:wrap;gap:var(--space-4);padding:var(--space-3);list-style:none}
+.scholar-frame-rules li{display:flex;align-items:center;gap:var(--space-2)}
+.hall-banner>.button{margin-top:var(--space-3)}
+.scholar-award-page .hall-search{margin:0}
+.scholar-achievement-notice{position:fixed;z-index:95;inset:auto 16px 16px auto;width:min(390px,calc(100% - 32px));max-height:min(60dvh,480px);overflow:auto;padding:16px;border:1px solid #c59d51;border-radius:12px;background:#fffaf0;color:var(--primary-dark);box-shadow:0 10px 28px #14254b26}
+.scholar-achievement-notice h2{margin:0 0 8px;font-size:1.15rem}
+.scholar-achievement-notice p,.scholar-achievement-item p{margin:4px 0}
+.scholar-achievement-item{display:flex;align-items:center;gap:16px;margin-block:8px}
+.scholar-achievement-item .avatar{flex:none;margin-inline:4px}
+.scholar-help{margin-block:16px}
+.scholar-help form,.reward-catalog-form{display:grid;gap:12px;margin-block:14px}
+.reward-catalog-form .form-field{margin:0}
+.reward-catalog-form .dialog-actions{margin-block-start:4px}
+.reward-catalog-preview{padding:16px;border:1px solid #c59d51;border-radius:8px;background:#fffaf0;color:var(--primary-dark);overflow-wrap:anywhere}
+.reward-catalog-preview[data-palette]{text-align:center}
+.reward-catalog-preview[data-palette=parchment]{background:#f8eddb}
+.reward-catalog-preview[data-palette=white]{background:#fff}
+.reward-catalog-preview p{margin-block:4px}
+@media(max-width:640px){.scholar-achievement-notice{bottom:calc(68px + env(safe-area-inset-bottom,0px))}}

@@ -48,6 +48,7 @@ function QuestCard({mode,source=mode,classroom,student,quests,submissions=new Ma
     <p><span data-quest-student-id>${student.student_number?escapeHtml(student.student_number):'Student ID not recorded'}</span> · ${escapeHtml(classroom.name)}${classroom.teacher_name||classroom.teacherName?` · ${escapeHtml(classroom.teacher_name||classroom.teacherName)}`:''}</p></div>
     <div class="quest-board-progress"><strong>${assigned?`${counts.verified}/${assigned} verified`:'No published quests'}</strong>${assigned?classProgress(counts.verified,assigned,'Verified quests'):''}</div></header>
     <div class="quest-board-summary"><span class="class-pending-badge">${counts.submitted} to review</span><span class="quest-returned-chip">${counts.rejected} returned</span>
+    ${mode==='student'?'<button class="button secondary" type="button" onclick="openScholarRewards()">Scholar rewards</button>':''}
     ${mode==='student'&&typeof scholarProgress==='function'&&Number.isSafeInteger(Number(classroom.id))?`<a class="quest-hall-link" href="${hallLink('section',Number(classroom.id))}">${icons.trophy} ${scholarProgress({assigned,verified:counts.verified}).title.label} · Hall of Scholars</a>`:''}</div>
     ${showTools?`<div class="quest-board-tools"><label><input type="checkbox" ${submittedOnly?'checked':''} onchange="toggleClassSubmitted(this)"> Show only submitted</label>
     <button type="button" class="button secondary" data-next-pending onclick="nextClassPending(this)">Next pending</button>

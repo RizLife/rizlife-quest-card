@@ -544,6 +544,7 @@ async function signOut(callServer=true,{confirmed=false}={}){
     window.publishLiveChange?.('logout');
   }
   if(typeof invalidateFacultyPages==='function')invalidateFacultyPages();
+  globalThis.clearScholarAchievement?.();
   state.facultyScope='owned';state.assignedFacultyId='all';state.reviewGlobal=false;state.academicTerm='all';state.user=null;state.student=null;state.studentClasses=null;state.teacher=null;state.sections=[];state.tasks=null;state.pendingReviewDecision=null;state.studentReview=null;state.assistantMessages=[];state.assistantSending=false;state.assistantOpen=false;
   state.assistantContext=null;state.assistantFailure=null;
   if(typeof resetLeaderboard==='function')resetLeaderboard();
@@ -599,7 +600,13 @@ async function performLogout(button){
 }
 
 function navigation(){const teacher=state.user.role==='teacher';return [...(teacher?[['overview','Overview','home'],['tasks','Tasks','tasks'],['reviews','Reviews','review'],['class','Classes','people']]:[['overview','My journey','home'],['quests','Quests','tasks'],['submissions','Submissions','submit'],['class','My classes','people']]),['leaderboard','Leaderboard','trophy']];}
-function avatarContent(user=state.user){return user?.avatarUrl?`<img src="${escapeHtml(user.avatarUrl)}" alt="">`:`<span aria-hidden="true">${initials(user?.name||'R')}</span>`}
+function avatarContent(user=state.user){
+  const frame=user?.frameId;
+  const portrait=user?.avatarUrl?`<img src="${escapeHtml(user.avatarUrl)}" alt="">`:`<span aria-hidden="true">${escapeHtml(initials(user?.name||'R'))}</span>`;
+  const file=user?.frameArtwork||frame;
+  const artwork=frame&&/^[a-z][a-z0-9-]{0,63}$/.test(file)?`<img class="scholar-frame-art" src="/assets/scholar-frames/${file}.svg" alt="" width="80" height="80">`:'';
+  return portrait+artwork;
+}
 function avatarMarkup(user=state.user,size='default',label=''){return `<span class="avatar avatar-${size}" ${label?`role="img" aria-label="${escapeHtml(label)}"`:'aria-hidden="true"'}>${avatarContent(user)}</span>`}
 function reconcileView(current,next){
   if(current.isEqualNode(next))return;
@@ -729,6 +736,7 @@ async function loadData(){
       if(state.user?.id!==user.id)return;
       state.student=student;
       state.studentClasses=classes;
+      void globalThis.loadScholarRewards?.({notify:true}).catch(()=>{});
     }else{
       const [{sections}]=await Promise.all([api('/teacher/sections'),portalReady]);
       if(state.user?.id!==user.id)return;
@@ -810,9 +818,28 @@ function studentQuestRow(q){const status=q.submission?.status||'pending',number=
 function studentSubmissions(quests){const submissions=quests.filter(q=>q.submission).sort((a,b)=>b.submission.id-a.submission.id);shell(`<div class="journey-page student-list-page"><header class="journey-heading"><h1>My submissions</h1><p>See what your teacher has reviewed and what needs your attention.</p></header>${submissions.length?`<section class="submission-cards">${submissions.map(q=>`<article class="submission-card ${q.submission.status}"><div class="submission-card-head"><span class="quest-chapter">Quest ${String(questNumber(q)).padStart(2,'0')}</span>${statusPill(q.submission.status)}</div><h2>${escapeHtml(q.title)}</h2><p>Submitted ${formatDate(q.submission.submitted_at)} · ${escapeHtml(q.submission.evidence_type)} evidence</p>${q.submission.feedback?`<div class="submission-feedback"><strong>Teacher feedback</strong><span>${escapeHtml(q.submission.feedback)}</span></div>`:''}<button class="journey-link" onclick="openQuest(${q.id})">${q.submission.status==='rejected'?'Revise quest':'View submission'}</button></article>`).join('')}</section>`:`<section class="journey-empty">${emptyState('No submissions yet','Open a quest to submit your first piece of evidence.') }<a class="button primary" href="#quests">Explore quests</a></section>`}</div>`)}
 function evidenceDisplay(submission){if(submission.proof_link){const {proof_link,...image}=submission;return evidenceDisplay({evidence_type:'link',evidence:proof_link})+evidenceDisplay(image);}if(submission.evidence_type==='image')return submission.evidence_url?`<a class="proof-image-link" href="${escapeHtml(submission.evidence_url)}" target="_blank" rel="noopener"><img class="proof-image" src="${escapeHtml(submission.evidence_url)}" alt="Submitted proof image"><span>Open full image ↗</span></a>`:'<p class="evidence-unavailable">Image preview is temporarily unavailable.</p>';if(submission.evidence_type==='link')return `<a class="evidence-link" href="${escapeHtml(submission.evidence)}" target="_blank" rel="noopener">${escapeHtml(submission.evidence)} ↗</a>`;return `<p class="preserve-lines">${escapeHtml(submission.evidence)}</p>`}
 function setEvidenceType(type){const text=document.querySelector('#evidence-text-wrap'),image=document.querySelector('#evidence-image-wrap'),field=document.querySelector('#evidence-value');text.hidden=type==='image';image.hidden=type!=='image';field.required=type!=='image';const label=document.getElementById('evidence-value-label');if(label)label.textContent=type==='text'?'Text response':'Evidence link';field.placeholder=type==='text'?'Enter your response':'Paste a shareable link';}
-function previewEvidenceImage(input){const file=input.files[0],preview=document.querySelector('#image-preview'),remove=document.querySelector('#remove-image');if(!file){preview.removeAttribute('src');preview.hidden=true;remove.hidden=true;return}if(!['image/jpeg','image/png','image/webp'].includes(file.type)){input.value='';showToast('Choose a JPG, PNG, or WebP image.','error');return}if(file.size>2*1024*1024){input.value='';showToast('The image must be 2 MB or smaller.','error');return}preview.src=URL.createObjectURL(file);preview.hidden=false;remove.hidden=false;}
+function previewEvidenceImage(input){const file=input.files[0],preview=document.querySelector('#image-preview'),remove=document.querySelector('#remove-image');if(!file){preview.removeAttribute('src');preview.hidden=true;remove.hidden=true;return}if(!['image/jpeg','image/png','image/webp'].includes(file.type)){input.value='';showToast('Choose a JPG, PNG, or WebP image.','error');return}if(file.size>15*1024*1024){input.value='';showToast('Choose an image smaller than 15 MB.','error');return}preview.src=URL.createObjectURL(file);preview.hidden=false;remove.hidden=false;}
 function removeEvidenceImage(){const input=document.querySelector('#evidence-image'),preview=document.querySelector('#image-preview'),remove=document.querySelector('#remove-image');input.value='';preview.removeAttribute('src');preview.hidden=true;remove.hidden=true;}
 function readImage(file){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error('The image could not be read.'));reader.readAsDataURL(file)})}
+async function compressQuestEvidence(file){
+  const bitmap=await createImageBitmap(file);
+  try{
+    const canvas=document.createElement('canvas');
+    const scale=Math.min(1,1800/Math.max(bitmap.width,bitmap.height));
+    canvas.width=Math.max(1,Math.round(bitmap.width*scale));
+    canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+    const context=canvas.getContext('2d',{alpha:false});
+    context.fillStyle='#fff';
+    context.fillRect(0,0,canvas.width,canvas.height);
+    context.drawImage(bitmap,0,0,canvas.width,canvas.height);
+    for(const quality of [.86,.76,.65]){
+      const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',quality));
+      const best=blob?.type==='image/webp'?blob:await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',quality));
+      if(best&&best.size<=600*1024)return {type:best.type,data:await readImage(best)};
+    }
+    throw new Error('This image is too detailed to upload clearly. Crop to the relevant evidence or upload a closer image.');
+  }finally{bitmap.close();}
+}
 async function openProfile(mode='view') {
   closeProfileMenu({restoreFocus:true});
   if (!closeModal()) return;
@@ -829,7 +856,7 @@ async function openProfile(mode='view') {
     showToast(error.message,'error');
   }
 }
-function renderProfileModal(profile,mode){const editing=mode==='edit',student=profile.role==='student',roleLabel=student?'Student profile':'Teacher profile',identityFields=`<label class="form-field"><span>Full name</span><input id="profile-name" value="${escapeHtml(profile.name)}" ${student||!editing?'readonly aria-readonly="true"':'maxlength="100" required'}>${student?'<small>Your name is verified during registration and can only be corrected by a teacher.</small>':''}</label><label class="form-field"><span>Account email</span><input value="${escapeHtml(profile.email)}" readonly aria-readonly="true"><small>Email changes are restricted to protect account access.</small></label>${student&&profile.studentNumber?`<label class="form-field"><span>Student ID</span><input value="${escapeHtml(profile.studentNumber)}" readonly aria-readonly="true"></label>`:''}`;document.querySelector('#modal .dialog').innerHTML=`${dialogHeader(roleLabel,editing?'Edit profile':'View profile')}<div class="profile-summary">${avatarMarkup(profile,'profile',`${profile.name}'s profile picture`)}<div><b>${escapeHtml(profile.displayName||profile.name)}</b><span>${escapeHtml(profile.email)}</span></div></div>${editing?`<form data-confirm-discard onsubmit="saveProfile(event,'${profile.role}')">${identityFields}<label class="form-field"><span>Profile picture</span><input id="profile-avatar-file" type="file" accept="image/jpeg,image/png,image/webp" onchange="openProfileCrop(this)"><small>Choose a JPG, PNG, or WebP image. Position and crop it before saving.</small><span id="profile-crop-status" class="profile-crop-status" aria-live="polite"></span></label>${profile.avatarUrl?'<button type="button" class="text-button danger-link remove-profile-photo" onclick="removeProfilePicture(this)">Remove profile picture</button>':''}<p id="profile-save-error" class="form-error" role="alert" tabindex="-1"></p><div class="dialog-actions"><button type="button" class="button secondary" onclick="closeModal()">Cancel</button><button class="button primary">Save changes</button></div></form>`:`${identityFields}<div class="dialog-actions"><button type="button" class="button secondary" onclick="openProfile('edit')">Edit profile</button><button type="button" class="button primary" onclick="closeModal()">Done</button></div>`}<button type="button" class="profile-logout-link" onclick="confirmLogout()">${icons.logout}Log out</button>`}
+function renderProfileModal(profile,mode){const editing=mode==='edit',student=profile.role==='student',roleLabel=student?'Student profile':'Teacher profile',identityFields=`<label class="form-field"><span>Full name</span><input id="profile-name" value="${escapeHtml(profile.name)}" ${student||!editing?'readonly aria-readonly="true"':'maxlength="100" required'}>${student?'<small>Your name is verified during registration and can only be corrected by a teacher.</small>':''}</label><label class="form-field"><span>Account email</span><input value="${escapeHtml(profile.email)}" readonly aria-readonly="true"><small>Email changes are restricted to protect account access.</small></label>${student&&profile.studentNumber?`<label class="form-field"><span>Student ID</span><input value="${escapeHtml(profile.studentNumber)}" readonly aria-readonly="true"></label>`:''}`;document.querySelector('#modal .dialog').innerHTML=`${dialogHeader(roleLabel,editing?'Edit profile':'View profile')}<div class="profile-summary">${avatarMarkup({...profile,frameId:student?state.user?.frameId:null,frameArtwork:student?state.user?.frameArtwork:null},'profile',`${profile.name}'s profile picture`)}<div><b>${escapeHtml(profile.displayName||profile.name)}</b><span>${escapeHtml(profile.email)}</span></div></div>${editing?`<form data-confirm-discard onsubmit="saveProfile(event,'${profile.role}')">${identityFields}<label class="form-field"><span>Profile picture</span><input id="profile-avatar-file" type="file" accept="image/jpeg,image/png,image/webp" onchange="openProfileCrop(this)"><small>Choose a JPG, PNG, or WebP image. Position and crop it before saving.</small><span id="profile-crop-status" class="profile-crop-status" aria-live="polite"></span></label>${profile.avatarUrl?'<button type="button" class="text-button danger-link remove-profile-photo" onclick="removeProfilePicture(this)">Remove profile picture</button>':''}<p id="profile-save-error" class="form-error" role="alert" tabindex="-1"></p><div class="dialog-actions"><button type="button" class="button secondary" onclick="closeModal()">Cancel</button><button class="button primary">Save changes</button></div></form>`:`${identityFields}<div class="dialog-actions"><button type="button" class="button secondary" onclick="openProfile('edit')">Edit profile</button><button type="button" class="button primary" onclick="closeModal()">Done</button></div>`}${student?'<button type="button" class="button secondary" onclick="openScholarRewards()">Scholar rewards</button>':''}<button type="button" class="profile-logout-link" onclick="confirmLogout()">${icons.logout}Log out</button>`}
 function updateOwnClassmateProfile(){for(const classroom of state.studentClasses?.classes||[])for(const classmate of classroom.classmates||[])if(classmate.isCurrentUser){classmate.name=state.user.name;classmate.avatarUrl=state.user.avatarUrl}}
 async function saveProfile(event,role) {
   event.preventDefault();
@@ -909,7 +936,7 @@ function formatTaskInstructions(format){
   field.setRangeText(replacement,from,to,'end');
   field.focus();
 }
-function questSubmissionForm(q){if(q.evidence_policy)return policySubmissionForm(q);return `<form class="quest-submit-form" data-confirm-discard onsubmit="submitQuest(event,${q.id})"><div class="form-field"><span>Evidence type</span><div class="segmented"><label><input type="radio" name="evidence-type" value="link" checked onchange="setEvidenceType(this.value)"><span>Link</span></label><label><input type="radio" name="evidence-type" value="text" onchange="setEvidenceType(this.value)"><span>Text response</span></label><label><input type="radio" name="evidence-type" value="image" onchange="setEvidenceType(this.value)"><span>Upload image</span></label></div></div><label class="form-field" id="evidence-text-wrap"><span id="evidence-value-label">Evidence link</span><textarea id="evidence-value" rows="6" required placeholder="Paste a shareable link"></textarea></label><div class="form-field upload-field" id="evidence-image-wrap" hidden><span>Proof image</span><label class="upload-drop"><input id="evidence-image" type="file" accept="image/jpeg,image/png,image/webp" onchange="previewEvidenceImage(this)"><b>Choose an image</b><small>JPG, PNG, or WebP · maximum 2 MB</small></label><img id="image-preview" class="image-preview" alt="Selected proof preview" hidden><button id="remove-image" type="button" class="text-button danger-link" onclick="removeEvidenceImage()" hidden>Remove image</button></div><p class="form-error" data-evidence-error role="alert" tabindex="-1"></p><div class="quest-submit-actions"><button class="button primary">Submit for review</button><small>Your teacher will be notified when your evidence is submitted.</small></div></form>`}
+function questSubmissionForm(q){if(q.evidence_policy)return policySubmissionForm(q);return `<form class="quest-submit-form" data-confirm-discard onsubmit="submitQuest(event,${q.id})"><div class="form-field"><span>Evidence type</span><div class="segmented"><label><input type="radio" name="evidence-type" value="link" checked onchange="setEvidenceType(this.value)"><span>Link</span></label><label><input type="radio" name="evidence-type" value="text" onchange="setEvidenceType(this.value)"><span>Text response</span></label><label><input type="radio" name="evidence-type" value="image" onchange="setEvidenceType(this.value)"><span>Upload image</span></label></div></div><label class="form-field" id="evidence-text-wrap"><span id="evidence-value-label">Evidence link</span><textarea id="evidence-value" rows="6" required placeholder="Paste a shareable link"></textarea></label><div class="form-field upload-field" id="evidence-image-wrap" hidden><span>Proof image</span><label class="upload-drop"><input id="evidence-image" type="file" accept="image/jpeg,image/png,image/webp" onchange="previewEvidenceImage(this)"><b>Choose an image</b><small>JPG, PNG, or WebP · up to 15 MB before compression</small></label><img id="image-preview" class="image-preview" alt="Selected proof preview" hidden><button id="remove-image" type="button" class="text-button danger-link" onclick="removeEvidenceImage()" hidden>Remove image</button></div><p class="form-error" data-evidence-error role="alert" tabindex="-1"></p><div class="quest-submit-actions"><button class="button primary">Submit for review</button><small>Your teacher will be notified when your evidence is submitted.</small></div></form>`}
 function studentQuestDetail(id){
   const q=state.student.quests.find(item=>Number(item.id)===Number(id));
   if(!q){state.selectedQuestId=null;return studentQuests(state.student.quests);}
@@ -949,7 +976,7 @@ async function submitQuest(event,id){
     if(type==='image'){
       const file=document.querySelector('#evidence-image').files[0];
       if(!file)throw new Error('Choose an image to upload.');
-      payload.image={name:file.name,type:file.type,data:await readImage(file)};
+      payload.image=await compressQuestEvidence(file);
     }else payload.evidence=document.querySelector('#evidence-value').value;
     button.textContent='Submitting…';
     const {submission}=await api(`/quests/${id}/submit`,{method:'POST',body:JSON.stringify(payload)});
@@ -1835,7 +1862,7 @@ function assistantPage(){
     return {sectionId:view.section?Number(view.section):null,scope:view.scope==='shared'?'shared':'owned',facultyId:view.faculty,rankingScope:view.scope};
   }
   const view=classFlowLocation();
-  return {sectionId:view.section?.id||null,scope:view.global?'all':view.scope,facultyId:view.faculty};
+  return {sectionId:view.section?.id||null,scope:view.global?'all':view.scope,facultyId:view.faculty,studentId:view.student};
 }
 
 function assistantSuggestions(){

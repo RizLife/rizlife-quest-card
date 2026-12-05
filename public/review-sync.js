@@ -4,6 +4,7 @@ let reviewRevisionInFlight=false;
 async function refreshReviewRevision(){
   if(typeof state==='undefined')return;
   if(reviewRevisionInFlight||!state.user||document.hidden||document.querySelector('#modal, #profile-crop-layer'))return;
+  if(state.user.role==='teacher'&&state.page==='leaderboard'&&['certificates','rewards'].includes(new URLSearchParams(location.search).get('workspace')))return;
   reviewRevisionInFlight=true;
   const userId=state.user.id;
   try{

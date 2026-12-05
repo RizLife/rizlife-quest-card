@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Certificate verification | RizLife</title>
+  <link rel="stylesheet" href="/verify-certificate.css">
+  <script src="/verify-certificate.js" defer></script>
+</head>
+<body>
+  <main>
+    <header class="brand"><img src="/assets/scholar-frames/conqueror.svg" width="50" height="50" alt=""><div><strong>RizLife</strong><span>Asia Pacific College</span></div></header>
+    <section aria-labelledby="verification-title">
+      <h1 id="verification-title">Certificate verification</h1>
+      <div id="verification-status" class="verification-status" role="status">Checking the issuance record…</div>
+      <p id="verification-detail"></p>
+      <dl id="verification-record" hidden>
+        <div><dt>Recipient</dt><dd data-field="recipient"></dd></div>
+        <div><dt>Achievement</dt><dd data-field="achievementTitle"></dd></div>
+        <div><dt>Issuing institution</dt><dd data-field="issuingInstitution"></dd></div>
+        <div><dt>Issued on</dt><dd data-field="issuedAt"></dd></div>
+        <div><dt>Certificate ID</dt><dd data-field="certificateId"></dd></div>
+      </dl>
+      <button id="verification-retry" type="button" hidden>Try again</button>
+    </section>
+  </main>
+</body>
+</html>

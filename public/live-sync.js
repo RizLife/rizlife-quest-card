@@ -41,6 +41,11 @@ function flushLiveRender() {
 async function refreshLiveData() {
   if (typeof state === 'undefined') return;
   if (liveInFlight || !state.user || document.hidden || document.querySelector('#modal, #profile-crop-layer')) return;
+  if(state.user.role==='teacher'&&state.page==='leaderboard'){
+    const workspace=new URLSearchParams(location.search).get('workspace');
+    if(workspace==='rewards')return;
+    if(workspace==='certificates'){window.refreshCertificateScreen?.();return;}
+  }
   liveInFlight = true;
   const epoch = liveMutationEpoch;
   const userId = state.user.id;
@@ -76,6 +81,11 @@ async function refreshLiveData() {
     }
     if (epoch !== liveMutationEpoch || !state.user || state.user.id !== userId) return;
     if(nextUser.role==='teacher'&&facultyScopeKey!==JSON.stringify([state.sectionId,state.facultyScope,state.academicTerm,state.assignedFacultyId]))return;
+    if(nextUser.role==='student'&&state.user.frameId!==undefined){
+      nextUser.frameId=state.user.frameId;
+      nextUser.frameArtwork=state.user.frameArtwork;
+    }
+    const questChanges=nextUser.role==='student'&&liveFingerprint(state.student)!==liveFingerprint(nextStudent);
     const oldData = state.user.role === 'student'
       ? [state.user, state.student, state.studentClasses]
       : [state.user, state.sections, state.sectionId, state.teacher, state.page === 'tasks' ? state.tasks : null];
@@ -88,6 +98,8 @@ async function refreshLiveData() {
     if (nextUser.role === 'student') {
       state.student = nextStudent;
       state.studentClasses = nextClasses;
+      if(nextStudent.awardPending)void window.claimScholarNotices?.(userId);
+      else if(questChanges&&nextStudent.awardPending===undefined)void window.loadScholarRewards?.({refresh:true,notify:true}).catch(()=>{});
     } else {
       state.sections = nextSections.sections;
       state.sectionId = nextSections.sectionId;

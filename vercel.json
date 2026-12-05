@@ -1,4 +1,9 @@
 {
+  "git": {
+    "deploymentEnabled": {
+      "main": false
+    }
+  },
   "headers": [
     {
       "source": "/(.*)",
@@ -39,6 +44,10 @@
     }
   ],
   "rewrites": [
+    {
+      "source": "/verify-certificate",
+      "destination": "/verify-certificate.html"
+    },
     {
       "source": "/accept-invite",
       "destination": "/index.html"

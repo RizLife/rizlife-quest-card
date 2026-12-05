@@ -1,8 +1,11 @@
 import {evidencePolicy,validateEvidence} from './evidence-policy.mjs';
 import {runAssistant} from './assistant.mjs';
 import {readLeaderboard,leaderboardSettings,facultyLeaderboardAnswer} from './leaderboard.mjs';
+import {attachRankedFrames,facultyAwardsAnswer,scholarRewardsRequest,studentRewardStatus} from './scholar-rewards.mjs';
+import {verifyPublicCertificate} from './public-certificate-verification.mjs';
 import { readFile } from 'node:fs/promises';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { imageSize } from 'image-size';
 import { extname, isAbsolute, join, normalize, relative } from 'node:path';
 import { admin, config, createAuthClient } from './config.mjs';
 import { allRows, latestAttempts, rowsByIds } from './data.mjs';
@@ -340,6 +343,9 @@ async function handleApi(req, res, url) {
   const path = url.pathname;
   enforceSameOrigin(req);
   requirePortalRoute(config.portal, path);
+  if(path==='/api/certificates/public-verify'&&config.portal!=='student')return verifyPublicCertificate({req,res,admin});
+  if(['/api/student/rewards','/api/student/rewards/help','/api/teacher/certificates','/api/teacher/rewards-catalog'].includes(path)||/^\/api\/certificates\/[0-9a-f-]{36}(?:\/verify)?$/i.test(path))
+    return scholarRewardsRequest({req,res,url,path,admin,requireUser,config});
 
   if (req.method === 'GET' && path === '/api/auth/options') {
     return send(res, 200, authOptions);
@@ -578,8 +584,8 @@ async function handleApi(req, res, url) {
 
   if (req.method === 'GET' && path === '/api/student/card') {
     const user = await requireUser(req, 'student');
-    const [quests, revision] = await Promise.all([studentCard(user.id), reviewRevision(user)]);
-    return send(res, 200, { quests, reviewRevision:revision });
+    const [quests, rewards] = await Promise.all([studentCard(user.id),studentRewardStatus(admin,user)]);
+    return send(res, 200, { quests, reviewRevision:rewards?.revision??await reviewRevision(user),awardPending:rewards?.awardPending??false });
   }
 
   if (req.method === 'GET' && path === '/api/review-revision') {
@@ -651,7 +657,7 @@ async function handleApi(req, res, url) {
     if (!quest) throw new HttpError(404, 'Task not found.');
     const { data:enrollment } = await admin.from('section_students').select('student_id').eq('section_id',quest.section_id).eq('student_id',user.id).maybeSingle();
     if (!enrollment) throw new HttpError(403, 'You are not enrolled in this task’s class.');
-    const {data:current,error:currentError}=await admin.from('submissions').select('id,status').eq('student_id',user.id).eq('quest_id',questId).order('id',{ascending:false}).limit(1).maybeSingle();if(currentError)throw currentError;
+    const {data:current,error:currentError}=await admin.from('submissions').select('id,status,evidence,evidence_type').eq('student_id',user.id).eq('quest_id',questId).order('id',{ascending:false}).limit(1).maybeSingle();if(currentError)throw currentError;
     if (current && current.status !== 'rejected') throw new HttpError(409, 'This task already has an active submission.');
     const body = await parseBody(req);
     validateEvidence(quest.evidence_policy,body);
@@ -667,15 +673,22 @@ async function handleApi(req, res, url) {
       const encoded = String(image.data || '').replace(/^data:[^;]+;base64,/, '');
       let buffer;
       try { buffer = Buffer.from(encoded, 'base64'); } catch { throw new HttpError(400, 'The image could not be read.'); }
-      if (!buffer.length || buffer.length > 2 * 1024 * 1024) throw new HttpError(400, 'The image must be 2 MB or smaller.');
+      if (!buffer.length || buffer.length > 600 * 1024) throw new HttpError(400, 'Image evidence must be 600 KB or smaller after compression.');
       if (!matchesImageSignature(buffer, mimeType)) throw new HttpError(400, 'The uploaded file does not match its image type.');
-      uploadedPath = `${user.id}/${questId}/${randomUUID()}.${extension}`;
-      const { error:uploadError } = await admin.storage.from(evidenceBucket).upload(uploadedPath, buffer, {
-        contentType:mimeType,
-        upsert:false,
-      });
-      if (uploadError) throw new HttpError(500, 'The image upload failed. Please try again.');
-      evidence = uploadedPath;
+      let dimensions;
+      try { dimensions=imageSize(buffer); } catch { throw new HttpError(400,'The image could not be read.'); }
+      if(!dimensions.width||!dimensions.height||Math.max(dimensions.width,dimensions.height)>1800)
+        throw new HttpError(400,'Image evidence must fit within 1800 pixels on each side.');
+      const digest=createHash('sha256').update(buffer).digest('hex');
+      const suffix=`-${digest}.${extension}`;
+      if(current?.evidence_type==='image'&&current.evidence?.startsWith(`${user.id}/${questId}/`)&&current.evidence.endsWith(suffix)){
+        evidence=current.evidence;
+      }else{
+        uploadedPath = `${user.id}/${questId}/${randomUUID()}${suffix}`;
+        const {error:uploadError}=await admin.storage.from(evidenceBucket).upload(uploadedPath,buffer,{contentType:mimeType,upsert:false});
+        if(uploadError)throw new HttpError(500,'The image upload failed. Please try again.');
+        evidence=uploadedPath;
+      }
     } else {
       evidence = assertText(body.evidence, 'Evidence');
       if (evidenceType === 'link') httpUrl(evidence);
@@ -915,7 +928,8 @@ async function handleApi(req, res, url) {
 
   if(req.method==='GET'&&path==='/api/leaderboard'){
     const user=await requireUser(req);
-    return send(res,200,await readLeaderboard(admin,user,url.searchParams,{facultyRankings:true}),{'cache-control':'private, no-store'});
+    const board=await readLeaderboard(admin,user,url.searchParams,{facultyRankings:true});
+    return send(res,200,await attachRankedFrames(admin,user,board),{'cache-control':'private, no-store'});
   }
 
   const leaderboardSettingsMatch=path.match(/^\/api\/teacher\/sections\/(\d+)\/leaderboard-settings$/);
@@ -933,8 +947,9 @@ async function handleApi(req, res, url) {
     try {
       const body=await parseBody(req,4096);
       limitAssistant(teacher.id,typeof body?.resultPage==='string'||Number.isSafeInteger(body?.choice)||typeof body?.studentFollowUp==='string');
-      const hall=body?.question?await facultyLeaderboardAnswer(admin,teacher,body):null;
-      const reply=hall||await runAssistant({teacher,body,admin,access,getCode:readTeacherJoinCode,appUrl:config.appUrl});
+      const awards=await facultyAwardsAnswer(admin,teacher,body);
+      const hall=!awards&&body?.question?await facultyLeaderboardAnswer(admin,teacher,body):null;
+      const reply=awards||hall||await runAssistant({teacher,body,admin,access,getCode:readTeacherJoinCode,appUrl:config.appUrl});
       console.info('ask-rizal.request',{outcome:'ok',ms:Date.now()-assistantStarted,cards:reply.cards?.length||0});
       return send(res,200,reply,{'cache-control':'private, no-store'});
     }catch(error){
@@ -1137,13 +1152,16 @@ const mime = {
   '.webp':'image/webp',
   '.jpg':'image/jpeg',
   '.jpeg':'image/jpeg',
+  '.svg':'image/svg+xml',
 };
 export async function handleRequest(req,res) {
   try {
     setSecurityHeaders(res);
     const url = new URL(req.url, 'http://localhost');
     if (url.pathname.startsWith('/api/')) return await handleApi(req,res,url);
-    const filePath = normalize(join(root, (/^\/(?:overview|tasks|reviews|classes|quests|submissions|leaderboard)(?:\/|$)/.test(url.pathname)||['/', '/accept-invite', '/student-setup', '/create-account'].includes(url.pathname)) ? 'index.html' : url.pathname.slice(1)));
+    const isPublicVerification=url.pathname==='/verify-certificate';
+    const filePath = normalize(join(root, isPublicVerification?'verify-certificate.html':
+      (/^\/(?:overview|tasks|reviews|classes|quests|submissions|leaderboard)(?:\/|$)/.test(url.pathname)||['/', '/accept-invite', '/student-setup', '/create-account'].includes(url.pathname)) ? 'index.html' : url.pathname.slice(1)));
     const pathFromRoot = relative(root, filePath);
     if (pathFromRoot.startsWith('..') || isAbsolute(pathFromRoot)) throw new HttpError(403, 'Forbidden.');
     const file = await readFile(filePath);
