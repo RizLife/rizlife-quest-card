@@ -10,7 +10,7 @@ button,a,input,textarea,select{transition:border-color .18s ease,background-colo
 .sidebar-brand{min-height:72px;padding:0 44px 18px 4px;border-bottom:1px solid rgba(255,255,255,.1);gap:12px}
 .apc-logo{width:48px;height:48px;object-fit:contain;flex:none;filter:drop-shadow(0 3px 8px rgba(0,0,0,.18))}
 .sidebar-brand-copy b{font-size:14px;line-height:1.25;letter-spacing:-.01em;color:#fff}
-.sidebar-brand-copy span{font-size:11px;color:#e5b33b!important;margin-top:4px;letter-spacing:.04em;text-transform:uppercase;font-weight:700}
+.sidebar-brand-copy span{margin-top:3px}
 .sidebar-collapse-button{right:0;top:4px;width:34px;height:34px;border:0;background:rgba(255,255,255,.06)}
 .nav-context{padding:22px 12px 11px;display:grid;gap:3px;color:#fff}.nav-context span{font-size:10px;letter-spacing:.13em;text-transform:uppercase;color:#95a3bc;font-weight:800}.nav-context b{font-size:13px}
 .sidebar nav{gap:7px}.nav-link{height:48px;border-radius:10px;padding:0 14px;color:#c8d0df;font-size:14px}.nav-link:hover{background:rgba(255,255,255,.07);color:#fff;transform:translateX(2px)}.nav-link.active{background:var(--primary);color:#fff;box-shadow:inset 3px 0 var(--gold),0 7px 18px rgba(5,16,44,.22)}.nav-link.active svg{color:var(--gold)}.nav-link em{background:var(--gold);color:var(--primary-dark);font-weight:800}

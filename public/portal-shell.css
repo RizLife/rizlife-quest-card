@@ -1,0 +1,151 @@
+.app-shell {
+  --sidebar-width:244px;
+  --sidebar-rail-width:72px;
+  --sidebar-ink:#14233e;
+  --sidebar-muted:#bdc9db;
+  --sidebar-line:#ffffff24;
+  --sidebar-highlight:#273957;
+  --sidebar-accent:#ecc771;
+}
+.app-shell:is(.teacher-shell,.student-shell) .sidebar {
+  width:100%;height:100dvh;padding:14px 12px 12px;gap:0;overflow:visible;
+  color:#fff;background:var(--sidebar-ink);
+}
+.app-shell .sidebar-brand {
+  position:relative;display:flex;flex:none;align-items:center;gap:8px;min-height:60px;
+  height:auto;padding:0 0 12px;border-bottom:1px solid var(--sidebar-line);
+}
+.app-shell .sidebar-brand .apc-logo { width:38px;height:38px;flex:none;object-fit:contain;margin:0; }
+.app-shell .sidebar-brand-copy { flex:1;min-width:0; }
+.app-shell .sidebar-brand-copy b { font-size:1.0625rem;line-height:1.25; }
+.app-shell .sidebar .sidebar-brand-copy span,.app-shell .sidebar-user-copy > span { color:var(--sidebar-muted);font-size:.75rem;line-height:1.35; }
+.app-shell .sidebar .sidebar-brand-copy span { white-space:nowrap;letter-spacing:0;text-transform:none;font-weight:500; }
+.app-shell .sidebar :is(.sidebar-collapse-button,.sidebar-drawer-close) {
+  position:static;display:grid;place-items:center;flex:0 0 44px;width:44px;height:44px;
+  padding:0;border:0;border-radius:8px;background:transparent;color:var(--sidebar-muted);transform:none;
+}
+.app-shell .sidebar .sidebar-drawer-close { display:none;font-size:1.5rem; }
+.app-shell .sidebar :is(.sidebar-collapse-button,.sidebar-drawer-close,.sidebar-profile-trigger):hover { background:var(--sidebar-highlight);color:#fff; }
+.app-shell .sidebar .nav-context { flex:none;margin:0;padding:12px 8px 8px; }
+.app-shell .sidebar :is(.nav-context,.sidebar-course) > span { color:var(--sidebar-accent);font-size:.6875rem;letter-spacing:.06em;text-transform:uppercase; }
+.app-shell .sidebar .nav-context > b { color:#fff;font-size:.875rem; }
+.app-shell .sidebar nav {
+  display:flex;flex:1 1 auto;flex-direction:column;min-height:0;gap:3px;overflow:auto;overscroll-behavior:contain;
+  padding:3px;margin:0 -3px;scrollbar-width:thin;scrollbar-color:#4d5e79 transparent;
+}
+.app-shell .sidebar nav .nav-link {
+  position:relative;display:flex;flex:0 0 44px;align-items:center;width:100%;height:44px;
+  margin:0;padding:0 10px;gap:10px;border:0;border-radius:8px;box-shadow:none;transform:none;
+  color:var(--sidebar-muted);font-size:.875rem;font-weight:600;
+}
+.app-shell .sidebar nav .nav-link svg { width:18px;height:18px;flex:none;stroke-width:1.7; }
+.app-shell .sidebar nav .nav-link:hover,.app-shell .sidebar nav .nav-link.active { background:var(--sidebar-highlight);color:#fff; }
+.app-shell .sidebar nav .nav-link.active::before { content:'';position:absolute;inset:10px auto 10px 0;width:2px;border-radius:2px;background:var(--sidebar-accent); }
+.app-shell .sidebar nav .nav-link.active svg { color:var(--sidebar-accent); }
+.app-shell .sidebar :is(a,button):focus-visible { outline:2px solid var(--sidebar-accent);outline-offset:-2px; }
+.app-shell .sidebar .sidebar-course {
+  flex:none;margin:12px 0 10px;padding:8px 10px;border:1px solid var(--sidebar-line);
+  border-radius:8px;background:#ffffff06;
+}
+.app-shell .sidebar .sidebar-course b { color:#fff;font-size:.8125rem;font-weight:600;line-height:1.3; }
+.app-shell .sidebar .sidebar-profile-trigger {
+  display:flex;flex:none;align-items:center;justify-content:start;gap:10px;width:100%;min-height:58px;
+  margin:0;padding:8px 4px;border:0;border-top:1px solid var(--sidebar-line);border-radius:0 0 8px 8px;
+  background:transparent;color:#fff;text-align:start;outline-offset:-2px;
+}
+.app-shell .sidebar .sidebar-profile-trigger::before { display:none; }
+.app-shell .sidebar .sidebar-profile-trigger .avatar { position:relative;flex:0 0 38px;width:38px;height:38px;margin:3px; }
+.app-shell .sidebar .sidebar-user-copy { position:static;flex:1;min-width:0;align-items:start;opacity:1; }
+.app-shell .sidebar .sidebar-user-copy b {
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;
+  overflow:hidden;overflow-wrap:anywhere;font-size:.875rem;line-height:1.3;
+}
+.sidebar-profile-more { flex:none;color:var(--sidebar-muted);font-size:1rem; }
+.profile-dropdown .profile-dropdown-head :is(b,small) { white-space:normal;overflow-wrap:anywhere; }
+.profile-dropdown .profile-dropdown-head .avatar { flex:none; }
+
+@media(min-width:901px) {
+  .app-shell:is(.teacher-shell,.student-shell):not(.sidebar-collapsed) { grid-template-columns:var(--sidebar-width) minmax(0,1fr); }
+  .app-shell:is(.teacher-shell,.student-shell).sidebar-collapsed { grid-template-columns:var(--sidebar-rail-width) minmax(0,1fr); }
+  .app-shell.sidebar-collapsed .sidebar-brand { flex-direction:column;align-items:center;gap:3px;padding-bottom:8px; }
+  .app-shell.sidebar-collapsed .sidebar-brand .sidebar-collapse-button { flex:0 0 44px; }
+  .app-shell.sidebar-collapsed .sidebar :is(.sidebar-brand-copy,.sidebar-user-copy,.sidebar-profile-more,.nav-context,.sidebar-course) { display:none; }
+  .app-shell.sidebar-collapsed .sidebar nav { margin-top:8px; }
+  .app-shell.sidebar-collapsed .sidebar nav a { justify-content:center;padding:0; }
+  .app-shell.sidebar-collapsed .sidebar nav a > span { position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%); }
+  .app-shell.sidebar-collapsed .sidebar .sidebar-profile-trigger { justify-content:center;padding-inline:0; }
+}
+@media(max-width:900px) {
+  html:has(.app-shell.drawer-open) { overflow:hidden; }
+  .app-shell:is(.teacher-shell,.student-shell) .sidebar {
+    display:flex!important;position:fixed;inset:0 auto 0 0;width:min(320px,calc(100vw - 36px));z-index:45;
+    padding:max(12px,env(safe-area-inset-top)) 12px max(8px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
+    visibility:hidden;transform:translateX(-105%);box-shadow:none;
+  }
+  .app-shell:is(.teacher-shell,.student-shell) .sidebar.open { visibility:visible;transform:none; }
+  .app-shell .sidebar .sidebar-collapse-button { display:none; }
+  .app-shell .sidebar .sidebar-drawer-close { display:grid; }
+  .app-shell.sidebar-collapsed .sidebar :is(.nav-context,.sidebar-course) { display:block; }
+  .app-shell .sidebar .nav-link > span { position:static;opacity:1; }
+  .app-shell .sidebar-scrim { z-index:44; }
+  .student-shell .sidebar-scrim { display:block!important; }
+  .app-shell .workspace-header { padding-inline:max(12px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-right)); }
+  .app-shell .workspace-header .mobile-logo .apc-logo { width:36px;height:36px;object-fit:contain; }
+  .app-shell .workspace-header .mobile-logo b { font-size:1rem; }
+  .app-shell .workspace-header .mobile-logo span { font-size:.75rem; }
+  .student-shell .student-bottom-nav {
+    grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;background:var(--sidebar-ink);
+    border-color:var(--sidebar-line);box-shadow:none;
+  }
+  .student-shell .student-bottom-nav :is(a,button) {
+    display:grid;place-content:center;justify-items:center;gap:3px;min-width:0;min-height:48px;
+    padding:3px;border:0;border-radius:8px;background:transparent;color:var(--sidebar-muted);text-align:center;
+  }
+  .student-shell .student-bottom-nav :is(a.active,button[aria-expanded=true]) { background:var(--sidebar-highlight);color:var(--sidebar-accent); }
+  .student-shell:has(.sidebar a[data-app-route="#class"][aria-current=page]) .student-more-button { color:var(--sidebar-accent); }
+  .student-shell .student-bottom-nav :is(a,button):focus-visible { outline:2px solid var(--sidebar-accent);outline-offset:-2px; }
+  .student-shell .student-bottom-nav :is(a,button) > span { font-size:clamp(.625rem,2.6vw,.75rem);line-height:1.15; }
+  .student-shell .student-bottom-nav svg { width:18px;height:18px; }
+  .student-shell:has(.student-bottom-nav) .content { padding-bottom:calc(84px + env(safe-area-inset-bottom)); }
+  .app-shell.drawer-open .assistant-launcher { visibility:hidden; }
+}
+@media(prefers-reduced-motion:reduce) { .app-shell .sidebar { transition:none; } }
+@media(max-height:550px) {
+  .app-shell .sidebar .nav-context { padding-block:6px; }
+  .app-shell .sidebar .sidebar-course { margin-block:5px; }
+}
+
+/* Keep controls usable with narrow viewports and the mobile keyboard open. */
+@media(max-width:640px) {
+  .student-shell .content .journey-hero {
+    grid-template-columns:minmax(0,1fr) minmax(84px,28%);gap:10px;align-items:end;
+    padding:16px;background:var(--sidebar-ink);color:#fff;
+  }
+  .student-shell .journey-hero :is(h2,p,b,small) { color:inherit;overflow-wrap:anywhere; }
+  .student-shell .content .journey-hero-copy { max-width:none;padding:0; }
+  .student-shell .content .journey-page .journey-heading { margin-block:12px 14px; }
+  .student-shell .journey-hero .journey-portrait { min-height:0;max-height:145px; }
+  .student-shell .journey-hero .journey-rizal-quote { display:none; }
+  .student-shell .journey-hero .journey-encouragement { grid-column:1/-1;background:#ffffff12; }
+  .student-shell .journey-progress { gap:10px;padding:14px; }
+  .student-shell .journey-progress .progress-track { display:block; }
+  .student-shell .journey-heading h1 { overflow-wrap:anywhere; }
+  .quest-board .quest-ball-label,.course-task-board .course-slot-title { overflow-wrap:anywhere; }
+  .quest-evidence-layer .dialog.quest-details-drawer { height:100%;max-height:none;border-radius:0; }
+  .quest-details-drawer .quest-journal-heading h2 { overflow-wrap:anywhere; }
+  .quest-details-drawer :is(.quest-submit-actions,.quest-review-actions) .button { min-height:44px; }
+  .scholar-award-page .hall-search .portal-search { min-width:0; }
+  .scholar-certificate-row :is(a,button) { max-width:100%;white-space:normal; }
+}
+.journey-rankings-link {
+  display:flex;align-items:center;min-height:48px;gap:10px;margin-top:12px;padding:10px 14px;
+  border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--primary-dark);font-weight:650;
+}
+.journey-rankings-link svg { color:#8a641f;flex:none; }
+.journey-rankings-link .journey-rankings-arrow { margin-inline-start:auto; }
+@media(min-width:390px) and (max-width:540px) {
+  .student-shell .quest-board .quest-ball-grid { grid-template-columns:repeat(3,minmax(0,1fr));gap:8px; }
+  .student-shell .quest-board .quest-ball-tile { min-height:138px;padding:10px 6px; }
+  .student-shell .quest-board .quest-ball { width:44px;height:44px; }
+  .student-shell .quest-board .quest-ball-label { font-size:.75rem;line-height:1.25; }
+}
