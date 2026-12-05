@@ -1,8 +1,7 @@
 let rewardCatalog=null;
 const rewardCatalogSections=[
   ['frames','Scholar Profile Frames','Set artwork, labels, and visibility. The six milestones stay fixed.'],
-  ['badges','Achievement Badges','Manage badge artwork, names and eligibility.'],
-  ['templates','Certificate Templates','Preview, publish, and retire certificate designs.']
+  ['badges','Achievement Badges','Manage badge artwork, names and eligibility.']
 ];
 const catalogFrameArt={bronze:'Bronze',silver:'Silver',gold:'Gold',emerald:'Emerald',royal:'Royal',conqueror:'Conqueror'};
 const catalogBadgeArt={book:'Book',compass:'Compass',edit:'Quill',monument:'Monument',trophy:'Trophy'};
@@ -11,51 +10,78 @@ function leaveRewardsManagement(){
   rewardCatalog=null;
 }
 
+function rewardCatalogLocation(){
+  const params=new URLSearchParams(location.search);
+  const workspace=params.get('workspace');
+  const templates=workspace==='certificates'&&params.get('view')==='templates'||workspace==='rewards'&&params.get('catalog')==='templates';
+  return {params,templates,active:workspace==='rewards'||templates};
+}
+
+async function loadRewardCatalog(){
+  try{return {data:await api('/teacher/rewards-catalog'),editable:true};}
+  catch(error){
+    if(error.status!==403)throw error;
+    return {data:await api('/teacher/certificates?access=shared'),editable:false};
+  }
+}
+
 function renderRewardsManagement({reload=false}={}){
-  const user=state.user, category=new URLSearchParams(location.search).get('catalog');
+  const user=state.user,{params,templates}=rewardCatalogLocation();
+  const category=templates?'templates':params.get('catalog');
   if(reload||rewardCatalog?.user!==user.id){
     const entry={user:user.id};
     rewardCatalog=entry;
-    api('/teacher/rewards-catalog').then(data=>{entry.data=data;},error=>{entry.error=error.message;}).finally(()=>{
-      if(rewardCatalog===entry&&state.user?.id===entry.user&&new URLSearchParams(location.search).get('workspace')==='rewards')
+    loadRewardCatalog().then(result=>Object.assign(entry,result),error=>{entry.error=error.message;}).finally(()=>{
+      if(rewardCatalog===entry&&state.user?.id===entry.user&&state.page==='leaderboard'&&rewardCatalogLocation().active)
         renderRewardsManagement();
     });
   }
   const section=rewardCatalogSections.find(([key])=>key===category);
-  const heading=teacherPageHeader('',section?.[1]||'Rewards Management',section?.[2]||'Manage the institution-wide reward catalog.');
-  const {data,error}=rewardCatalog;
+  const heading=templates?'':`<h2 class="hall-view-heading">${section?.[1]||'Rewards'}</h2>`;
+  const navigation=templates?certificateViewNavigation(params,'templates'):section?
+    '<nav class="class-crumbs" aria-label="Breadcrumb"><ol><li><a href="#leaderboard?workspace=rewards">Rewards</a></li><li aria-current="page">'+section[1]+'</li></ol></nav>':'';
+  const {data,error,editable}=rewardCatalog;
   let body;
   if(error)body=`<p class="faculty-query-error" role="alert">${escapeHtml(error)}</p><button class="button secondary" onclick="renderRewardsManagement({reload:true})">Try again</button>`;
-  else if(!data)body=hallLoading();
-  else if(!section){
+  else if(!data)body=hallLoading(templates?'Loading certificate templates':'Loading rewards');
+  else if(!section&&!templates){
     const links=rewardCatalogSections.map(([key,name,detail],index)=>portalClassRow({
-      href:'#leaderboard?workspace=rewards&catalog='+key,name,detail,icon:[icons.people,icons.trophy,teachingBookIcon][index]
+      href:'#leaderboard?workspace=rewards&catalog='+key,name,detail:editable?detail:
+        index===0?'View frame artwork and unlock milestones.':'Catalog managers can view and edit badge definitions.',
+      icon:[icons.people,scholarSymbol('medal')][index]
     }));
-    links.push(portalClassRow({href:'#leaderboard?workspace=certificates&view=history',name:'Certificate History',
-      detail:'Review issued, reissued, and revoked certificates.',icon:teachingBookIcon}));
     body=`<div class="class-faculty-list">${links.join('')}</div>`;
   }else{
-    body=`<section class="scholar-panel scholar-award-section">${category==='templates'?'<div><button class="button primary" type="button" onclick="openRewardCatalogEditor(\'templates\')">Create template draft</button></div>':''}
-      <div>${data[category].map(item=>renderRewardCatalogRow(category,item)).join('')}</div></section>`;
+    const rows=data[category]||[];
+    const canPreview=editable||data.sections?.some(item=>item.owned);
+    body=`<section class="scholar-panel scholar-award-section">${templates?'<h2>Certificate templates</h2>':''}
+      ${templates&&editable?'<div><button class="button primary" type="button" onclick="openRewardCatalogEditor(\'templates\')">Create template draft</button></div>':''}
+      ${editable?'':'<p>Institution-wide changes require a rewards catalog manager grant.</p>'}
+      ${rows.length?`<div>${rows.map(item=>renderRewardCatalogRow(category,item,{editable,params,canPreview})).join('')}</div>`:
+        templates?'<p>Certificate template previews are available to owners of a class.</p>':''}</section>`;
   }
-  shell(`<div class="teacher-page scholar-award-page"><nav class="scholar-award-actions" aria-label="Breadcrumb">
-    <a href="#leaderboard">Leaderboard</a>${section?' <span aria-hidden="true">›</span> <a href="#leaderboard?workspace=rewards">Rewards Management</a>':''}</nav>${heading}${body}</div>`);
+  hallFacultyWorkspace(templates?'certificates':'rewards',heading+navigation+body);
 }
 
-function renderRewardCatalogRow(category,item){
+function renderRewardCatalogRow(category,item,{editable,params,canPreview}){
   if(category==='templates'){
+    const shared=params.get('access')==='shared';
+    const preview=certificateLink(params,{workspace:'certificates',view:null,catalog:null,certificate:null,page:null,
+      access:null,faculty:null,section:shared?null:params.get('section'),template:item.version});
     return `<div class="scholar-certificate-row"><span><strong>${escapeHtml(item.heading)}</strong><br>
-      <small>Version ${item.version} · ${item.available?'Available for issuance':'Unavailable for issuance'} · ${escapeHtml(item.palette)}</small></span>
-      <button type="button" class="button secondary" onclick="openRewardCatalogEditor('templates',${item.version})">Preview or duplicate</button>
-      <button type="button" class="button ${item.available?'secondary':'primary'}" onclick="confirmRewardTemplate(${item.version},${!item.available})">${item.available?'Retire':'Publish'}</button>
+      <small>Version ${item.version} · ${item.available?'Available for issuance':'Unavailable for issuance'}${item.palette?' · '+escapeHtml(item.palette):''}</small></span>
+      ${editable?`<button type="button" class="button secondary" onclick="openRewardCatalogEditor('templates',${item.version})">Preview or duplicate</button>
+      <button type="button" class="button ${item.available?'secondary':'primary'}" onclick="confirmRewardTemplate(${item.version},${!item.available})">${item.available?'Retire':'Publish'}</button>`:
+      canPreview?`<a class="button secondary" href="${escapeHtml(preview)}">Preview with a recipient</a>`:''}
     </div>`;
   }
   const frame=category==='frames';
   const art=frame?avatarMarkup({name:'Scholar',frameId:item.id,frameArtwork:item.artwork}):`<span class="avatar">${scholarSymbol(item.icon)}</span>`;
   return `<div class="scholar-certificate-row">${art}<span><strong>${escapeHtml(item.name)}</strong><br>
-    <small>${frame?item.milestone:item.minimum_verified} verified quests · ${item.visible?'Listed':'Hidden from discovery'} · ${item.available?'Available':'Paused'}</small></span>
-    <button type="button" class="button secondary" data-catalog="${category}" data-key="${escapeHtml(item.id)}"
-      onclick="openRewardCatalogEditor(this.dataset.catalog,this.dataset.key)">Edit</button></div>`;
+    <small>${frame?item.milestone:item.minimum_verified} verified quests${!frame&&item.minimum_percent?` · ${item.minimum_percent}% completion in the same class`:''} · ${item.visible?'Listed':'Hidden from discovery'} · ${item.available?'Available':'Paused'}</small>
+    ${item.description?`<br><small>${escapeHtml(item.description)}</small>`:''}</span>
+    ${editable?`<button type="button" class="button secondary" data-catalog="${category}" data-key="${escapeHtml(item.id)}"
+      onclick="openRewardCatalogEditor(this.dataset.catalog,this.dataset.key)">Edit</button>`:''}</div>`;
 }
 
 function catalogFields(item,category){
@@ -76,6 +102,7 @@ function catalogFields(item,category){
 }
 
 function openRewardCatalogEditor(category,id){
+  if(!rewardCatalog?.editable)return;
   const template=category==='templates',frame=category==='frames';
   const rows=rewardCatalog?.data?.[category]||[];
   const item=rows.find(row=>(template?row.version:row.id)===id)||(template?rows.find(row=>row.available)||{}:{});
@@ -126,7 +153,7 @@ async function saveRewardCatalog(button,modal,payload){
     await api('/teacher/rewards-catalog',{method:'POST',body:JSON.stringify(payload)});
     if(modal.isConnected)closeModal();
     showToast(payload.action==='template'?'Template draft saved.':'Reward catalog updated.');
-    if(new URLSearchParams(location.search).get('workspace')==='rewards')renderRewardsManagement({reload:true});
+    if(rewardCatalogLocation().active)renderRewardsManagement({reload:true});
   }catch(error){
     if(modal.isConnected)modal.querySelector('[data-catalog-error]').textContent=error.message;
   }finally{button.disabled=false;}

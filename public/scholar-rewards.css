@@ -17,10 +17,23 @@
 .scholar-certificate-row{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-3);padding:var(--space-3);border-bottom:1px solid var(--border);overflow-wrap:anywhere}
 .scholar-certificate-row>span:not(.avatar){flex:1 1 11rem;min-width:0}
 .scholar-certificate-row input[type=checkbox]{width:20px;height:20px;accent-color:var(--primary-dark);margin:8px}
-.scholar-frame-rules{display:flex;flex-wrap:wrap;gap:var(--space-4);padding:var(--space-3);list-style:none}
-.scholar-frame-rules li{display:flex;align-items:center;gap:var(--space-2)}
-.hall-banner>.button{margin-top:var(--space-3)}
+.hall-workspace-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-3);padding-bottom:var(--space-4);border-bottom:1px solid var(--border)}
+.hall-workspace-nav a{display:grid;place-content:center;justify-items:center;gap:6px;min-height:76px;padding:8px 4px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);color:var(--primary-dark);font-weight:650;text-align:center;text-decoration:none}
+.hall-workspace-nav a:hover{border-color:var(--primary-dark)}
+.hall-workspace-nav a[aria-current=page]{border-color:var(--primary-dark);background:var(--primary-dark);color:#fff}
+.hall-workspace-nav a[aria-current=page] span{color:var(--gold)}
+.hall-workspace-nav span{display:flex}
+.hall-workspace-nav svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linejoin:round;stroke-linecap:round}
+.hall-view-heading{margin:0}
+.scholar-award-page .scholar-award-section{margin-block-start:0}
+.scholar-award-page .hall-content .class-crumbs{margin:0}
+.scholar-secondary-nav a{justify-content:center}
+.scholar-student-views{margin-block:0 var(--space-4)}
+.scholar-student-views .button[aria-pressed=true]{background:var(--primary-dark);color:#fff;border-color:var(--primary-dark)}
+.hall-student-awards{display:flex;flex-wrap:wrap;gap:var(--space-2);margin-top:var(--space-3)}
+.scholar-template-selection{max-width:24rem}
 .scholar-award-page .hall-search{margin:0}
+.scholar-award-page .hall-search .button{flex-shrink:0;white-space:nowrap}
 .scholar-achievement-notice{position:fixed;z-index:95;inset:auto 16px 16px auto;width:min(390px,calc(100% - 32px));max-height:min(60dvh,480px);overflow:auto;padding:16px;border:1px solid #c59d51;border-radius:12px;background:#fffaf0;color:var(--primary-dark);box-shadow:0 10px 28px #14254b26}
 .scholar-achievement-notice h2{margin:0 0 8px;font-size:1.15rem}
 .scholar-achievement-notice p,.scholar-achievement-item p{margin:4px 0}
@@ -35,4 +48,10 @@
 .reward-catalog-preview[data-palette=parchment]{background:#f8eddb}
 .reward-catalog-preview[data-palette=white]{background:#fff}
 .reward-catalog-preview p{margin-block:4px}
-@media(max-width:640px){.scholar-achievement-notice{bottom:calc(68px + env(safe-area-inset-bottom,0px))}}
+@media(max-width:640px){
+  .scholar-achievement-notice{bottom:calc(68px + env(safe-area-inset-bottom,0px))}
+  .hall-workspace-nav{gap:6px}
+  .hall-workspace-nav a{min-height:64px;font-size:.875rem}
+  .hall-workspace-nav svg{width:20px;height:20px}
+  .scholar-secondary-nav a{flex:1 1 auto}
+}

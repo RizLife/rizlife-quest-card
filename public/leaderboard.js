@@ -18,6 +18,8 @@ const scholarIcons={
   compass:'<circle cx="12" cy="12" r="9"/><path d="m15 9-2 4-4 2 2-4z"/>',
   monument:'<path d="m3 9 9-5 9 5H3Zm0 12h18M6 10v8m6-8v8m6-8v8"/>',
   chart:'<path d="M5 19V9m7 10V5m7 14v-7"/>',
+  medal:'<circle cx="12" cy="15" r="6"/><path d="m8 10-4-7h5l3 6m4 1 4-7h-5l-3 6m0 4v4"/>',
+  certificate:'<path d="M7 3h10l3 3v15H4V3h3Zm10 0v4h3M8 11h8m-8 4h5"/>',
 };
 function scholarSymbol(name){return scholarIcons[name]?`<svg viewBox="0 0 24 24" aria-hidden="true">${scholarIcons[name]}</svg>`:icons[name]||icons.trophy;}
 function scholarProgress(row){
@@ -62,7 +64,20 @@ function hallNavigation(view){
   return `<nav class="hall-tabs" aria-label="Leaderboard scope">${['section','overall'].map(target=>`<a class="button secondary" href="${escapeHtml(hallLink(target,section))}" ${target===scope?'aria-current="page"':''}>${hallScopeLabel(target)}</a>`).join('')}</nav>`;
 }
 
-function hallLoading(){return `<div class="hall-list" role="status" aria-label="Loading scholar rankings" aria-busy="true">${Array.from({length:4},()=>'<div class="hall-skeleton"><i class="skeleton"></i><i class="skeleton"></i><i class="skeleton"></i></div>').join('')}</div>`;}
+function hallFacultyWorkspace(active,content){
+  const views=[
+    ['rankings','Rankings',icons.trophy,'#leaderboard'],
+    ['certificates','Certificates',scholarSymbol('certificate'),'#leaderboard?workspace=certificates'],
+    ['rewards','Rewards',scholarSymbol('medal'),'#leaderboard?workspace=rewards']
+  ];
+  const navigation=`<nav class="hall-workspace-nav" aria-label="Hall of Scholars views">${views.map(([id,label,icon,href])=>
+    `<a href="${href}"${id===active?' aria-current="page"':''}><span aria-hidden="true">${icon}</span>${label}</a>`
+  ).join('')}</nav>`;
+  shell(`<div class="teacher-page class-flow hall-faculty hall-shell scholar-award-page">${teacherPageHeader('','The Hall of Scholars','Recognize student achievement and manage academic awards.')}
+    ${navigation}<div class="hall-content">${content}</div></div>`);
+}
+
+function hallLoading(label='Loading scholar rankings'){return `<div class="hall-list" role="status" aria-label="${escapeHtml(label)}" aria-busy="true">${Array.from({length:4},()=>'<div class="hall-skeleton"><i class="skeleton"></i><i class="skeleton"></i><i class="skeleton"></i></div>').join('')}</div>`;}
 
 function hallDirectory(view,classes){
   if(view.scope==='shared'&&!view.faculty){
@@ -185,9 +200,16 @@ function hallBoard(view,board){
 
 function renderLeaderboard(){
   const workspace=new URLSearchParams(location.search);
-  if(state.user.role==='teacher'&&workspace.get('workspace')==='rewards')return renderRewardsManagement();
-  globalThis.leaveRewardsManagement?.();
-  if(state.user.role==='teacher'&&(workspace.get('workspace')==='certificates'||workspace.has('certificate')))return renderCertificateWorkspace(workspace);
+  if(state.user.role==='teacher'){
+    const view=workspace.get('workspace');
+    const templates=view==='certificates'&&workspace.get('view')==='templates';
+    if(view==='rewards'||templates){
+      globalThis.leaveCertificateWorkspace?.();
+      return renderRewardsManagement();
+    }
+    globalThis.leaveRewardsManagement?.();
+    if(view==='certificates'||workspace.has('certificate'))return renderCertificateWorkspace(workspace);
+  }
   globalThis.leaveCertificateWorkspace?.();
   const view=hallLocation(),key=`${state.user.id}:${appRoute.hash}`;
   const inDirectory=!view.student&&!view.section&&view.scope!=='overall';
@@ -200,13 +222,17 @@ function renderLeaderboard(){
   }
   const {data,error}=hallPage;
   const title='The Hall of Scholars';
-  const root=view.student?`<header class="hall-banner"><span class="hall-brand">${icons.trophy} RizLife</span><h1>${title}</h1><p>See where your verified quests have taken you.</p><button class="button secondary" type="button" onclick="openScholarRewards()">Scholar rewards</button></header>`:teacherPageHeader('',title,'Compare verified quest progress in your authorized classes.','<a class="button secondary" href="#leaderboard?workspace=certificates">Certificates</a>');
   const teacherName=view.scope==='shared'&&view.faculty?(data?.section?.teacher_name||(Array.isArray(data?.sections)?data.sections:hallCatalog?.data.sections)?.find(item=>item.teacher_id===view.faculty)?.teacher_name):null;
   const breadcrumb=view.section||teacherName?`<nav class="class-crumbs" aria-label="Breadcrumb"><ol>${view.student?`<li><a href="${hallLink('section')}">Leaderboard</a></li>`:''}<li><a href="${escapeHtml(hallLink(view.scope))}">${hallScopeLabel(view.scope)}</a></li>${teacherName?`<li>${view.section?`<a href="${escapeHtml(hallLink('shared',null,view.faculty))}">${escapeHtml(teacherName)}</a>`:escapeHtml(teacherName)}</li>`:''}${data?.section?`<li aria-current="page">${escapeHtml(data.section.name)}</li>`:''}</ol></nav>`:'';
   const choices=view.student&&state.studentClasses.classes.length>1?`<nav class="hall-tabs hall-subtabs" aria-label="My sections">${state.studentClasses.classes.map(item=>`<a class="button secondary" href="${escapeHtml(hallLink(view.scope,item.id))}" ${(view.section||String(data?.section?.id))===String(item.id)?'aria-current="page"':''}>${escapeHtml(item.name)}</a>`).join('')}</nav>`:'';
   const content=error?`<div class="faculty-query-error" role="alert"><p>${escapeHtml(error)}</p><button type="button" class="button secondary" onclick="loadHallPage()">Try again</button></div>`:!data?hallLoading():inDirectory?hallDirectory(view,data.sections):view.student?hallBoard(view,data):facultyHallBoard(view,data);
   const tabs=hallNavigation(view);
-  shell(`<div class="${view.student?'journey-page hall-student':'teacher-page class-flow hall-faculty'} hall-shell">${root}<div class="hall-content">${view.student?breadcrumb+tabs:tabs+breadcrumb}${choices}${content}</div></div>`);
+  if(!view.student)return hallFacultyWorkspace('rankings',tabs+breadcrumb+content);
+  shell(`<div class="journey-page hall-student hall-shell"><header class="hall-banner"><span class="hall-brand">${icons.trophy} RizLife</span><h1>${title}</h1>
+    <p>See where your verified quests have taken you.</p><div class="hall-student-awards">
+      <button class="button secondary" type="button" onclick="openScholarRewards()">Profile frames</button>
+      <button class="button secondary" type="button" onclick="openScholarRewards('certificates')">My certificates</button>
+    </div></header><div class="hall-content">${breadcrumb}${tabs}${choices}${content}</div></div>`);
 }
 
 async function loadHallPage(){
@@ -228,7 +254,9 @@ async function loadHallPage(){
 }
 
 function refreshLeaderboard(){
-  if(state.user&&state.page==='leaderboard'&&!document.hidden&&!document.getElementById('modal')&&!document.activeElement?.matches('#hall-search'))void loadHallPage();
+  const params=new URLSearchParams(location.search);
+  if(state.user&&state.page==='leaderboard'&&!params.has('workspace')&&!params.has('certificate')&&
+    !document.hidden&&!document.getElementById('modal')&&!document.activeElement?.matches('#hall-search'))void loadHallPage();
 }
 setInterval(refreshLeaderboard,30000);
 window.addEventListener('online',refreshLeaderboard);

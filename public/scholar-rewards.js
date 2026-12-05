@@ -78,22 +78,33 @@ function showScholarAchievement(frames,messages){
   document.body.appendChild(notice);
 }
 
-async function openScholarRewards(){
+async function openScholarRewards(view='frames'){
+  if(document.getElementById('modal')&&!closeModal())return;
   const layer=openModal(modalSkeleton(),true);
   if(!layer)return;
   try{
     const data=await loadScholarRewards({refresh:true,notify:true});
-    if(data&&layer.isConnected)renderScholarRewards(layer,data,data.equipped);
-  }catch(error){if(layer.isConnected)layer.querySelector('.dialog').innerHTML=dialogHeader('Achievements','Scholar rewards')+
-    `<p class="form-error" role="alert">${escapeHtml(error.message)}</p>`;}
+    if(data&&layer.isConnected){
+      renderScholarRewards(layer,data,data.equipped,view);
+      layer.querySelector('.dialog').focus();
+    }
+  }catch(error){if(layer.isConnected){
+    layer.querySelector('.dialog').innerHTML=dialogHeader('Scholar rewards',view==='certificates'?'My certificates':'Profile frames')+
+      `<p class="form-error" role="alert">${escapeHtml(error.message)}</p>`;
+    focusDialog(layer);
+  }}
 }
 
-function renderScholarRewards(layer,data,preview){
+function renderScholarRewards(layer,data,preview,view='frames'){
+  const certificates=view==='certificates';
   const frame=data.frames.find(frame=>frame.id===preview);
   const progress=data.progress.reduce((best,item)=>item.framesEnabled?Math.max(best,item.verified):best,0);
   const next=data.frames.filter(frame=>frame.available!==false&&!frame.unlocked&&frame.milestone>progress).sort((a,b)=>a.milestone-b.milestone)[0];
-  layer.querySelector('.dialog').innerHTML=`${dialogHeader('Achievements','Scholar rewards')}
-    <div class="scholar-preview">${avatarMarkup({...state.user,frameId:preview,frameArtwork:frame?.artwork},'profile')}
+  const navigation=`<div class="hall-tabs scholar-student-views" role="group" aria-label="Scholar rewards views">
+    <button class="button secondary" type="button" data-award-view="frames" aria-pressed="${!certificates}">Profile frames</button>
+    <button class="button secondary" type="button" data-award-view="certificates" aria-pressed="${certificates}">My certificates</button>
+  </div>`;
+  const profileFrames=`<div class="scholar-preview">${avatarMarkup({...state.user,frameId:preview,frameArtwork:frame?.artwork},'profile')}
       <div><h3>${escapeHtml(frame?.name||'No frame')}</h3><p>${next?`${next.milestone-progress} more verified quests for ${escapeHtml(next.name)}.`:`${progress} verified quests in your strongest eligible class.`}</p></div>
     </div>
     <div class="scholar-frame-collection">${data.frames.map(item=>`<button type="button" class="scholar-frame-choice" data-preview-frame="${escapeHtml(item.id)}" aria-pressed="${item.id===preview}">
@@ -102,10 +113,11 @@ function renderScholarRewards(layer,data,preview){
     </button>`).join('')}</div>
     <div class="scholar-award-actions"><button type="button" class="button secondary" data-frame-save="" ${data.equipped?'':'disabled'}>Unequip frame</button>
       ${frame?`<button type="button" class="button primary" data-frame-save="${escapeHtml(frame.id)}" ${frame.unlocked&&frame.id!==data.equipped?'':'disabled'}>Equip frame</button>`:''}</div>
-    <p data-award-error class="form-error" role="alert"></p>
-    <section class="scholar-certificate-summary"><h3>My certificates</h3>
+    <p data-award-error class="form-error" role="alert"></p>`;
+  const certificateSummary=`<section class="scholar-certificate-summary" aria-label="Certificate eligibility and downloads">
       ${data.certificates.some(item=>!item.revoked)?'':`<div class="scholar-certificate-sample"><img src="/assets/scholar-frames/conqueror.svg" width="46" height="46" alt=""><div><strong>Certificate of Completion</strong><br><small>The RizLife Conqueror · Preview</small></div></div>`}
       <p>Complete all 24 required quests in a finalized class. Your professor then approves and issues your certificate.</p>
+      ${!data.progress.length&&!data.certificates.length?'<p>Your class progress will appear here after you enroll.</p>':''}
       ${data.progress.map(item=>{
         const issued=data.certificates.some(cert=>!cert.revoked&&cert.sectionId===item.sectionId&&cert.term===item.term);
         const status=issued?'Issued':item.verified===24?(item.finalized?'Eligible · awaiting faculty issuance':'Locked · awaiting class finalization'):`Locked · ${24-item.verified} remaining`;
@@ -113,17 +125,25 @@ function renderScholarRewards(layer,data,preview){
       }).join('')}
       ${data.certificates.map(item=>`<div class="scholar-certificate-row"><span><strong>${escapeHtml(item.section)}</strong> · ${escapeHtml(item.term)}<br><small>${item.revoked?'Revoked':`Issued ${formatDate(item.issuedAt)} by ${escapeHtml(item.issuer)}`}</small></span>
       ${item.revoked?'':`<a class="button secondary" href="/api/certificates/${item.id}" target="_blank" rel="noopener">Preview or print</a><a class="button primary" href="/api/certificates/${item.id}?download=1">Download PDF</a>`}</div>`).join('')}
-    </section>
+    </section>`;
+  layer.querySelector('.dialog').innerHTML=`${dialogHeader('Scholar rewards',certificates?'My certificates':'Profile frames')}
+    ${navigation}${certificates?certificateSummary:profileFrames}
     <details class="scholar-help"><summary>Ask Rizal about rewards</summary><form onsubmit="askRizalAboutRewards(event)">
       <label class="form-field"><span>Your question</span><input name="question" maxlength="500" required placeholder="Am I eligible for my certificate?"></label>
       <button class="button secondary">Ask Rizal</button><p role="status"></p>
     </form></details>`;
+  for(const button of layer.querySelectorAll('[data-award-view]'))button.onclick=()=>{
+    if(button.dataset.awardView===view)return;
+    const target=button.dataset.awardView;
+    renderScholarRewards(layer,data,preview,target);
+    layer.querySelector(`[data-award-view="${target}"]`)?.focus();
+  };
   for(const button of layer.querySelectorAll('[data-preview-frame]'))button.onclick=()=>{
     renderScholarRewards(layer,data,button.dataset.previewFrame);
     layer.querySelector(`[data-preview-frame="${CSS.escape(button.dataset.previewFrame)}"]`)?.focus();
   };
   for(const button of layer.querySelectorAll('[data-frame-save]'))button.onclick=async()=>{
-    const buttons=[...layer.querySelectorAll('[data-frame-save]:enabled')];
+    const buttons=[...layer.querySelectorAll(':is([data-frame-save],[data-award-view],[data-preview-frame]):enabled')];
     buttons.forEach(item=>item.disabled=true);
     try{
       const saved=await api('/student/rewards',{method:'PATCH',body:JSON.stringify({action:'equip',frame:button.dataset.frameSave||null})});
@@ -166,13 +186,13 @@ function renderCertificateWorkspace(params){
   }
   const {data,error}=certificatePage;
   const verify=params.has('certificate');
-  const heading=teacherPageHeader('',verify?'Verify a RizLife certificate':'Certificates',verify?'Verification for authorized faculty.':'Approve and manage RizLife Conqueror certificates.',
-    `<a class="button secondary" href="#leaderboard">Leaderboard</a>${data?.canManageRewards?'<a class="button secondary" href="#leaderboard?workspace=rewards">Rewards Management</a>':''}`);
-  const body=error?`<p class="faculty-query-error" role="alert">${escapeHtml(error)}</p>`:!data?hallLoading():verify?
+  const heading=verify?'<h2 class="hall-view-heading">Verify a RizLife certificate</h2>':'';
+  const navigation=certificateViewNavigation(params,verify?'history':params.get('view')==='history'?'history':'recipients');
+  const body=error?`<p class="faculty-query-error" role="alert">${escapeHtml(error)}</p>`:!data?hallLoading('Loading certificates'):verify?
     `<section class="scholar-panel"><h2>${data.revoked?'Revoked certificate':'Active issuance record'}</h2><p>${escapeHtml(data.awardTitle)} · ${escapeHtml(data.courseTitle)}</p><p>Issued ${formatDate(data.issuedAt)}</p>
       ${data.revoked?'':`<form onsubmit="checkCertificateRecipient(event)"><label class="form-field"><span>Name printed on the certificate</span><input name="recipient" maxlength="300" autocomplete="off" required></label><button class="button secondary">Confirm recipient</button><p role="status"></p></form>`}</section>`:
     certificateWorkspaceBody(data,params);
-  shell(`<div class="teacher-page scholar-award-page">${heading}${body}</div>`);
+  hallFacultyWorkspace('certificates',heading+navigation+body);
 }
 
 async function checkCertificateRecipient(event){
@@ -213,6 +233,17 @@ function certificateLink(params,changes){
   return '#leaderboard?'+next;
 }
 
+function certificateViewNavigation(params,active){
+  const views=[['recipients','Recipients'],['history','Issuance history'],['templates','Certificate templates']];
+  return `<nav class="hall-tabs scholar-secondary-nav" aria-label="Certificate views">${views.map(([key,label])=>{
+    const same=key===active;
+    const href=certificateLink(params,{workspace:'certificates',certificate:null,catalog:null,
+      view:key==='recipients'?null:key,page:same?params.get('page'):null,search:same?params.get('search'):null,
+      template:key==='recipients'?params.get('template'):null});
+    return `<a class="button secondary" href="${escapeHtml(href)}"${same?' aria-current="page"':''}>${label}</a>`;
+  }).join('')}</nav>`;
+}
+
 function certificateWorkspaceBody(data,params){
   const selected=data.sections.find(item=>String(item.id)===params.get('section'));
   const page=Number(params.get('page')||1);
@@ -223,12 +254,12 @@ function certificateWorkspaceBody(data,params){
   const rows=history?data.history:data.rows;
   const link=changes=>escapeHtml(certificateLink(params,changes));
   const scopeTabs=portalScopeTabs('Certificate classes',scope,[
-    ['owned','My classes',teachingBookIcon,certificateLink(params,{access:null,section:null,faculty:null,page:null})],
-    ['shared','Shared classes',icons.people,certificateLink(params,{access:'shared',section:null,faculty:null,page:null})]
+    ['owned','My classes',teachingBookIcon,certificateLink(params,{access:null,section:null,faculty:null,page:null,search:null})],
+    ['shared','Shared classes',icons.people,certificateLink(params,{access:'shared',section:null,faculty:null,page:null,search:null})]
   ]);
   const directory=scope==='shared'&&!faculty?[...new Map(facets.map(item=>[item.teacherId,item.teacher]))].map(([id,name])=>portalClassRow({
-    href:certificateLink(params,{faculty:id,section:null,page:null}),name,icon:icons.people
-  })).join(''):facets.map(item=>portalClassRow({href:certificateLink(params,{section:item.id,page:null}),name:item.name,icon:teachingBookIcon})).join('');
+    href:certificateLink(params,{faculty:id,section:null,page:null,search:null}),name,icon:icons.people
+  })).join(''):facets.map(item=>portalClassRow({href:certificateLink(params,{section:item.id,page:null,search:null}),name:item.name,icon:teachingBookIcon})).join('');
   const settings=selected?.owned?`<div class="scholar-award-actions">
     <button class="button secondary" type="button" onclick="saveCertificateAction(this,{action:'settings',section:${selected.id},enabled:${!selected.framesEnabled}})">${selected.framesEnabled?'Disable frame unlocks':'Enable frame unlocks'}</button>
     <button class="button secondary" type="button" onclick="saveCertificateAction(this,{action:'attestation',section:${selected.id},enabled:${!selected.attestation}})">${selected.attestation?'Disable electronic signature':'Use verified name as electronic signature'}</button>
@@ -236,29 +267,30 @@ function certificateWorkspaceBody(data,params){
   </div>`:'';
   const sectionTitle=selected?.name||(scope==='owned'?'All my classes':facets[0]?.teacher||'Shared classes');
   return `${scopeTabs}<section class="scholar-panel scholar-award-section"><h2>${escapeHtml(sectionTitle)}</h2>
-    ${scope==='owned'&&selected?`<a href="${link({section:null,page:null})}">All my classes</a>`:''}
-    ${scope==='shared'&&faculty?`<a href="${link({section:null,faculty:null,page:null})}">Back to shared faculty</a>`:''}
+    ${scope==='owned'&&selected?`<a href="${link({section:null,page:null,search:null})}">All my classes</a>`:''}
+    ${scope==='shared'&&faculty?selected?`<a href="${link({section:null,page:null,search:null})}">Back to ${escapeHtml(selected.teacher)}’s classes</a>`:
+      `<a href="${link({section:null,faculty:null,page:null,search:null})}">Back to shared faculty</a>`:''}
     ${selected?'':`<div class="class-faculty-list">${directory||'<p>No classes available.</p>'}</div>`}
     ${settings}
-    <details><summary>Frame designs and milestones</summary><ul class="scholar-frame-rules">${data.frames.map(item=>`<li>${avatarMarkup({name:'Scholar',frameId:item.id,frameArtwork:item.artwork})}<span>${escapeHtml(item.name)}<br><small>${item.milestone?item.milestone+' verified quests':'Approved enrollment'}</small></span></li>`).join('')}</ul></details>
   </section>
-  ${scope==='owned'||selected?`<section class="scholar-panel scholar-award-section"><nav class="hall-tabs" aria-label="Certificate views"><a class="button secondary" href="${link({view:null,page:null})}" ${history?'':'aria-current="page"'}>Recipients</a><a class="button secondary" href="${link({view:'history',page:null})}" ${history?'aria-current="page"':''}>Issuance history</a></nav>
+    ${scope==='owned'||selected?`<section class="scholar-panel scholar-award-section"><h2>${history?'Issuance history':'Recipients'}</h2>
     <form class="hall-search" onsubmit="searchCertificateWorkspace(event)"><div>${portalSearch({id:'certificate-search',name:'search',label:'Search students',value:params.get('search')||'',maxlength:100})}<button class="button secondary">Search</button></div></form>
-    ${!history&&data.templates?.length?`<label class="form-field"><span>Preview template</span><select onchange="selectCertificatePreviewTemplate(this.value)"><option value="">Current published template</option>${data.templates.map(t=>`<option value="${Number(t.version)}">Version ${Number(t.version)} · ${escapeHtml(t.heading)}${t.available?'':' (unpublished)'}</option>`).join('')}</select></label>`:''}
-    <div class="scholar-award-rows">${rows.slice(0,25).map(row=>history?certificateHistoryRow(row,data):certificateRecipientRow(row,data)).join('')||emptyState(history?'No certificates found':'No students found','Try another class or search.')}</div>
-    ${history?'':`<div class="scholar-award-actions"><button class="button secondary" type="button" onclick="selectVisibleCertificateRecipients()">Select eligible on this page</button><button class="button primary" type="button" onclick="confirmCertificateAction({action:'issue',recipients:[...certificateSelection.values()]})">Issue selected (<span id="certificate-selection-count">${certificateSelection.size}</span>)</button></div>`}
+    ${!history&&data.templates?.length?`<label class="form-field scholar-template-selection"><span>Preview template</span><select onchange="selectCertificatePreviewTemplate(this.value)"><option value="">Current published template</option>${data.templates.map(t=>`<option value="${Number(t.version)}"${String(t.version)===params.get('template')?' selected':''}>Version ${Number(t.version)} · ${escapeHtml(t.heading)}${t.available?'':' (unpublished)'}</option>`).join('')}</select></label>`:''}
+    <div class="scholar-award-rows">${rows.slice(0,25).map(row=>history?certificateHistoryRow(row,data):certificateRecipientRow(row,data,params.get('template'))).join('')||emptyState(history?'No certificates found':'No students found','Try another class or search.')}</div>
+    ${history||scope==='shared'?'':`<div class="scholar-award-actions"><button class="button secondary" type="button" onclick="selectVisibleCertificateRecipients()">Select eligible on this page</button><button class="button primary" id="certificate-issue" type="button" ${certificateSelection.size?'':'disabled'} onclick="confirmCertificateAction({action:'issue',recipients:[...certificateSelection.values()]})"><span>Issue selected (<span id="certificate-selection-count">${certificateSelection.size}</span>)</span></button></div>`}
     <nav class="hall-pagination" aria-label="Certificate results">${page>1?`<a class="button secondary" href="${link({page:page-1})}">Previous</a>`:''}${rows.length>25?`<a class="button secondary" href="${link({page:page+1})}">Next</a>`:''}</nav>
   </section>`:''}`;
 }
 
-function certificateRecipientRow(row,data){
+function certificateRecipientRow(row,data,requestedTemplate){
   const section=data.sections.find(item=>item.id===row.section);
   const key=`${row.section}:${row.student}`;
   const status=row.active?'Issued':row.eligible?'Eligible · awaiting issuance':`${row.verified}/24 verified`;
+  const template=data.templates?.find(item=>String(item.version)===requestedTemplate);
   return `<div class="scholar-certificate-row">
     ${section.owned&&row.eligible&&!row.active?`<input type="checkbox" data-certificate-selection="${key}" aria-label="Select ${escapeHtml(row.name)} in ${escapeHtml(section.name)}" ${certificateSelection.has(key)?'checked':''} onchange="pickCertificateRecipient(this)">`:''}
     ${avatarMarkup({name:row.name,frameId:row.frame,frameArtwork:row.artwork})}<span><strong>${escapeHtml(row.name)}</strong><br><small>${escapeHtml(section.name)} · ${status}</small></span>
-    ${section.owned&&row.eligible&&!row.active?`<a class="button secondary" data-certificate-preview href="/api/teacher/certificates?section=${row.section}&amp;student=${row.student}" target="_blank" rel="noopener">Preview</a>`:''}
+    ${section.owned&&row.eligible&&!row.active?`<a class="button secondary" data-certificate-preview href="/api/teacher/certificates?section=${row.section}&amp;student=${row.student}${template?'&amp;template='+Number(template.version):''}" target="_blank" rel="noopener">Preview</a>`:''}
   </div>`;
 }
 
@@ -273,12 +305,14 @@ function selectCertificatePreviewTemplate(version){
 
 function certificateHistoryRow(row,data){
   const section=data.sections.find(item=>item.id===row.section_id);
+  const reissue=new URLSearchParams({workspace:'certificates',section:row.section_id,search:row.recipient.slice(0,100)});
   return `<div class="scholar-certificate-row"><span><strong>${escapeHtml(row.recipient)}</strong><br>
     <small>${escapeHtml(row.section_name)} · ${escapeHtml(row.term)} · ${formatDate(row.issued_at)} · ${row.revoked_at?'Revoked':row.needs_review?'Issued · review required':'Issued'}</small>
     ${row.reason?`<br><small>${escapeHtml(row.reason)}</small>`:''}${row.replaces?`<br><small>Replaces ${escapeHtml(row.replaces)}</small>`:''}</span>
     ${section?.owned&&row.public_visible?`<button class="button secondary" type="button" data-publication="${row.id}" data-withdraw="true">Withdraw public access</button>`:
       section?.owned&&data.publicVerificationEnabled&&!row.revoked_at?`<button class="button secondary" type="button" data-publication="${row.id}">Approve public verification</button>`:''}
     <a class="button secondary" href="#leaderboard?certificate=${row.id}">Faculty verification</a>
+    ${row.revoked_at&&section?.owned?`<a class="button secondary" href="#leaderboard?${escapeHtml(reissue.toString())}">Find recipient to reissue</a>`:''}
     ${row.revoked_at?'':`<a class="button secondary" href="/api/certificates/${row.id}" target="_blank" rel="noopener">View PDF</a>${section?.owned?`<button class="button secondary" type="button" onclick="confirmCertificateAction({action:'revoke',id:'${row.id}'})">Revoke</button>`:''}`}
   </div>`;
 }
@@ -315,6 +349,7 @@ function pickCertificateRecipient(input){
   if(input.checked)certificateSelection.set(key,{section:Number(section),student});
   else certificateSelection.delete(key);
   document.getElementById('certificate-selection-count').textContent=certificateSelection.size;
+  document.getElementById('certificate-issue').disabled=!certificateSelection.size;
 }
 
 function selectVisibleCertificateRecipients(){
