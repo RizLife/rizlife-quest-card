@@ -9,7 +9,7 @@ const schema = readFileSync(new URL('../supabase/schema.sql', import.meta.url), 
 
 test('active join codes are validated by revocation rather than time', () => {
   const start = server.indexOf('async function validJoinCode(');
-  const end = server.indexOf('async function inviteStudentAccount(', start);
+  const end = server.indexOf('async function handleApi(', start);
   const source = server.slice(start, end);
 
   assert.match(source, /is\('revoked_at',null\)/);

@@ -89,6 +89,12 @@ test('hidden workspaces do not poll', async () => {
   await app.refresh();
   assert.equal(app.requests, 0);
 });
+test('unchanged student metadata avoids downloading the Quest Card; publication changes invalidate it',async()=>{
+ const app=workspace('student');app.setResponse({'/me':{user:app.state.user},'/student/classes':{classes:[]}});
+ await vm.runInContext('refreshLiveData({metadataOnly:true})',app.context);assert.equal(app.requests,2);
+ app.setResponse({'/me':{user:app.state.user},'/student/classes':{classes:[{id:1,questCount:1,questRevision:100}]},'/student/card':{quests:[{id:1,title:'Changed instructions'}]}});
+ await vm.runInContext('refreshLiveData({metadataOnly:true})',app.context);assert.equal(app.requests,5);assert.equal(app.state.student.quests[0].title,'Changed instructions');
+});
 
 test('new profile data waits for typing to finish before updating the view', async () => {
   const app = workspace('student');

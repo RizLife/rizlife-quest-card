@@ -1,0 +1,54 @@
+# RizLife term and evidence storage readiness
+
+For the local implementation and staging checklist, see [Academic lifecycle and evidence cleanup readiness](academic-lifecycle-rollout.md).
+
+**Release decision. Hold the automatic cleanup rollout.** The checked-out application contains a manual class deletion path. The workspace and available Git branches contain no automatic term expiration, persisted academic grace period, archive transition, scheduled worker, or retention executor. The earlier local enrollment and evidence migrations are present and testable independently. Neither migration provides automatic cleanup. A Supabase Dashboard job configured outside Git was outside this local verification.
+
+## What the repository implements today
+
+| Scenario | Verified behavior or remaining gap |
+|---|---|
+| Manual Delete class | The API requires an active faculty owner and typed confirmation. The service-only RPC checks ownership again, rejects pending registrations, and deletes the section with cascading coursework and enrollment rows. It returns only image paths matching the old UUID filename pattern. The API then tries to remove those objects in batches. |
+| Hash-addressed images | The filename matcher excludes new `sha256-…` paths and older UUID-plus-hash paths. A disposable database run confirmed that the class and its submission rows disappeared while a hash-addressed object remained. |
+| Protected references | The delete RPC did not check surviving references. It returned a legacy object path still referenced by another section in the disposable fixture. The app would send that path to Storage. New same-student, same-quest reuse and the pending evidence insert guard limit new references, but existing legacy rows still need protection. |
+| Storage API failure | The class deletion commits first. A failed Storage call sets `cleanupPending` in the response, with no durable retry record. The response cannot guarantee that all eligible files were reclaimed. |
+| Upload or save failure | A failed upload may leave no object, or an uploaded object may survive a failed or ambiguous attempt insert. The same bytes are reusable on retry. Reconciliation must wait for the save or retry window, since a concurrent successful attempt may reference the object. |
+| Replaced evidence | Earlier attempts keep their image references. These objects belong to academic history, even if they are absent from the latest submission. Identical bytes within one student and quest can share a physical object. |
+| Student cleanup | Withdrawing an enrollment preserves submissions. Historical preview access still requires current enrollment under the existing endpoint. In the fixture, deleting the auth user cascaded the remaining profile and submissions while leaving both Storage objects. Avatar references would need separate reconciliation against profiles. |
+| Certificates and academic history | The certificate issuance and public verification records survived synthetic section and auth user deletions, and the verification lookup returned the same result. That establishes preservation of stored issuance and published verification records. Student download access still depends on an account, and faculty history access depends on authorization. Review snapshots can survive class deletion, but coursework and submissions cannot. Manual class deletion is unsuitable for academic archival. |
+
+The prepared-evidence browser flow, failed-upload retry, faculty historical preview, and certificate settings were preserved. The repository’s pending insert guard checks ownership of new image paths and the presence of the private Storage object. Existing bundle and policy behavior was reviewed without adding any cleanup code or changing the application. See the [evidence storage audit](evidence-storage-audit.md), [class delete RPC](../supabase/campus-faculty-review-migration.sql), and [pending evidence safety migration](../supabase/evidence-storage-safety-migration.sql).
+
+## Authorization and deletion safety
+
+The evidence bucket is configured as private. The server handles upload and signing through the service role, and the app scopes evidence access to the authorized student or faculty reviewer. The Microsoft-session migration adds a restrictive authenticated Storage policy. A private bucket and restrictive policy alone do not establish the complete set of live permissions, since separately configured permissive policies may exist. Before enabling a worker, verify the deployed Storage policies and grants in staging or through approved read-only catalog access. Exercise negative cases for anonymous users, students, faculty reviewers, wrong owners, and expired sessions. The disposable fixture checks the declared bucket privacy, unauthorized owner RPC call, and denied direct invocation of the deletion and certificate verification RPCs by browser roles. The evidence and enrollment suites cover their existing authorization boundaries.
+
+Keep the **seven-day academic grace period** as the intended availability window. Storage eligibility requires a separate institutional retention decision. Until such a policy is configured, elapsed time alone must never authorize evidence deletion. The modeled expiration process required archival, finalization, elapsed grace, a separate approved cutoff, and no remaining protected reference. The model is test code and has no production entry point.
+
+The minimum implementation needed for safe storage recycling is a durable list of candidates with retry state and an execution-time check against all attempts, active terms, appeals, legal or administrative holds, and any other retained references. Before removal, prevent new references during the reclaim transition. Delete only through the Storage API, then reconcile the result against metadata and keep the audit result and required academic history. An orphan scan needs provenance and an approved cutoff before it can progress from inventory to removal. Unknown file ownership, missing metadata, and failed checks should leave the file for review. The existing manual delete action needs a safeguard for sections with academic history, plus a defined archival path. [Supabase Storage deletion guidance](https://supabase.com/docs/guides/storage/management/delete-objects)
+
+## Two consecutive terms at 300 students each
+
+The [local verification test](../tests/term-storage-readiness.test.mjs) runs the existing delete RPC in disposable PostgreSQL and separately runs a deterministic two-cohort simulation in memory. The simulator assumes 12 image-bearing activities per student, 150 KB per image, 25% additional image attempts and 20% reuse among those attempts. The 12 activities are a capacity input. Only five quest definitions are published in the available inventory. Quests 6–24 remain unspecified. Existing section and quest IDs and mixed evidence types can support future assignments without redesigning object storage.
+
+| Stage | Modeled occupied file storage |
+|---|---:|
+| Term 1 concludes | 668 MB, including 648 MB of evidence |
+| Half of Term 2’s evidence arrives before Term 1 is eligible | 1,007 MB |
+| All Term 2 evidence arrives before eligible cleanup | 1,331 MB |
+| Term 2 is full after modeled cleanup, with two Term 1 objects protected | 683.3 MB, including avatars for both cohorts and one shared allowance |
+
+The model creates 4,500 image attempts and 4,320 distinct images per cohort. It covers an abandoned upload, replacement versions, reused bytes, an active reference to an older file, a retention hold, and a failed removal retried after a fresh eligibility check. It preserves academic attempt history, and blocks deletion before grace ends, without an authorized retention cutoff, before the cutoff, or without archival and finalization. The half-overlap figure already exceeds the conservative 1,000 MB planning interpretation of the Free Plan’s 1 GB quota. These results are capacity calculations and fixture behavior. Production capacity depends on actual student uploads, detailed-image frequency, retries, retained files, avatar growth, other projects’ usage where applicable, and the overlap calendar. [Supabase Free Plan limits](https://supabase.com/pricing)
+
+At 250 and 300 students, the same assumptions yield approximately **558 MB and 668 MB** per term. At 300 students with 12 image-bearing activities, about **157 KB per stored image on average** is the upper bound for 700 MB including the term’s other files. Keep the existing quality exception for dense text and measure the real mix. If the curriculum or measured averages exceed the budget, use institution-approved evidence links where academically sufficient and control overlap before depending on reclamation. No reclaimed space is available simply because a term has ended.
+
+## Approval decisions and verification
+
+All **239 automated tests** and the syntax checks passed. Both local Vercel production builds passed. Loopback browser checks passed for evidence upload and reuse, faculty history, enrollment, class navigation, task publishing and review, and Scholar navigation. Logs are in `.openai/term-readiness/`. Browser and database tests used synthetic data. Live Storage deletion and the complete set of deployed Storage policies were outside this local verification.
+
+- **Evidence safety migration.** The prior migration is additive and passed disposable checks for new evidence references. It can be reviewed as a standalone database guard. Confirm the production prerequisites and run staging smoke tests before applying it. It does not close the manual deletion or orphan reconciliation gaps.
+- **Enrollment migration.** Keep its rollout separate and follow the existing [intelligent enrollment review](intelligent-enrollment-release.md). Independent transaction sessions and live smoke tests remain outstanding from that review.
+- **Lifecycle and cleanup.** Confirm the expected implementation source if it exists outside this checkout. Approval to ship an automatic cleanup path requires the actual migration and worker to be reviewed, including staging overlap, concurrent submissions, worker interruption, retries, and post-cleanup verification of protected objects. Keep automatic cleanup inactive until these conditions are met.
+- **Institutional decisions.** Approve the evidence retention duration and start event, hold and appeal procedures, academic record and evidence classes to retain, authorized actors, archived review and certificate access, backup/export rules, and the allowed overlap between cohorts. Confirm the evidence requirements for slots 6–24 and how to handle a projected quota breach without weakening readability.
+
+This work is local and uncommitted. Only synthetic fixture records and simulated objects were removed. Production migration, deployment and cleanup require explicit approval.

@@ -2,6 +2,7 @@
 // API data while visible. Local tabs receive a change signal immediately.
 const liveChannel = 'BroadcastChannel' in window ? new BroadcastChannel('rizlife-changes') : null;
 let liveInFlight = false;
+let livePromise;
 let livePendingRender = false;
 let liveMutationEpoch = 0;
 let liveLastRender = Date.now();
@@ -38,7 +39,12 @@ function flushLiveRender() {
   window.scrollTo(0, scroll);
 }
 
-async function refreshLiveData() {
+function refreshLiveData(options){
+  if(livePromise)return livePromise;
+  livePromise=refreshLiveDataNow(options).finally(()=>{livePromise=null;});
+  return livePromise;
+}
+async function refreshLiveDataNow({metadataOnly=false}={}) {
   if (typeof state === 'undefined') return;
   if (liveInFlight || !state.user || document.hidden || document.querySelector('#modal, #profile-crop-layer')) return;
   if(state.user.role==='teacher'&&state.page==='leaderboard'){
@@ -53,10 +59,13 @@ async function refreshLiveData() {
   try {
     let nextUser, nextStudent, nextClasses, nextSections, nextTeacher, nextTasks;
     if (state.user.role === 'student') {
-      const results = await Promise.all([api('/me'), api('/student/card'), api('/student/classes')]);
+      const results = await Promise.all([api('/me'), api('/student/classes')]);
       nextUser = results[0].user;
-      nextStudent = results[1];
-      nextClasses = results[2];
+      nextClasses = results[1];
+      const signature=data=>JSON.stringify((data?.classes||[]).map(c=>[c.id,c.questRevision||0,c.questCount,c.myProgress?.verified]));
+      // Review-cursor changes request a full refresh. The periodic fallback only
+      // reloads long instructions/evidence when class/quest/progress metadata changes.
+      nextStudent=!metadataOnly||!state.student||signature(nextClasses)!==signature(state.studentClasses)?await api('/student/card'):state.student;
     } else {
       const results = await Promise.all([api('/me'), api('/teacher/sections')]);
       nextUser = results[0].user;
@@ -108,6 +117,7 @@ async function refreshLiveData() {
       if (nextTasks) state.tasks = nextTasks;
       else state.tasks = null;
     }
+    if(typeof refreshEnrollmentWorkspace==='function')refreshEnrollmentWorkspace();
     if (changed || Date.now() - liveLastRender > 30 * 60 * 1000) {
       livePendingRender = true;
       flushLiveRender();
@@ -136,8 +146,4 @@ window.addEventListener('storage', event => {
     try { onLiveMessage(JSON.parse(event.newValue)); } catch {}
   }
 });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshLiveData(); });
-window.addEventListener('focus', refreshLiveData);
 document.addEventListener('focusout', () => setTimeout(flushLiveRender, 0));
-window.addEventListener('online', refreshLiveData);
-setInterval(refreshLiveData, 30000);

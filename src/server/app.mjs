@@ -1,3 +1,6 @@
+import { academicLifecycleRequest, lifecycleRpc, permanentDeletionEnabled } from './academic-lifecycle.mjs';
+import {createEvidenceSigner,validateEvidenceImage,storeEvidenceImage,reusableEvidence,sameEvidenceAttempt} from './evidence-storage.mjs';
+import {enrollmentRequest,enrollmentRpc,requestAdditionalClass,legacyEnrollmentDecision} from './enrollment.mjs';
 import {evidencePolicy,validateEvidence} from './evidence-policy.mjs';
 import {runAssistant} from './assistant.mjs';
 import {readLeaderboard,leaderboardSettings,facultyLeaderboardAnswer} from './leaderboard.mjs';
@@ -18,7 +21,7 @@ import { createAuthorizer } from './auth.mjs';
 import { requirePortalAccount, requirePortalRoute } from './portal.mjs';
 import { microsoftAuth, sessionClaims } from './microsoft-auth.mjs';
 import { HttpError, getCookies, parseJsonBody as parseBody, sendJson as send } from './http.mjs';
-import { emailAddress, httpUrl, requiredText as assertText, manualEnrollmentFields, studentProfileFields } from './validation.mjs';
+import { emailAddress, httpUrl, requiredText as assertText, studentProfileFields } from './validation.mjs';
 
 const root = config.publicDirectory;
 const access = facultyAccess(admin);
@@ -28,7 +31,6 @@ const authOptions = {portal:config.portal, microsoftStudentSignIn:microsoft.enab
 const loginAttempts = new Map();
 const assistantAttempts = new Map();
 const assistantInFlight = new Set();
-const evidenceBucket = 'submission-evidence';
 const avatarBucket = 'profile-avatars';
 const imageTypes = new Map([
   ['image/jpeg', 'jpg'],
@@ -145,18 +147,7 @@ function limitAssistant(userId, paging=false) {
   assistantAttempts.set(key, attempts);
 }
 
-async function addEvidenceUrls(rows) {
-  const imageRows = rows.filter((row) => row.evidence_type === 'image' && row.evidence && !/^https?:\/\//i.test(row.evidence));
-  if (!imageRows.length) return rows;
-  const paths = [...new Set(imageRows.map((row) => row.evidence))];
-  const { data, error } = await admin.storage.from(evidenceBucket).createSignedUrls(paths, 3600);
-  if (error) throw error;
-  const urls = new Map(paths.map((path, index) => [path, data[index]?.signedUrl || null]));
-  return rows.map((row) => ({
-    ...row,
-    evidence_url: row.evidence_type === 'image' ? (/^https?:\/\//i.test(row.evidence) ? row.evidence : urls.get(row.evidence) || null) : null,
-  }));
-}
+const addEvidenceUrls=createEvidenceSigner(admin);
 
 async function latestSubmissions(studentId=null,allowedQuestIds=null) {
   if(allowedQuestIds&&!allowedQuestIds.length)return [];
@@ -185,7 +176,7 @@ async function latestSubmissions(studentId=null,allowedQuestIds=null) {
 async function studentCard(studentId, allowedSectionIds=null) {
   let sectionIds=allowedSectionIds;
   if (!sectionIds) {
-    const { data:enrollments, error:enrollmentError } = await admin.from('section_students').select('section_id').eq('student_id',studentId);
+    const { data:enrollments, error:enrollmentError } = await admin.from('section_students').select('section_id,sections!inner(active)').eq('student_id',studentId).eq('sections.active',true);
     if (enrollmentError) throw enrollmentError;
     sectionIds = enrollments.map(row=>row.section_id);
   }
@@ -302,43 +293,6 @@ async function validJoinCode(value) {
   return { ...data, section };
 }
 
-async function inviteStudentAccount(email, name, sectionIds, studentNumber=null) {
-  const uniqueSectionIds = [...new Set(sectionIds.map(Number).filter(Boolean))];
-  const {data:sections,error:sectionError}=await admin.from('sections').select('id,name').in('id',uniqueSectionIds).eq('active',true).order('name');
-  if (sectionError) throw sectionError;
-  if (sections.length!==uniqueSectionIds.length) throw new HttpError(400,'One or more selected sections are not available.');
-  const sectionNames=sections.map(section=>section.name);
-  const { data:created,error:createError } = await admin.auth.admin.generateLink({type:'invite',email,options:{
-    data:{name,role:'student',section_names:sectionNames.join(', ')},redirectTo:`${config.studentAppUrl}/accept-invite`
-  }});
-  if (createError?.code==='email_exists'||createError?.code==='user_already_exists')
-    throw new HttpError(409,'This school email already has an account.');
-  if (createError) throw new HttpError(400,createError.message);
-function questDescription(value) {
-  const text=String(value??'');
-  assertText(text,'Instructions',2000);
-  if(text.length>2000)throw new HttpError(400,'Instructions are too long.');
-  return text;
-}
-
-  let profileCreated=false;
-  try {
-    const { error:profileError } = await admin.from('profiles').insert({id:created.user.id,name,role:'student',student_number:studentNumber||null});
-    if (profileError) throw profileError;
-    profileCreated=true;
-    const enrollments = uniqueSectionIds.map(sectionId=>({section_id:sectionId,student_id:created.user.id}));
-    const { error:enrollmentError } = await admin.from('section_students').insert(enrollments);
-    if (enrollmentError) throw enrollmentError;
-  } catch(error) {
-    if(profileCreated)await admin.auth.admin.deleteUser(created.user.id);
-    if(error.code==='23505')throw new HttpError(409,'This student ID or school email is already in use.');
-    throw error;
-  }
-  const actionLink=created.properties?.action_link;
-  if(!actionLink)throw new HttpError(500,'The secure invitation link could not be generated.');
-  return {...created.user,invitationUrl:`${config.studentAppUrl}/accept-invite?confirmation_url=${encodeURIComponent(actionLink)}`,sectionNames};
-}
-
 async function handleApi(req, res, url) {
   const path = url.pathname;
   enforceSameOrigin(req);
@@ -346,6 +300,9 @@ async function handleApi(req, res, url) {
   if(path==='/api/certificates/public-verify'&&config.portal!=='student')return verifyPublicCertificate({req,res,admin});
   if(['/api/student/rewards','/api/student/rewards/help','/api/teacher/certificates','/api/teacher/rewards-catalog'].includes(path)||/^\/api\/certificates\/[0-9a-f-]{36}(?:\/verify)?$/i.test(path))
     return scholarRewardsRequest({req,res,url,path,admin,requireUser,config});
+
+  if(await academicLifecycleRequest({req,res,url,admin,requireUser,portal:config.portal}))return;
+  if(await enrollmentRequest({req,res,url,admin,requireUser,requireOwnedSection}))return;
 
   if (req.method === 'GET' && path === '/api/auth/options') {
     return send(res, 200, authOptions);
@@ -525,7 +482,7 @@ async function handleApi(req, res, url) {
         sessionRefreshAvailable:Boolean(getCookies(req).rizlife_refresh),
       });
     }
-    return send(res, 200, { ...authOptions, user:{ id:user.id, name:user.name, email:user.email, role:user.role, avatarUrl:await signedAvatarUrl(user.avatar_path) } });
+    return send(res, 200, { ...authOptions, permanentDeletionEnabled:user.role==='teacher' && permanentDeletionEnabled(), user:{ id:user.id, name:user.name, email:user.email, role:user.role, avatarUrl:await signedAvatarUrl(user.avatar_path) } });
   }
 
   if (req.method === 'GET' && path === '/api/profile') {
@@ -597,13 +554,15 @@ async function handleApi(req, res, url) {
     const user = await requireUser(req, 'student');
     const { data:ownEnrollments, error:ownEnrollmentError } = await admin.from('section_students').select('section_id').eq('student_id', user.id);
     if (ownEnrollmentError) throw ownEnrollmentError;
+    const {data:requests,error:requestError}=await admin.from('pending_student_requests').select('id,status,created_at,sections(name)').eq('student_id',user.id).neq('status','approved').order('created_at',{ascending:false}).limit(100);
+    if(requestError)throw requestError;
     const sectionIds = ownEnrollments.map(row => row.section_id);
-    if (!sectionIds.length) return send(res, 200, { classes:[] });
+    if (!sectionIds.length) return send(res, 200, { classes:[],requests });
 
     const [{ data:sections, error:sectionError }, { data:enrollments, error:enrollmentError }, { data:quests, error:questError }] = await Promise.all([
       admin.from('sections').select('id,name,teacher_id').in('id',sectionIds).eq('active',true).order('name'),
       admin.from('section_students').select('section_id,student_id').in('section_id',sectionIds),
-      admin.from('quests').select('id,section_id').in('section_id',sectionIds).eq('active',true).order('id'),
+      admin.from('quests').select('id,section_id,updated_at').in('section_id',sectionIds).eq('active',true).order('id'),
     ]);
     if (sectionError || enrollmentError || questError) throw sectionError || enrollmentError || questError;
 
@@ -641,12 +600,13 @@ async function handleApi(req, res, url) {
         name:section.name,
         teacherName:teacherMap.get(section.teacher_id) || 'Teacher',
         questCount:classQuestIds.length,
+        questRevision:Math.max(0,...quests.filter(quest=>Number(quest.section_id)===Number(section.id)).map(quest=>Date.parse(quest.updated_at)||0)),
         classmateCount:classmates.length,
         myProgress:{ verified, total:classQuestIds.length, percent:classQuestIds.length ? Math.round(verified/classQuestIds.length*100) : 0 },
         classmates,
       };
     });
-    return send(res, 200, { classes });
+    return send(res, 200, { classes,requests });
   }
 
   const submitMatch = path.match(/^\/api\/quests\/(\d+)\/submit$/);
@@ -657,47 +617,35 @@ async function handleApi(req, res, url) {
     if (!quest) throw new HttpError(404, 'Task not found.');
     const { data:enrollment } = await admin.from('section_students').select('student_id').eq('section_id',quest.section_id).eq('student_id',user.id).maybeSingle();
     if (!enrollment) throw new HttpError(403, 'You are not enrolled in this task’s class.');
-    const {data:current,error:currentError}=await admin.from('submissions').select('id,status,evidence,evidence_type').eq('student_id',user.id).eq('quest_id',questId).order('id',{ascending:false}).limit(1).maybeSingle();if(currentError)throw currentError;
-    if (current && current.status !== 'rejected') throw new HttpError(409, 'This task already has an active submission.');
-    const body = await parseBody(req);
+    const {data:current,error:currentError}=await admin.from('submissions').select('*').eq('student_id',user.id).eq('quest_id',questId).order('id',{ascending:false}).limit(1).maybeSingle();if(currentError)throw currentError;
+    const body = await parseBody(req,900000);
     validateEvidence(quest.evidence_policy,body);
-    const evidenceType = String(body.type || '');
-    if (!['link','text','image'].includes(evidenceType)) throw new HttpError(400, 'Choose a valid evidence type.');
+    const evidenceType=String(body.type||'');
+    if(!['link','text','image'].includes(evidenceType))throw new HttpError(400,'Choose a valid evidence type.');
+    const proofLink=body.proofLink?httpUrl(body.proofLink):'';
     let evidence;
-    let uploadedPath = null;
-    if (evidenceType === 'image') {
-      const image = body.image || {};
-      const mimeType = String(image.type || '').toLowerCase();
-      const extension = imageTypes.get(mimeType);
-      if (!extension) throw new HttpError(400, 'Upload a JPG, PNG, or WebP image.');
-      const encoded = String(image.data || '').replace(/^data:[^;]+;base64,/, '');
-      let buffer;
-      try { buffer = Buffer.from(encoded, 'base64'); } catch { throw new HttpError(400, 'The image could not be read.'); }
-      if (!buffer.length || buffer.length > 600 * 1024) throw new HttpError(400, 'Image evidence must be 600 KB or smaller after compression.');
-      if (!matchesImageSignature(buffer, mimeType)) throw new HttpError(400, 'The uploaded file does not match its image type.');
-      let dimensions;
-      try { dimensions=imageSize(buffer); } catch { throw new HttpError(400,'The image could not be read.'); }
-      if(!dimensions.width||!dimensions.height||Math.max(dimensions.width,dimensions.height)>1800)
-        throw new HttpError(400,'Image evidence must fit within 1800 pixels on each side.');
-      const digest=createHash('sha256').update(buffer).digest('hex');
-      const suffix=`-${digest}.${extension}`;
-      if(current?.evidence_type==='image'&&current.evidence?.startsWith(`${user.id}/${questId}/`)&&current.evidence.endsWith(suffix)){
-        evidence=current.evidence;
-      }else{
-        uploadedPath = `${user.id}/${questId}/${randomUUID()}${suffix}`;
-        const {error:uploadError}=await admin.storage.from(evidenceBucket).upload(uploadedPath,buffer,{contentType:mimeType,upsert:false});
-        if(uploadError)throw new HttpError(500,'The image upload failed. Please try again.');
-        evidence=uploadedPath;
-      }
-    } else {
-      evidence = assertText(body.evidence, 'Evidence');
-      if (evidenceType === 'link') httpUrl(evidence);
+    if(evidenceType==='image'){
+      if(body.image){
+        const image=validateEvidenceImage(body.image),suffix='-'+image.digest+'.'+image.extension;
+        if(current&&current.status!=='rejected'&&current.evidence_type==='image'&&current.evidence.startsWith(user.id+'/'+questId+'/')&&current.evidence.endsWith(suffix))evidence=current.evidence;
+        else if(current&&current.status!=='rejected')throw new HttpError(409,'This quest already has pending or completed work.');
+        else evidence=(await storeEvidenceImage(admin,user.id,questId,body.image,path=>lifecycleRpc(admin,'evidence_reserve_upload',{p_path:path}))).path;
+      }else evidence=await reusableEvidence(admin,user.id,questId,body.reuseImageFrom);
+    }else{evidence=assertText(body.evidence,'Evidence');if(evidenceType==='link')httpUrl(evidence);}
+    if(current&&current.status!=='rejected'){
+      if(!sameEvidenceAttempt(current,evidenceType,evidence,proofLink))throw new HttpError(409,'This quest already has pending or completed work.');
+      const [saved]=await addEvidenceUrls([current]);return send(res,200,{ok:true,replayed:true,submission:saved});
     }
-    const { data:submission, error } = await admin.from('submissions').insert({ student_id:user.id, quest_id:questId, evidence_type:evidenceType, evidence, ...(body.proofLink?{proof_link:httpUrl(body.proofLink)}:{}) }).select('*').single();
-    if (error) {
-      if (uploadedPath) await admin.storage.from(evidenceBucket).remove([uploadedPath]);
-      if (error.code === '23505') throw new HttpError(409, 'This quest already has pending or completed work. Refresh your Quest Card.');
-      throw error;
+    let {data:submission,error}=await admin.from('submissions').insert({student_id:user.id,quest_id:questId,evidence_type:evidenceType,evidence,...(proofLink?{proof_link:proofLink}:{})}).select('*').single();
+    if(error){
+      // Object deletion is unsafe here: another concurrent request may already
+      // reference this immutable image, or the insert may have committed before
+      // a network error. Leave reference-aware cleanup to an approved policy.
+      if(error.code==='23505'){
+        const latest=await admin.from('submissions').select('*').eq('student_id',user.id).eq('quest_id',questId).order('id',{ascending:false}).limit(1).maybeSingle();
+        if(!latest.error&&sameEvidenceAttempt(latest.data,evidenceType,evidence,proofLink))submission=latest.data;
+        else throw new HttpError(409,'This quest already has pending or completed work. Refresh your Quest Card.');
+      }else throw error;
     }
     let savedSubmission = submission;
     if (evidenceType === 'image') {
@@ -756,23 +704,12 @@ async function handleApi(req, res, url) {
 
   if (req.method === 'DELETE' && sectionMatch) {
     const teacher = await requireUser(req,'teacher');
+    if (!permanentDeletionEnabled()) throw new HttpError(403,'Permanent class deletion is disabled. Eligible classes can be archived in Academic lifecycle.');
     const section = await requireOwnedSection(teacher.id,sectionMatch[1]);
     const body=await parseBody(req);
     if(body.confirmation!=='CONFIRM')throw new HttpError(400,'Type CONFIRM to delete this class.');
-    const {data:paths,error}=await admin.rpc('delete_owned_class',{p_actor:teacher.id,p_section:section.id});
-    if(error?.code==='55000')throw new HttpError(409,'Resolve pending registrations before deleting this class.');
-    if(error?.code==='P0002')throw new HttpError(404,'Class not found.');
-    if(error?.code==='42501')throw new HttpError(403,'Active faculty access is required.');
-    if(['PGRST202','42883'].includes(error?.code))throw new HttpError(503,'Class deletion requires the latest RizLife database migration.');
-    if (error) throw error;
-    let cleanupPending=false;
-    for(let offset=0;offset<paths.length;offset+=100){
-      try{
-        const result=await admin.storage.from(evidenceBucket).remove(paths.slice(offset,offset+100));
-        cleanupPending ||= Boolean(result.error);
-      }catch{cleanupPending=true;}
-    }
-    return send(res,200,{ok:true,cleanupPending});
+    await lifecycleRpc(admin,'lifecycle_delete_empty_class',{p_actor:teacher.id,p_section:section.id});
+    return send(res,200,{ok:true});
   }
 
   const teacherJoinCodeMatch = path.match(/^\/api\/teacher\/sections\/(\d+)\/join-code$/);
@@ -797,86 +734,21 @@ async function handleApi(req, res, url) {
   if (req.method === 'PATCH' && registrationRequestMatch) {
     const teacher = await requireUser(req,'teacher');
     const section = await requireOwnedSection(teacher.id,registrationRequestMatch[1]);
-    const requestId = Number(registrationRequestMatch[2]), body=await parseBody(req), decision=String(body.decision||'');
-    if (!['approved','rejected'].includes(decision)) throw new HttpError(400,'Choose approve or reject.');
-    const { data:request, error:requestError } = await admin.from('pending_student_requests').select('id,student_id,status').eq('id',requestId).eq('section_id',section.id).maybeSingle();
-    if (requestError) throw requestError;
-    if (!request || request.status!=='pending') throw new HttpError(404,'This registration request is no longer pending.');
-    const reviewed={status:decision,reviewed_by:teacher.id,reviewed_at:new Date().toISOString()};
-    if (decision==='rejected') {
-      const { error } = await admin.auth.admin.deleteUser(request.student_id);
-      if (error) throw error;
-      return send(res,200,{ok:true,status:decision});
-    }
-    const { error:enrollmentError } = await admin.from('section_students').insert({section_id:section.id,student_id:request.student_id});
-    if (enrollmentError && enrollmentError.code!=='23505') throw enrollmentError;
-    const { error:profileError } = await admin.from('profiles').update({active:true}).eq('id',request.student_id).eq('role','student');
-    if (profileError) {
-      if (!enrollmentError) await admin.from('section_students').delete().eq('section_id',section.id).eq('student_id',request.student_id);
-      throw profileError;
-    }
-    const { error:updateError } = await admin.from('pending_student_requests').update(reviewed).eq('id',request.id).eq('status','pending');
-    if (updateError) {
-      await admin.from('profiles').update({active:false}).eq('id',request.student_id);
-      if (!enrollmentError) await admin.from('section_students').delete().eq('section_id',section.id).eq('student_id',request.student_id);
-      throw updateError;
-    }
-    return send(res,200,{ok:true,status:decision});
+    const body=await parseBody(req);
+    if(!['approved','rejected'].includes(body.decision))throw new HttpError(400,'Choose approve or reject.');
+    return send(res,200,await legacyEnrollmentDecision(admin,teacher,section,Number(registrationRequestMatch[2]),body));
   }
 
-  if (req.method === 'POST' && path === '/api/join-codes/redeem') {
-    const student = await requireUser(req, 'student');
-    const body = await parseBody(req);
-    const joinCode = await validJoinCode(body.code), section=joinCode.section;
-    const { error:enrollmentError } = await admin.from('section_students').insert({section_id:section.id,student_id:student.id});
-    if (enrollmentError?.code==='23505') throw new HttpError(409,'You are already enrolled in this class.');
-    if (enrollmentError) throw enrollmentError;
-    return send(res,201,{section:{id:section.id,name:section.name}});
+  if(req.method==='POST'&&path==='/api/join-codes/redeem'){
+    const student=await requireUser(req,'student'),body=await parseBody(req);
+    return send(res,201,await requestAdditionalClass(admin,student,body.code));
   }
 
-  const sectionStudentMatch = path.match(/^\/api\/teacher\/sections\/(\d+)\/students$/);
-  if (req.method === 'POST' && sectionStudentMatch) {
-    const teacher = await requireUser(req,'teacher');
-    const section = await requireOwnedSection(teacher.id,sectionStudentMatch[1]);
-    const body = await parseBody(req);
-    const {email,name,studentNumber}=manualEnrollmentFields(body);
-    const idPattern=studentNumber.replace(/[\\%_]/g,'\\$&');
-    const [{data:users,error:listError},matchingNumbers]=await Promise.all([
-      allAuthUsers(),
-      allRows(()=>admin.from('profiles').select('id,student_number').ilike('student_number',idPattern).order('id'))
-    ]);
-    if (listError) throw listError;
-    const existing = users.users.find(user=>user.email?.toLowerCase()===email);
-    if(matchingNumbers.some(profile=>profile.id!==existing?.id&&profile.student_number.toLowerCase()===studentNumber.toLowerCase()))
-      throw new HttpError(409,'This student ID is already assigned to another account.');
-    if (existing) {
-      const { data:profile,error:profileError } = await admin.from('profiles').select('id,name,role,active,student_number').eq('id',existing.id).maybeSingle();
-      if(profileError)throw profileError;
-      if (!profile || profile.role !== 'student' || !profile.active) throw new HttpError(409,'This email already belongs to another account.');
-      if (profile.student_number && studentNumber.toLowerCase() !== profile.student_number.toLowerCase()) throw new HttpError(409,'The student ID does not match the existing account.');
-      const {data:membership,error:membershipError}=await admin.from('section_students').select('student_id').eq('section_id',section.id).eq('student_id',existing.id).maybeSingle();
-      if(membershipError)throw membershipError;
-      if(membership)throw new HttpError(409,'This student is already enrolled in the class.');
-      let invitationUrl;
-      if (!existing.email_confirmed_at) {
-        const {data:invited,error:inviteError}=await admin.auth.admin.generateLink({type:'invite',email,options:{redirectTo:`${config.studentAppUrl}/accept-invite`}});
-        if(inviteError||invited?.user?.id!==existing.id||!invited?.properties?.action_link)
-          throw new HttpError(409,'This student already has an invitation. Have them accept it before enrolling them in another class.');
-        invitationUrl=`${config.studentAppUrl}/accept-invite?confirmation_url=${encodeURIComponent(invited.properties.action_link)}`;
-      }
-      if (!profile.student_number) {
-        const update=admin.from('profiles').update({student_number:studentNumber}).eq('id',profile.id);
-        const {data:updated,error:updateError}=await (profile.student_number===null?update.is('student_number',null):update.eq('student_number','')).select('id').maybeSingle();
-        if(updateError?.code==='23505'||(!updateError&&!updated))throw new HttpError(409,'The student ID was updated or is already in use. Check it and try again.');
-        if (updateError) throw updateError;
-      }
-      const { error:enrollmentError } = await admin.from('section_students').insert({section_id:section.id,student_id:existing.id});
-      if (enrollmentError?.code==='23505') throw new HttpError(409,'This student is already enrolled in the class.');
-      if (enrollmentError) throw enrollmentError;
-      return send(res,201,{id:existing.id,name:profile.name,email,invitationPrepared:Boolean(invitationUrl),invitationUrl,sectionName:section.name,existing:true});
-    }
-    const invited = await inviteStudentAccount(email,name,[section.id],studentNumber);
-    return send(res,201,{id:invited.id,name,email,invitationPrepared:true,invitationUrl:invited.invitationUrl,sectionName:section.name,existing:false});
+  const sectionStudentMatch=path.match(/^\/api\/teacher\/sections\/(\d+)\/students$/);
+  if(req.method==='POST'&&sectionStudentMatch){
+    const teacher=await requireUser(req,'teacher');
+    await requireOwnedSection(teacher.id,sectionStudentMatch[1]);
+    throw new HttpError(409,'Students must first sign in with Microsoft and request this class. Review their request in Classes > Requests.');
   }
 
   const invitationMatch = path.match(/^\/api\/teacher\/sections\/(\d+)\/students\/([0-9a-f-]+)\/invitation$/i);
@@ -903,9 +775,7 @@ async function handleApi(req, res, url) {
   if (req.method === 'DELETE' && enrollmentMatch) {
     const teacher = await requireUser(req,'teacher');
     const section = await requireOwnedSection(teacher.id,enrollmentMatch[1]);
-    const { error } = await admin.from('section_students').delete().eq('section_id',section.id).eq('student_id',enrollmentMatch[2]);
-    if (error) throw error;
-    return send(res,200,{ok:true});
+    return send(res,200,await enrollmentRpc(admin,'enrollment_remove',{p_actor:teacher.id,p_section:section.id,p_student:enrollmentMatch[2]}));
   }
 
   if (req.method === 'GET' && path === '/api/teacher/dashboard') {
@@ -1017,7 +887,7 @@ async function handleApi(req, res, url) {
     if (!member) throw new HttpError(404,'Student is no longer enrolled.');
     const historyPage=Number(url.searchParams.get('historyPage')||1);
     if(!Number.isSafeInteger(historyPage)||historyPage<1||historyPage>100000)throw new HttpError(400,'Choose a valid review history page.');
-    const {data:attempts,count:historyTotal,error:historyError}=await admin.from('submissions').select('id,status,feedback,reviewed_at,reviewed_by',{count:'exact'}).eq('student_id',submission.student_id).eq('quest_id',submission.quest_id).lt('id',submission.id).order('id',{ascending:false}).range((historyPage-1)*20,historyPage*20-1);
+    const {data:attempts,count:historyTotal,error:historyError}=await admin.from('submissions').select('id,status,feedback,reviewed_at,reviewed_by,submitted_at,evidence_type',{count:'exact'}).eq('student_id',submission.student_id).eq('quest_id',submission.quest_id).lt('id',submission.id).order('id',{ascending:false}).range((historyPage-1)*20,historyPage*20-1);
     if(historyError)throw historyError;
     const reviewerIds=[...new Set([submission.reviewed_by,...attempts.map(row=>row.reviewed_by)].filter(Boolean))];
     const reviewers=await rowsByIds(ids=>admin.from('profiles').select('*').in('id',ids).order('id'),reviewerIds);

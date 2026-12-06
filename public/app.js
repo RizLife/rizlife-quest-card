@@ -72,7 +72,8 @@ async function api(path, options={}, allowRefresh=true, initialRead) {
       if(probe.error)throw probe.error;
       ({response,result}=probe);
     }else{
-      response=await fetch('/api'+path,{...options,signal:options.signal||(bounded?AbortSignal.timeout(25000):undefined),headers:{'content-type':'application/json',...options.headers}});
+      const requestOptions={...options,signal:options.signal||(bounded?AbortSignal.timeout(25000):undefined),headers:{'content-type':'application/json',...options.headers}};
+      response=typeof options.uploadProgress==='function'&&typeof uploadJsonWithProgress==='function'?await uploadJsonWithProgress('/api'+path,requestOptions,options.uploadProgress):await fetch('/api'+path,requestOptions);
       result=await response.json().catch(error=>{if(error.name==='TimeoutError'||error.name==='AbortError')throw error;return {error:'The server returned an invalid response.'}});
     }
   }catch(error){
@@ -183,7 +184,7 @@ function confirmAction(title,message,label,{danger=false}={}){
 function closeModal({force=false}={}){
   const layer=document.querySelector('#modal');
   if(force)document.querySelector('.confirmation-dialog')?.close?.();
-  const busyDialog=layer?.querySelector(':is(.logout-dialog,.quest-evidence-dialog,.class-editor-dialog)[aria-busy="true"]');
+  const busyDialog=layer?.querySelector(':is(.logout-dialog,.quest-evidence-dialog,.class-editor-dialog,.enrollment-dialog)[aria-busy="true"]');
   if(!force&&busyDialog){
     busyDialog.focus({preventScroll:true});
     return;
@@ -204,6 +205,7 @@ function closeModal({force=false}={}){
   }
   if(document.querySelector('#profile-crop-layer'))closeProfileCrop();
   if(layer?.classList.contains('quest-evidence-layer'))activeQuestPanel=null;
+  if(typeof releaseEvidencePreview==='function')layer?.querySelectorAll('#image-preview').forEach(releaseEvidencePreview);
   layer?.remove();
   watchOverlayViewport();
   const workspace=document.querySelector('.app-shell');
@@ -259,6 +261,7 @@ function passwordControl(id, label, autocomplete, extra='') {
 }
 let microsoftStudentSignIn = false;
 let authPortal = 'combined';
+let permanentDeletionEnabled = false;
 const microsoftSignInMessages = {
   cancelled:'Microsoft sign-in was cancelled or the account was refused. Try again with your official APC student account.',
   denied:'Use your official @student.apc.edu.ph Microsoft account. If you already did, ask your teacher to check your enrollment.',
@@ -666,6 +669,7 @@ function studentMobileNavigation(nav){
     <button type="button" class="student-more-button" onclick="toggleSidebar(this)" aria-expanded="false" aria-controls="workspace-sidebar">${icons.menu}<span>More</span></button></nav>`;
 }
 function shell(content){
+  if(typeof clearEvidencePreviews==='function')clearEvidencePreviews();
   if(patchShell(content))return;
   const nav=navigation(),student=state.user.role==='student',collapsed=state.sidebarCollapsed?'sidebar-collapsed':'',roleLabel=student?'Student account':'Faculty account';
   const mobileNav=student?studentMobileNavigation(nav):'';
@@ -811,11 +815,11 @@ function myClassesPage(){
     return `<section class="scholar-panel my-class-card"><div class="my-class-heading"><div><h2>${escapeHtml(classroom.name)}</h2><p class="my-class-teacher"><span>Teacher</span> ${escapeHtml(classroom.teacherName)}</p><p>${classroom.classmateCount} student${classroom.classmateCount===1?'':'s'} · ${classroom.questCount} active quest${classroom.questCount===1?'':'s'}</p></div><div class="my-class-progress" aria-label="${progress.verified} of ${progress.total} quests completed"><strong>${progress.verified}/${progress.total}</strong><span>quests completed</span><div class="progress-track"><i style="width:${progress.percent}%"></i></div><small>${progress.percent}% complete</small></div></div><div class="classmate-heading"><div><h3>Classmates <span>${classroom.classmateCount}</span></h3><p>Only your own academic progress is visible to you.</p></div><button type="button" class="button secondary class-member-open" onclick="openClassMembers(${Number(classroom.id)})">View all members</button></div><div class="classmate-grid">${preview.map(classmateCard).join('')}</div></section>`;
   }).join('');
   const content = classes.length
-    ? `<div class="my-classes-list">${cards}</div>`
+    ? `<div class="my-classes-list">${cards}</div>${joinClassForm()}`
     : `<section class="journey-empty">${emptyState('No classes yet','Enter an invitation code below to join your first class.')}</section>${joinClassForm()}`;
-  shell(`<div class="journey-page student-list-page"><header class="journey-heading"><h1>My classes</h1><p>See your completed progress and the classmates learning alongside you.</p></header>${content}</div>`);
+  shell(`<div class="journey-page student-list-page"><header class="journey-heading"><h1>My classes</h1><p>See your completed progress and the classmates learning alongside you.</p></header>${(state.studentClasses?.requests||[]).map(request=>`<section class="enrollment-request-status"><strong>${escapeHtml(request.sections?.name||'Class request')}</strong><span>${request.status==='pending'?'Awaiting teacher approval':'Request declined. Contact the class teacher. Your account and academic records are preserved.'}</span></section>`).join('')}${content}</div>`);
 }
-async function redeemJoinCode(event){event.preventDefault();const button=event.submitter,error=document.querySelector('#join-code-error');button.disabled=true;button.textContent='Joining class';error.textContent='';try{const result=await api('/join-codes/redeem',{method:'POST',body:JSON.stringify({code:document.querySelector('#student-join-code').value})});showToast(`You joined ${result.section.name}.`);appRoute.hash='class';await loadData()}catch(e){error.textContent=e.message;button.disabled=false;button.textContent='Join class'}}
+async function redeemJoinCode(event){event.preventDefault();const button=event.submitter,error=document.querySelector('#join-code-error');button.disabled=true;button.textContent='Joining class';error.textContent='';try{const result=await api('/join-codes/redeem',{method:'POST',body:JSON.stringify({code:document.querySelector('#student-join-code').value})});showToast(`Your request to join ${result.section.name} is awaiting teacher approval.`);appRoute.hash='class';await loadData()}catch(e){error.textContent=e.message;button.disabled=false;button.textContent='Join class'}}
 function questAction(q){const status=q.submission?.status||'pending';return status==='rejected'?'View feedback':status==='pending'?'Begin quest':status==='submitted'?'View submission':'View completed quest'}
 function journeyItem(q,index,nextId){const status=q.submission?.status||'pending',number=String(Number(q.quest_slot)||index+1).padStart(2,'0');return `<li class="journey-item ${status} ${q.id===nextId?'current':''}"><span class="journey-node" aria-hidden="true">${status==='verified'?icons.check:number}</span><article class="journey-card"><div class="journey-card-meta"><span>Quest ${number}</span>${statusPill(status)}</div><h3>${escapeHtml(q.title)}</h3><p>${escapeHtml(q.description)}</p><button class="journey-link" onclick="openQuest(${q.id})">${questAction(q)}</button></article></li>`}
 function studentOverview(quests){const c=counts(quests),total=quests.length,previewQuests=quests.slice(0,4),firstName=escapeHtml(state.user.name.split(' ')[0]),next=quests.find(q=>q.submission?.status==='rejected')||quests.find(q=>!q.submission),pct=total?Math.round(c.verified/total*100):0;const message=next?(next.submission?'Your teacher has left feedback. Revise this quest to continue.':'Your next quest is ready when you are.'):(c.submitted?'Your work is with your teacher. Check back for a decision.':total?'You?ve completed every quest.':'Your teacher has not published any quests yet.');shell(`<div class="journey-page"><header class="journey-heading"><h1>Good to see you, ${firstName}.</h1><p>${escapeHtml(message)}</p></header><section class="journey-hero"><div class="journey-hero-copy"><h2>${next?'Next quest':total&&c.verified===total?'A journey completed.':'Explore your course, one quest at a time.'}</h2><p>${next?escapeHtml(next.title):total?'Your teacher-approved progress is shown here.':'New quests will appear here when your teacher publishes them.'}</p>${next?`<button class="button journey-primary" onclick="openQuest(${next.id})">${next.submission?'View feedback':'Begin quest'}</button>`:total&&c.submitted?`<a class="button journey-primary" href="#submissions">View submissions</a>`:''}</div><div class="journey-portrait"><img class="rizal-frame rizal-frame-rest" src="assets/jose-rizal-resting-v5.webp" alt="José Rizal facing forward, greeting the student"><picture><source media="(prefers-reduced-motion: no-preference)" srcset="assets/jose-rizal-waving-v3.webp"><img class="rizal-frame rizal-frame-raised" alt="" aria-hidden="true"></picture><picture><source media="(prefers-reduced-motion: no-preference)" srcset="assets/jose-rizal-waving-v4.webp"><img class="rizal-frame rizal-frame-wave" alt="" aria-hidden="true"></picture></div></section><section class="journey-progress" aria-label="Completed course progress"><div><span class="journey-eyebrow">Course progress</span><h2>${c.verified} <small>of ${total} quests completed</small></h2><p>Only teacher-approved work counts toward completion.</p></div><div class="journey-progress-bar"><strong>${pct}%</strong><div class="progress-track"><i style="width:${pct}%"></i></div></div></section><a class="journey-rankings-link" href="#leaderboard">${icons.trophy}<span>Hall of Scholars</span><span class="journey-rankings-arrow" aria-hidden="true">›</span></a>${total?`<section class="journey-section"><div class="journey-section-head"><div><span class="journey-eyebrow">The path ahead</span><h2>Your quests</h2><p>Showing ${previewQuests.length} of ${total} quests. Open the full list whenever you need it.</p></div><a href="#quests">View all quests</a></div><ol class="journey-list">${previewQuests.map((q,i)=>journeyItem(q,i,next?.id)).join('')}</ol></section><section class="journey-milestone"><span class="milestone-icon">${icons.check}</span><div><span class="journey-eyebrow">Milestone</span><h2>${total>0&&c.verified===total?'Published quests completed':c.verified?'Your first completed quest':'Your first milestone'}</h2><p>${c.verified===total?'Every published quest is completed.':c.verified?'Your teacher approved your work. Keep going.':'Complete a quest and receive teacher approval to earn your first milestone.'}</p></div><span class="milestone-state">${c.verified?'Earned':'To earn'}</span></section>`:`<section class="journey-empty">${emptyState('No quests yet','Your teacher will publish course activities here.')}</section>`}</div>`)}
@@ -836,30 +840,21 @@ function searchQuests(input,event){state.questSearch=input.value;if(event?.isCom
 function sortQuests(value){state.questSort=value;studentQuests(state.student.quests)}
 function studentQuestRow(q){const status=q.submission?.status||'pending',number=String(questNumber(q)).padStart(2,'0'),due=questDueDate(q);return `<button type="button" class="quest-assignment-row ${status}" onclick="openQuest(${q.id})" aria-label="Open Quest ${number}: ${escapeHtml(q.title)}"><span class="quest-row-number">Quest ${number}</span><span class="quest-row-copy"><strong>${escapeHtml(q.title)}</strong><span>${escapeHtml(questPreview(q.description))}</span></span><span class="quest-row-meta">${due?`<time datetime="${escapeHtml(due)}">Due ${formatDate(due)}</time>`:''}${statusPill(status)}</span><svg class="quest-row-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>`}
 function studentSubmissions(quests){const submissions=quests.filter(q=>q.submission).sort((a,b)=>b.submission.id-a.submission.id);shell(`<div class="journey-page student-list-page"><header class="journey-heading"><h1>My submissions</h1><p>See what your teacher has reviewed and what needs your attention.</p></header>${submissions.length?`<section class="submission-cards">${submissions.map(q=>`<article class="submission-card ${q.submission.status}"><div class="submission-card-head"><span class="quest-chapter">Quest ${String(questNumber(q)).padStart(2,'0')}</span>${statusPill(q.submission.status)}</div><h2>${escapeHtml(q.title)}</h2><p>Submitted ${formatDate(q.submission.submitted_at)} · ${escapeHtml(q.submission.evidence_type)} evidence</p>${q.submission.feedback?`<div class="submission-feedback"><strong>Teacher feedback</strong><span>${escapeHtml(q.submission.feedback)}</span></div>`:''}<button class="journey-link" onclick="openQuest(${q.id})">${q.submission.status==='rejected'?'Revise quest':'View submission'}</button></article>`).join('')}</section>`:`<section class="journey-empty">${emptyState('No submissions yet','Open a quest to submit your first piece of evidence.') }<a class="button primary" href="#quests">Explore quests</a></section>`}</div>`)}
-function evidenceDisplay(submission){if(submission.proof_link){const {proof_link,...image}=submission;return evidenceDisplay({evidence_type:'link',evidence:proof_link})+evidenceDisplay(image);}if(submission.evidence_type==='image')return submission.evidence_url?`<a class="proof-image-link" href="${escapeHtml(submission.evidence_url)}" target="_blank" rel="noopener"><img class="proof-image" src="${escapeHtml(submission.evidence_url)}" alt="Submitted proof image"><span>Open full image ↗</span></a>`:'<p class="evidence-unavailable">Image preview is temporarily unavailable.</p>';if(submission.evidence_type==='link')return `<a class="evidence-link" href="${escapeHtml(submission.evidence)}" target="_blank" rel="noopener">${escapeHtml(submission.evidence)} ↗</a>`;return `<p class="preserve-lines">${escapeHtml(submission.evidence)}</p>`}
-function setEvidenceType(type){const text=document.querySelector('#evidence-text-wrap'),image=document.querySelector('#evidence-image-wrap'),field=document.querySelector('#evidence-value');text.hidden=type==='image';image.hidden=type!=='image';field.required=type!=='image';const label=document.getElementById('evidence-value-label');if(label)label.textContent=type==='text'?'Text response':'Evidence link';field.placeholder=type==='text'?'Enter your response':'Paste a shareable link';}
-function previewEvidenceImage(input){const file=input.files[0],preview=document.querySelector('#image-preview'),remove=document.querySelector('#remove-image');if(!file){preview.removeAttribute('src');preview.hidden=true;remove.hidden=true;return}if(!['image/jpeg','image/png','image/webp'].includes(file.type)){input.value='';showToast('Choose a JPG, PNG, or WebP image.','error');return}if(file.size>15*1024*1024){input.value='';showToast('Choose an image smaller than 15 MB.','error');return}preview.src=URL.createObjectURL(file);preview.hidden=false;remove.hidden=false;}
-function removeEvidenceImage(){const input=document.querySelector('#evidence-image'),preview=document.querySelector('#image-preview'),remove=document.querySelector('#remove-image');input.value='';preview.removeAttribute('src');preview.hidden=true;remove.hidden=true;}
-function readImage(file){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error('The image could not be read.'));reader.readAsDataURL(file)})}
-async function compressQuestEvidence(file){
-  const bitmap=await createImageBitmap(file);
-  try{
-    const canvas=document.createElement('canvas');
-    const scale=Math.min(1,1800/Math.max(bitmap.width,bitmap.height));
-    canvas.width=Math.max(1,Math.round(bitmap.width*scale));
-    canvas.height=Math.max(1,Math.round(bitmap.height*scale));
-    const context=canvas.getContext('2d',{alpha:false});
-    context.fillStyle='#fff';
-    context.fillRect(0,0,canvas.width,canvas.height);
-    context.drawImage(bitmap,0,0,canvas.width,canvas.height);
-    for(const quality of [.86,.76,.65]){
-      const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',quality));
-      const best=blob?.type==='image/webp'?blob:await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',quality));
-      if(best&&best.size<=600*1024)return {type:best.type,data:await readImage(best)};
-    }
-    throw new Error('This image is too detailed to upload clearly. Crop to the relevant evidence or upload a closer image.');
-  }finally{bitmap.close();}
+function evidenceDisplay(submission){if(submission.evidence_removed_at){const link=submission.proof_link?evidenceDisplay({evidence_type:'link',evidence:submission.proof_link}):'';return link+'<p class="evidence-unavailable">This image was removed under the evidence retention policy.</p>';}if(submission.proof_link){const {proof_link,...image}=submission;return evidenceDisplay({evidence_type:'link',evidence:proof_link})+evidenceDisplay(image);}if(submission.evidence_type==='image')return submission.evidence_url?`<a class="proof-image-link" href="${escapeHtml(submission.evidence_url)}" target="_blank" rel="noopener"><img class="proof-image" src="${escapeHtml(submission.evidence_url)}" alt="Submitted evidence image. Open full image to inspect small text." loading="lazy" decoding="async"><span>Open full image ↗</span></a>`:'<p class="evidence-unavailable">Image preview is temporarily unavailable.</p>';if(submission.evidence_type==='link')return `<a class="evidence-link" href="${escapeHtml(submission.evidence)}" target="_blank" rel="noopener">${escapeHtml(submission.evidence)} ↗</a>`;return `<p class="preserve-lines">${escapeHtml(submission.evidence)}</p>`}
+function setEvidenceType(type){const text=document.querySelector('#evidence-text-wrap'),image=document.querySelector('#evidence-image-wrap'),field=document.querySelector('#evidence-value');text.hidden=type==='image';image.hidden=type!=='image';field.required=type!=='image';const upload=document.getElementById('evidence-image');if(upload)upload.required=type==='image'&&!document.querySelector('[data-reuse-evidence]')?.checked;const label=document.getElementById('evidence-value-label');if(label)label.textContent=type==='text'?'Text response':'Evidence link';field.placeholder=type==='text'?'Enter your response':'Paste a shareable link';}
+function previewEvidenceImage(input){void prepareEvidencePreview(input);}
+function removeEvidenceImage(form=document.querySelector('.quest-submit-form')){
+  if(!form)return;
+  const input=form.querySelector('#evidence-image'),preview=form.querySelector('#image-preview'),remove=form.querySelector('#remove-image');
+  if(input)input.value='';if(preview){releaseEvidencePreview(preview);preview.removeAttribute('src');preview.hidden=true;}if(remove)remove.hidden=true;
+  preparedQuestEvidence.delete(form);const reuse=form.querySelector('[data-reuse-evidence]');if(reuse)reuse.checked=false;
+  const submit=form.querySelector('button[type=submit]');if(submit&&form.getAttribute('aria-busy')!=='true')submit.disabled=false;
+  const error=form.querySelector('[data-evidence-error]');if(error)error.textContent='';
+  const progress=form.querySelector('[data-upload-progress]');if(progress)progress.hidden=true;
+  const message=form.querySelector('[data-upload-status]');if(message)message.textContent='';
 }
+function readImage(file){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error('The image could not be read.'));reader.readAsDataURL(file)})}
+async function compressQuestEvidence(file){return preparedImagePayload(null,file);}
 async function openProfile(mode='view') {
   closeProfileMenu({restoreFocus:true});
   if (!closeModal()) return;
@@ -956,7 +951,7 @@ function formatTaskInstructions(format){
   field.setRangeText(replacement,from,to,'end');
   field.focus();
 }
-function questSubmissionForm(q){if(q.evidence_policy)return policySubmissionForm(q);return `<form class="quest-submit-form" data-confirm-discard onsubmit="submitQuest(event,${q.id})"><div class="form-field"><span>Evidence type</span><div class="segmented"><label><input type="radio" name="evidence-type" value="link" checked onchange="setEvidenceType(this.value)"><span>Link</span></label><label><input type="radio" name="evidence-type" value="text" onchange="setEvidenceType(this.value)"><span>Text response</span></label><label><input type="radio" name="evidence-type" value="image" onchange="setEvidenceType(this.value)"><span>Upload image</span></label></div></div><label class="form-field" id="evidence-text-wrap"><span id="evidence-value-label">Evidence link</span><textarea id="evidence-value" rows="6" required placeholder="Paste a shareable link"></textarea></label><div class="form-field upload-field" id="evidence-image-wrap" hidden><span>Proof image</span><label class="upload-drop"><input id="evidence-image" type="file" accept="image/jpeg,image/png,image/webp" onchange="previewEvidenceImage(this)"><b>Choose an image</b><small>JPG, PNG, or WebP · up to 15 MB before compression</small></label><img id="image-preview" class="image-preview" alt="Selected proof preview" hidden><button id="remove-image" type="button" class="text-button danger-link" onclick="removeEvidenceImage()" hidden>Remove image</button></div><p class="form-error" data-evidence-error role="alert" tabindex="-1"></p><div class="quest-submit-actions"><button class="button primary">Submit for review</button><small>Your teacher will be notified when your evidence is submitted.</small></div></form>`}
+function questSubmissionForm(q){if(q.evidence_policy)return policySubmissionForm(q);return `<form class="quest-submit-form" data-confirm-discard onsubmit="submitQuest(event,${q.id})"><div class="form-field"><span>Evidence type</span><div class="segmented"><label><input type="radio" name="evidence-type" value="link" checked onchange="setEvidenceType(this.value)"><span>Link</span></label><label><input type="radio" name="evidence-type" value="text" onchange="setEvidenceType(this.value)"><span>Text response</span></label><label><input type="radio" name="evidence-type" value="image" onchange="setEvidenceType(this.value)"><span>Upload image</span></label></div></div><label class="form-field" id="evidence-text-wrap"><span id="evidence-value-label">Evidence link</span><textarea id="evidence-value" rows="6" required placeholder="Paste a shareable link"></textarea></label><div class="form-field upload-field" id="evidence-image-wrap" hidden><span>Proof image</span>${evidenceImageFields(q,{required:false})}</div>${evidenceUploadStatus()}<p class="form-error" data-evidence-error role="alert" tabindex="-1"></p><div class="quest-submit-actions"><button type="submit" class="button primary">Submit for review</button><small>Your teacher will be notified when your evidence is submitted.</small></div></form>`}
 function studentQuestDetail(id){
   const q=state.student.quests.find(item=>Number(item.id)===Number(id));
   if(!q){state.selectedQuestId=null;return studentQuests(state.student.quests);}
@@ -981,40 +976,31 @@ function studentQuestDetail(id){
 function openQuest(id){state.selectedQuestId=Number(id);if(state.page!=='quests'){appRoute.hash='quests';return}studentQuestDetail(id);requestAnimationFrame(()=>document.querySelector('.quest-detail-page')?.focus?.())}
 function backToQuests(){state.selectedQuestId=null;studentQuests(state.student.quests);requestAnimationFrame(()=>document.querySelector('.quest-list-page')?.focus())}
 async function submitQuest(event,id){
-  event.preventDefault();
-  const button=event.submitter;
-  if(button.disabled)return;
-  const errorMessage=button.form?.querySelector('[data-evidence-error]');
-  if(errorMessage)errorMessage.textContent='';
-  const dialog=button.closest('.quest-evidence-dialog');
-  const unlock=dialog?lockQuestPanel(dialog):null;
-  button.disabled=true;
-  button.textContent='Uploading…';
+  event.preventDefault();const button=event.submitter;if(button.disabled)return;
+  const form=button.form||event.currentTarget,query=selector=>form?.querySelector(selector)||document.querySelector(selector);
+  const errorMessage=form?.querySelector('[data-evidence-error]');if(errorMessage)errorMessage.textContent='';
+  const progress=(message,percent)=>{if(typeof evidenceProgress==='function')evidenceProgress(form,message,percent);};
+  const dialog=button.closest('.quest-evidence-dialog'),unlock=dialog?lockQuestPanel(dialog):null,actor=state.user?.id;
+  button.disabled=true;button.textContent='Preparing...';form?.setAttribute('aria-busy','true');
   try{
-    const type=document.querySelector('input[name="evidence-type"]:checked, input[type="hidden"][name="evidence-type"]').value;
-    const payload={type};if(document.getElementById?.('policy-proof-link'))payload.proofLink=document.getElementById('policy-proof-link').value;
+    const type=query('input[name="evidence-type"]:checked, input[type="hidden"][name="evidence-type"]').value,payload={type};
+    const link=form?.querySelector('#policy-proof-link');if(link)payload.proofLink=link.value;
     if(type==='image'){
-      const file=document.querySelector('#evidence-image').files[0];
-      if(!file)throw new Error('Choose an image to upload.');
-      payload.image=await compressQuestEvidence(file);
-    }else payload.evidence=document.querySelector('#evidence-value').value;
-    button.textContent='Submitting…';
-    const {submission}=await api(`/quests/${id}/submit`,{method:'POST',body:JSON.stringify(payload)});
-    const quest=state.student?.quests.find(item=>Number(item.id)===Number(id));
-    if(quest&&submission)quest.submission=submission;
-    if(!dialog||dialog.isConnected){
-      unlock?.();
-      closeModal({force:true});
-      route();
-    }
-    if(quest)showToast('Evidence submitted for teacher review.');
+      const reuse=form?.querySelector('[data-reuse-evidence]');
+      if(reuse?.checked)payload.reuseImageFrom=Number(reuse.value);
+      else{const file=query('#evidence-image').files[0];if(!file)throw new Error('Choose an image to upload.');payload.image=await preparedImagePayload(form,file);}
+    }else payload.evidence=query('#evidence-value').value;
+    button.textContent='Submitting...';progress(payload.image?'Uploading image...':'Submitting for review...');
+    const {submission,replayed}=await api('/quests/'+id+'/submit',{method:'POST',body:JSON.stringify(payload),uploadProgress:percent=>progress(percent<100?'Uploading '+percent+'%':'Finishing submission...',percent)});
+    if(actor&&state.user?.id!==actor)return;
+    const quest=state.student?.quests.find(item=>Number(item.id)===Number(id));if(quest&&submission)quest.submission=submission;
+    if(!dialog||dialog.isConnected){unlock?.();closeModal({force:true});route();}
+    if(quest)showToast(replayed?'Your evidence is already submitted.':'Evidence submitted for teacher review.');
   }catch(e){
-    if(errorMessage){errorMessage.textContent=e.message;errorMessage.focus();}
-    else showToast(e.message,'error');
-    unlock?.();
-    button.disabled=false;
-    button.textContent='Submit for review';
-  }
+    if(actor&&state.user?.id!==actor)return;
+    if(errorMessage){errorMessage.textContent=e.message;errorMessage.focus();}else showToast(e.message,'error');
+    progress('Not submitted. Your response is kept here so you can retry.');unlock?.();button.disabled=false;button.textContent='Submit for review';
+  }finally{form?.removeAttribute('aria-busy');}
 }
 function renderTeacher(){if(state.page==='overview')return teacherOverview();if(state.page==='tasks')return teacherTasks();if(state.page==='reviews')return teacherReviews();teacherSections()}
 function sectionSelector(allowAll=true){if(state.teacher?.serverPaged)return facultyScopeControls(allowAll);if(!state.sections.length)return '';return `<label class="section-select"><span>Section</span><select onchange="changeSection(this.value)">${allowAll?`<option value="all" ${state.sectionId==='all'?'selected':''}>All Sections</option>`:''}${state.sections.map(s=>`<option value="${s.id}" ${Number(s.id)===Number(state.sectionId)?'selected':''}>${escapeHtml(s.name)}${s.academic_term?` / ${escapeHtml(s.academic_term)}`:''}</option>`).join('')}</select></label>`}
@@ -1437,7 +1423,7 @@ async function decideSubmission(button){
     button.textContent=decision.status==='verified'?'Mark completed':'Return for revision';
   }
 }
-function teacherSections(){if(state.teacher?.serverPaged)return renderFacultyDirectory();const selected=state.sections.find(s=>Number(s.id)===Number(state.sectionId));const term=state.studentSearch.toLowerCase();let students=state.teacher.students.filter(s=>(state.classScope==='all'||(state.classScope==='owned'?s.owned:!s.owned))&&`${s.name} ${s.email||''} ${s.student_number||''} ${s.section_name||''}`.toLowerCase().includes(term));if(state.studentStatus==='revision')students=students.filter(s=>s.rejected>0);if(state.studentStatus==='review')students=students.filter(s=>s.submitted>0);if(state.studentStatus==='complete')students=students.filter(s=>s.taskCount&&s.verified===s.taskCount);students.sort((a,b)=>state.studentSort==='progress'?(b.verified/Math.max(1,b.taskCount)-a.verified/Math.max(1,a.taskCount)):state.studentSort==='recent'?(new Date(b.recent_at||0)-new Date(a.recent_at||0)):a.name.localeCompare(b.name));const pageSize=25,totalPages=Math.max(1,Math.ceil(students.length/pageSize));state.studentPage=Math.min(state.studentPage,totalPages);const pageItems=students.slice((state.studentPage-1)*pageSize,state.studentPage*pageSize),scope=selected?.name||'All accessible classes';shell(`<div class="teacher-page">${teacherPageHeader('Learning community','Classes','Manage each class roster and enrollment.',`<div class="header-actions">${sectionSelector()}<button class="button primary" onclick="openSectionForm()">${icons.plus}Create class</button></div>`)}${classScopeControls()}<section class="section-grid compact-sections">${state.sections.filter(s=>state.classScope==='all'||(state.classScope==='owned'?s.owned:!s.owned)).map(s=>`<button class="section-card ${Number(s.id)===Number(state.sectionId)?'active':''}" onclick="changeSection(${s.id})"><span class="section-card-mark">${icons.people}</span><b>${escapeHtml(s.name)}</b><span>${s.studentCount} students · ${s.taskCount} quests</span><small>${s.owned?"My class":`Shared by ${escapeHtml(s.teacher_name)}`}${s.academic_term?` / ${escapeHtml(s.academic_term)}`:''}</small></button>`).join('')}</section><section class="scholar-panel class-list-panel"><div class="list-toolbar"><div><span class="teacher-eyebrow">Student directory</span><h2>${escapeHtml(scope)}</h2><p>Showing ${students.length} of ${state.teacher.students.length} enrollment records</p></div>${selected?.owned?`<div class="header-actions"><button class="button secondary" onclick="openStudentForm()">Enroll student</button><button class="button primary" onclick="openJoinCodeManager()">Class invitation code</button></div>`:''}</div><div class="directory-filters">${portalSearch({id:'student-search',label:'Search students',placeholder:'Name or email',value:state.studentSearch,oninput:'searchStudents(this,event)'})}<select aria-label="Filter students" onchange="state.studentStatus=this.value;state.studentPage=1;teacherSections()"><option value="all">All statuses</option><option value="revision" ${state.studentStatus==='revision'?'selected':''}>Needs revision</option><option value="review" ${state.studentStatus==='review'?'selected':''}>Awaiting review</option><option value="complete" ${state.studentStatus==='complete'?'selected':''}>Journey complete</option></select><select aria-label="Sort students" onchange="state.studentSort=this.value;state.studentPage=1;teacherSections()"><option value="name">Alphabetical</option><option value="progress" ${state.studentSort==='progress'?'selected':''}>Progress</option><option value="recent" ${state.studentSort==='recent'?'selected':''}>Recent activity</option></select></div>${sectionStudentRows(pageItems)}${pagination('student',state.studentPage,totalPages,students.length)}${selected?.owned?`<div class="class-actions"><button class="button secondary" onclick="openSectionForm(${selected.id})">Edit section</button><button class="button danger-text" onclick="deleteClass(${selected.id})">Delete section</button></div>`:''}</section></div>`)}
+function teacherSections(){if(state.teacher?.serverPaged)return renderFacultyDirectory();const selected=state.sections.find(s=>Number(s.id)===Number(state.sectionId));const term=state.studentSearch.toLowerCase();let students=state.teacher.students.filter(s=>(state.classScope==='all'||(state.classScope==='owned'?s.owned:!s.owned))&&`${s.name} ${s.email||''} ${s.student_number||''} ${s.section_name||''}`.toLowerCase().includes(term));if(state.studentStatus==='revision')students=students.filter(s=>s.rejected>0);if(state.studentStatus==='review')students=students.filter(s=>s.submitted>0);if(state.studentStatus==='complete')students=students.filter(s=>s.taskCount&&s.verified===s.taskCount);students.sort((a,b)=>state.studentSort==='progress'?(b.verified/Math.max(1,b.taskCount)-a.verified/Math.max(1,a.taskCount)):state.studentSort==='recent'?(new Date(b.recent_at||0)-new Date(a.recent_at||0)):a.name.localeCompare(b.name));const pageSize=25,totalPages=Math.max(1,Math.ceil(students.length/pageSize));state.studentPage=Math.min(state.studentPage,totalPages);const pageItems=students.slice((state.studentPage-1)*pageSize,state.studentPage*pageSize),scope=selected?.name||'All accessible classes';shell(`<div class="teacher-page">${teacherPageHeader('Learning community','Classes','Manage each class roster and enrollment.',`<div class="header-actions">${sectionSelector()}<button class="button primary" onclick="openSectionForm()">${icons.plus}Create class</button></div>`)}${classScopeControls()}<section class="section-grid compact-sections">${state.sections.filter(s=>state.classScope==='all'||(state.classScope==='owned'?s.owned:!s.owned)).map(s=>`<button class="section-card ${Number(s.id)===Number(state.sectionId)?'active':''}" onclick="changeSection(${s.id})"><span class="section-card-mark">${icons.people}</span><b>${escapeHtml(s.name)}</b><span>${s.studentCount} students · ${s.taskCount} quests</span><small>${s.owned?"My class":`Shared by ${escapeHtml(s.teacher_name)}`}${s.academic_term?` / ${escapeHtml(s.academic_term)}`:''}</small></button>`).join('')}</section><section class="scholar-panel class-list-panel"><div class="list-toolbar"><div><span class="teacher-eyebrow">Student directory</span><h2>${escapeHtml(scope)}</h2><p>Showing ${students.length} of ${state.teacher.students.length} enrollment records</p></div>${selected?.owned?`<div class="header-actions"><button class="button secondary" onclick="openStudentForm()">Enroll student</button><button class="button primary" onclick="openJoinCodeManager()">Class invitation code</button></div>`:''}</div><div class="directory-filters">${portalSearch({id:'student-search',label:'Search students',placeholder:'Name or email',value:state.studentSearch,oninput:'searchStudents(this,event)'})}<select aria-label="Filter students" onchange="state.studentStatus=this.value;state.studentPage=1;teacherSections()"><option value="all">All statuses</option><option value="revision" ${state.studentStatus==='revision'?'selected':''}>Needs revision</option><option value="review" ${state.studentStatus==='review'?'selected':''}>Awaiting review</option><option value="complete" ${state.studentStatus==='complete'?'selected':''}>Journey complete</option></select><select aria-label="Sort students" onchange="state.studentSort=this.value;state.studentPage=1;teacherSections()"><option value="name">Alphabetical</option><option value="progress" ${state.studentSort==='progress'?'selected':''}>Progress</option><option value="recent" ${state.studentSort==='recent'?'selected':''}>Recent activity</option></select></div>${sectionStudentRows(pageItems)}${pagination('student',state.studentPage,totalPages,students.length)}${selected?.owned?`<div class="class-actions"><button class="button secondary" onclick="openSectionForm(${selected.id})">Edit section</button>${permanentDeletionEnabled?`<button class="button danger-text" onclick="deleteClass(${selected.id})">Delete section</button>`:''}</div>`:''}</section></div>`)}
 function searchStudents(input,event){if(state.teacher?.serverPaged)return facultySearch('student',input,event);state.studentSearch=input.value;state.studentPage=1;if(event?.isComposing)return;const start=input.selectionStart,end=input.selectionEnd;teacherSections();restoreSearchFocus('#student-search',start,end)}
 async function openJoinCodeManager(sectionId=state.sectionId){
   const section=state.sections.find(item=>item.owned&&String(item.id)===String(sectionId));
@@ -1512,13 +1498,13 @@ async function updateJoinCode(button,method){
   finally{dialog.removeAttribute('aria-busy');}
 }
 function enhanceTeacherPage(){
-  if(state.page!=='class')return;
+  if(state.page!=='class'||state.teacher?.serverPaged)return;
   const toolbar=document.querySelector('.class-list-panel .list-toolbar');
   if(!toolbar)return;
   const view=state.teacher.serverPaged?classFlowLocation():null;
   const management=view?(view.section?.owned?classRosterEntry(view).data?.management:null):(ownsCurrentSection()?state.teacher:null);
   const requests=management?.pendingRequests||[];if(requests.length&&!document.querySelector('.pending-registration-panel')){const panel=document.createElement('section');panel.className='pending-registration-panel';panel.innerHTML=`<div class="pending-registration-head"><div><span class="teacher-eyebrow">Teacher approval required</span><h3>Pending student registrations</h3><p>Compare each request with your official class list before approving access.</p></div><strong>${requests.length}</strong></div><div class="pending-registration-list">${requests.map(request=>`<article><span class="avatar">${initials(request.name)}</span><div><b>${escapeHtml(request.name)}</b><small>${escapeHtml(request.email)} · Student ID ${escapeHtml(request.student_number)} · ${formatDate(request.created_at)}</small></div><div><button class="button danger-text" onclick="reviewRegistration(${request.section_id},${request.id},'rejected',this)">Reject</button><button class="button primary" onclick="reviewRegistration(${request.section_id},${request.id},'approved',this)">Approve</button></div></article>`).join('')}</div>`;toolbar.after(panel)}}
-async function reviewRegistration(sectionId,requestId,decision,button){if(decision==='rejected'&&!await confirmAction('Reject registration?','The student will be unable to sign in.','Reject registration',{danger:true}))return;const actions=button.closest('article').querySelectorAll('button');actions.forEach(item=>item.disabled=true);try{await api(`/teacher/sections/${sectionId}/registration-requests/${requestId}`,{method:'PATCH',body:JSON.stringify({decision})});showToast(decision==='approved'?'Student approved and enrolled.':'Registration rejected.');await loadData()}catch(e){showToast(e.message,'error');actions.forEach(item=>item.disabled=false)}}
+async function reviewRegistration(sectionId,requestId,decision,button){if(decision==='rejected'&&!await confirmAction('Reject registration?','Only this class request will be declined. The student account and academic records are preserved.','Reject registration',{danger:true}))return;const actions=button.closest('article').querySelectorAll('button');actions.forEach(item=>item.disabled=true);try{await api(`/teacher/sections/${sectionId}/registration-requests/${requestId}`,{method:'PATCH',body:JSON.stringify({decision})});showToast(decision==='approved'?'Student approved and enrolled.':'Registration rejected.');await loadData()}catch(e){showToast(e.message,'error');actions.forEach(item=>item.disabled=false)}}
 function prepareOutlookWindow(){const popup=window.open('','_blank');if(!popup){showToast('Allow pop-ups for RizLife so Outlook can open.','error');return null}popup.document.title='Preparing Outlook invitation';popup.document.body.innerHTML='<p style="font:16px system-ui;padding:32px;color:#263238">Preparing your secure Outlook invitation…</p>';return popup}
 function outlookInvitationContent(invitation){return{subject:`Invitation to join ${invitation.sectionName} in RizLife`,body:`Hello ${invitation.name},\n\nYou have been invited to join ${invitation.sectionName} in RizLife.\n\nOpen your secure invitation:\n${invitation.invitationUrl}\n\nThis one-time invitation is intended for your school account and will expire.`}}
 function openOutlookInvitation(invitation,popup=null){if(!invitation?.invitationUrl){popup?.close();return showToast('The invitation link is unavailable.','error')}const{subject,body}=outlookInvitationContent(invitation),url=`https://outlook.office.com/mail/deeplink/compose?to=${encodeURIComponent(invitation.email)}&subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;if(popup){popup.location.replace(url);popup.opener=null}else window.open(url,'_blank','noopener')}
@@ -1561,13 +1547,13 @@ async function saveSection(event,id) {
   }
 }
 function deleteClass(id){
+  if (!permanentDeletionEnabled) return;
   const section=state.sections.find(item=>Number(item.id)===Number(id)&&item.owned);
   if(!section)return;
   dismissToast();
   const layer=openModal(`${classActionHeader(icons.trash,`Delete ${section.name}?`,'',true)}
-    <p class="dialog-description">Deleting this class permanently removes these records.</p>
-    <ul class="class-deletion-records"><li>Class tasks and activities</li><li>Student enrollments</li><li>Submission records</li><li>Class invitation codes</li></ul>
-    <p class="dialog-description">Student accounts keep their current status. Deletion cannot be undone. Resolve pending registrations first.</p>
+    <p class="dialog-description">You can permanently delete a class without student or academic history. This removes its class settings, tasks and invitation codes.</p>
+    <p class="dialog-description">For a class with students or submitted work, open Academic lifecycle to archive it.</p>
     <form onsubmit="confirmClassDeletion(event,${Number(id)})">
       <label class="form-field"><span>Type CONFIRM to continue</span><input name="confirmation" type="text" required pattern="CONFIRM" autocomplete="off" spellcheck="false" data-initial-focus oninput="this.form.querySelector('[type=submit]').disabled=this.value!=='CONFIRM'"></label>
       <p class="form-error" role="alert" tabindex="-1"></p>
@@ -1588,13 +1574,13 @@ async function confirmClassDeletion(event,id){
   dialog.focus({preventScroll:true});
   error.textContent='';
   try{
-    const result=await api(`/teacher/sections/${id}`,{method:'DELETE',body:JSON.stringify({confirmation})});
+    await api(`/teacher/sections/${id}`,{method:'DELETE',body:JSON.stringify({confirmation})});
     state.sectionId=null;
     state.tasks=null;
     try{localStorage.removeItem('rizlife-section');}catch{}
     closeModal({force:true});
     appRoute.hash='class';
-    showToast(result.cleanupPending?'Class deleted. Some private evidence files still need cleanup.':'Class deleted.',result.cleanupPending?'error':'success');
+    showToast('Class deleted.');
     await loadData();
   }catch(failure){
     restore();
@@ -2162,6 +2148,7 @@ async function loadAuthOptions() {
 function applyAuthOptions(options) {
   authPortal = ['student', 'faculty'].includes(options.portal) ? options.portal : 'combined';
   microsoftStudentSignIn = options.microsoftStudentSignIn === true;
+  permanentDeletionEnabled = options.permanentDeletionEnabled === true;
 }
 
 async function start() {

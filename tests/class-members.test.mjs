@@ -54,7 +54,7 @@ test('member dialog pages and searches a large class list', () => {
   assert.equal(app.count.textContent, '1 of 120 students');
 });
 
-test('My classes only renders the invitation form when the student has no enrollment', () => {
+test('My classes keeps the invitation form available for approval-based additional classes', () => {
   const { context, classroom } = membersWorkspace(3);
   classroom.myProgress = { verified:1, total:2, percent:50 };
   classroom.questCount = 2;
@@ -67,7 +67,7 @@ test('My classes only renders the invitation form when the student has no enroll
   assert.match(context.html, /50% complete/);
   assert.match(context.html, /classmate-card/);
   assert.match(context.html, /View all members/);
-  assert.doesNotMatch(context.html, /join-code-panel|Class invitation|student-join-code/);
+  assert.match(context.html, /join-code-panel/);
 
   context.state.studentClasses.classes = [];
   vm.runInContext('myClassesPage()', context);

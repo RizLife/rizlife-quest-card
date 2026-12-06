@@ -13,13 +13,12 @@ function policySubmissionForm(q){
  const choice=!both&&p.types.length>1;
  return `<form class="quest-submit-form" data-confirm-discard onsubmit="submitQuest(event,${Number(q.id)})">
    ${choice?`<div class="segmented" role="group" aria-label="Evidence type">${p.types.map(type=>`<label><input type="radio" name="evidence-type" value="${type}" ${first===type?'checked':''} onchange="setPolicyEvidenceType(this.value)"><span>${type==='link'?'Proof link':'Image upload'}</span></label>`).join('')}</div>`:`<input type="hidden" name="evidence-type" value="${first}">`}
-   ${p.types.includes('link')?`<label class="form-field" id="evidence-text-wrap" ${!both&&first!=='link'?'hidden':''}><span>Proof link</span><input id="${both?'policy-proof-link':'evidence-value'}" type="url" ${both||first==='link'?'required':''} placeholder="Paste a shareable link"></label>`:''}
-   ${p.types.includes('image')?`<div class="form-field upload-field" id="evidence-image-wrap" ${first!=='image'?'hidden':''}>
-     <span>Image evidence</span><label class="upload-drop">${icons.submit}<b>Choose an image</b><small>JPG, PNG, or WebP · up to 15 MB before compression</small><input id="evidence-image" type="file" accept="image/jpeg,image/png,image/webp" ${first==='image'?'required':''} onchange="previewEvidenceImage(this)"></label>
-     <img id="image-preview" class="image-preview" alt="Selected proof preview" hidden><button id="remove-image" type="button" class="text-button" onclick="removeEvidenceImage()" hidden>Remove image</button></div>`:''}
-   <p data-evidence-error class="form-error" role="alert" tabindex="-1"></p><div class="quest-submit-actions"><button class="button primary">Submit for review</button></div></form>`;
+   ${p.types.includes('link')?`<label class="form-field" id="evidence-text-wrap" ${!both&&first!=='link'?'hidden':''}><span>Proof link</span><input id="${both?'policy-proof-link':'evidence-value'}" type="url" value="${escapeHtml(q.submission?.proof_link||(q.submission?.evidence_type==='link'?q.submission.evidence:''))}" ${both||first==='link'?'required':''} placeholder="Paste a shareable link"></label>`:''}
+   ${p.types.includes('image')?`<div class="form-field upload-field" id="evidence-image-wrap" ${first!=='image'?'hidden':''}><span>Image evidence</span>${evidenceImageFields(q,{required:first==='image'})}</div>`:''}
+   ${evidenceUploadStatus()}
+   <p data-evidence-error class="form-error" role="alert" tabindex="-1"></p><div class="quest-submit-actions"><button type="submit" class="button primary">Submit for review</button></div></form>`;
 }
-function setPolicyEvidenceType(type){const link=document.getElementById('evidence-value'),image=document.getElementById('evidence-image');document.getElementById('evidence-text-wrap').hidden=type!=='link';link.required=type==='link';document.getElementById('evidence-image-wrap').hidden=type!=='image';image.required=type==='image';}
+function setPolicyEvidenceType(type){const link=document.getElementById('evidence-value'),image=document.getElementById('evidence-image');document.getElementById('evidence-text-wrap').hidden=type!=='link';link.required=type==='link';document.getElementById('evidence-image-wrap').hidden=type!=='image';image.required=type==='image'&&!document.querySelector('[data-reuse-evidence]')?.checked;}
 function evidenceRequirementDescription(quest){
  const policy=quest.evidence_policy;
  const instructions=policy?.instructions||(policy&&quest.requirement==='Provide the configured evidence.'?'':quest.requirement);

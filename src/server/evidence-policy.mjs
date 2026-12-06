@@ -10,7 +10,7 @@ export function validateEvidence(policy,body){
  if(!['link','image','text'].includes(body.type))throw new HttpError(400,'Choose a valid evidence type.');
  if(!policy)return;
  const link=body.type==='link'?body.evidence:body.proofLink;
- const image=body.type==='image'&&Boolean(body.image);
+ const image=body.type==='image'&&(Boolean(body.image)||Number.isSafeInteger(body.reuseImageFrom));
  if(link)httpUrl(link);
  if(body.type==='text'||link&&!policy.types.includes('link')||image&&!policy.types.includes('image')||policy.mode==='both'&&(!link||!image)||!link&&!image)throw new HttpError(400,policy.mode==='both'?'Provide both a proof link and an image.':'Provide an allowed proof link or image.');
 }

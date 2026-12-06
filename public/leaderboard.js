@@ -279,9 +279,7 @@ function refreshLeaderboard(){
   if(state.user&&state.page==='leaderboard'&&!params.has('workspace')&&!params.has('certificate')&&
     !document.hidden&&!document.getElementById('modal')&&!document.activeElement?.matches('#hall-search'))void loadHallPage();
 }
-setInterval(refreshLeaderboard,30000);
-window.addEventListener('online',refreshLeaderboard);
-document.addEventListener('visibilitychange',refreshLeaderboard);
+// Background refresh is coordinated by review-sync.js.
 
 function openLeaderboardSettings(section){
   const layer=openModal(`${dialogHeader('Class Settings','Leaderboard')}<p role="status">Loading leaderboard settings…</p>`);

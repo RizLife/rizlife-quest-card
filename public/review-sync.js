@@ -18,4 +18,38 @@ async function refreshReviewRevision(){
   }catch(error){if(state.user&&navigator.onLine)console.warn('Review updates will retry:',error.message)}
   finally{reviewRevisionInFlight=false}
 }
-setInterval(refreshReviewRevision,5000);
+// One coordinator owns background refresh. All timings are milliseconds.
+// Review changes remain timely; roster/configuration reads use a slower fallback.
+let liveLastInteraction=Date.now(),liveLastRevision=Date.now(),liveLastMetadata=Date.now();
+let liveWakeTimer;
+function liveRefreshDelays(now=Date.now()){
+  const idle=now-liveLastInteraction>120000;
+  return {revision:idle?60000:10000,metadata:idle?180000:60000};
+}
+function tickLiveUpdates(){
+  if(typeof state==='undefined'||!state.user||document.hidden||!navigator.onLine)return;
+  const now=Date.now(),delays=liveRefreshDelays(now);
+  if(now-liveLastMetadata>=delays.metadata){
+    liveLastMetadata=now;liveLastRevision=now;
+    if(typeof refreshLeaderboard==='function')refreshLeaderboard();
+    void refreshLiveData({metadataOnly:true});
+  }else if(now-liveLastRevision>=delays.revision){liveLastRevision=now;void refreshReviewRevision();}
+}
+function wakeLiveUpdates(){
+  if(document.hidden)return;
+  liveLastInteraction=Date.now();
+  clearTimeout(liveWakeTimer);
+  liveWakeTimer=setTimeout(()=>{
+    if(Date.now()-liveLastMetadata<1000)return;
+    liveLastMetadata=Date.now();liveLastRevision=Date.now();
+    if(typeof refreshLeaderboard==='function')refreshLeaderboard();
+    void refreshLiveData();
+  },300);
+}
+if(typeof window!=='undefined'){
+  for(const name of ['pointerdown','keydown','touchstart'])document.addEventListener(name,()=>{liveLastInteraction=Date.now();},{passive:true});
+  document.addEventListener('visibilitychange',wakeLiveUpdates);
+  window.addEventListener('focus',wakeLiveUpdates);
+  window.addEventListener('online',wakeLiveUpdates);
+}
+setInterval(tickLiveUpdates,1000);

@@ -340,6 +340,7 @@ try {
   await logoutPage.route('**/*',async route=>{
     const {origin,pathname}=new URL(route.request().url());
     if(origin!==fixtureOrigin)return route.abort();
+    if(pathname==='/api/auth/options')return route.fulfill({json:{portal:'combined',microsoftStudentSignIn:false}});
     if(pathname==='/api/logout'){
       assert.equal(route.request().method(),'POST');
       logoutRequests++;
@@ -355,6 +356,7 @@ try {
     }
     if(pathname==='/api/student/card')return route.fulfill({json:{quests:[]}});
     if(pathname==='/api/student/classes')return route.fulfill({json:{classes:[]}});
+    if(pathname==='/api/student/rewards')return route.fulfill({json:{frames:[],certificates:[],progress:[]}});
     if(pathname==='/api/profile')return route.fulfill({json:{profile:{name:'QA Student',email:'qa@student.apc.edu.ph',role:'student'}}});
     if(pathname.startsWith('/api/'))return route.fulfill({status:401,json:{error:'Sign in required.'}});
     const file=pathname==='/'||/^\/(?:overview|tasks|reviews|classes|quests|submissions)(?:\/|$)/.test(pathname)?'/index.html':pathname;
@@ -379,7 +381,9 @@ try {
     signedIn=true;
     await logoutPage.goto(`${fixtureOrigin}/#overview`);
     await logoutPage.reload();
-    await trigger.waitFor();
+    await trigger.waitFor({timeout:8000}).catch(async error=>{
+      throw new Error(`Logout fixture workspace did not load: ${await logoutPage.locator('#app').innerText()}`,{cause:error});
+    });
   });
   await check('logout dialog traps focus, closes when idle, and restores the profile trigger',async()=>{
     await openLogout();
@@ -410,7 +414,10 @@ try {
     try{
       await openLogout();
       const submit=logoutDialog.locator('.logout-submit');
-      const box=()=>submit.evaluate(node=>node.getBoundingClientRect().toJSON());
+      const box=()=>submit.evaluate(node=>{
+        const {width,height}=node.getBoundingClientRect();
+        return {width,height};
+      });
       const idle=await box();
       await submit.click();
       await logoutDialog.getByRole('button',{name:'Logging out...'}).waitFor();

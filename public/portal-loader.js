@@ -1,7 +1,7 @@
 // The scripts are classic scripts because existing templates call global handlers.
 (() => {
-  const shared = ['profile-crop.js', 'live-sync.js', 'review-sync.js', 'quest-card.js', 'task-evidence.js', 'leaderboard.js', 'scholar-rewards.js'];
-  const teacher = ['teacher-notifications.js', 'faculty-workspace.js', 'faculty-pages.js', 'teaching-workspace.js', 'student-reviews.js', 'class-flow.js', 'rewards-management.js'];
+  const shared = ['profile-crop.js', 'live-sync.js', 'review-sync.js', 'quest-card.js', 'evidence-upload.js', 'task-evidence.js', 'leaderboard.js', 'scholar-rewards.js'];
+  const teacher = ['teacher-notifications.js', 'faculty-workspace.js', 'faculty-pages.js', 'teaching-workspace.js', 'student-reviews.js', 'class-flow.js', 'enrollment-workspace.js', 'rewards-management.js'];
   const assets = new Map();
 
   function loadOnce(path, mount) {

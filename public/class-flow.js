@@ -8,6 +8,7 @@ let classSettingsListeners;
 const classCourseName='Life and Works of Rizal';
 
 function resetClassFlow(){
+  if(typeof resetEnrollmentWorkspace==='function')resetEnrollmentWorkspace();
   clearTimeout(classFlowSearchTimer);
   cancelClassFlowRequests();
   classSettingsListeners?.abort();
@@ -21,11 +22,12 @@ function cancelClassFlowRequests(){
   classFlowRequests.clear();
 }
 
-function classFlowUrl({page='class',scope='owned',faculty,section,student,global=false}={}){
+function classFlowUrl({page='class',scope='owned',faculty,section,student,panel,global=false}={}){
   const params=new URLSearchParams({scope});
   if(faculty)params.set('faculty',faculty);
   if(section)params.set('section',section);
   if(student)params.set('student',student);
+  if(panel&&panel!=='students')params.set('panel',panel);
   if(global&&page==='reviews')params.set('search','all');
   return '#'+page+'?'+params;
 }
@@ -40,7 +42,7 @@ function classFlowLocation(){
   const sectionId=page==='overview'?null:params.get('section');
   const section=sections.find(item=>String(item.id)===sectionId&&(!facultyId||item.teacher_id===facultyId));
   const faculty=facultyId||(!section?.owned&&section?.teacher_id)||null;
-  return {page,scope,faculty,sections,section,sectionId,student:params.get('student'),explicitScope:params.has('scope'),global:page==='reviews'&&params.get('search')==='all'&&!sectionId&&!facultyId};
+  return {page,scope,faculty,sections,section,sectionId,panel:['requests','masterlist'].includes(params.get('panel'))?params.get('panel'):'students',student:params.get('student'),explicitScope:params.has('scope'),global:page==='reviews'&&params.get('search')==='all'&&!sectionId&&!facultyId};
 }
 
 function classFlowSettings(sectionId){
@@ -329,12 +331,44 @@ function resetClassRosterFilters(){
 
 function classRosterManagement(view){
   if(!view.section.owned)return '';
-  const groups=[['',[['edit','Edit class information',icons.edit],['leaderboard','Leaderboard settings',icons.trophy]]],
-    ['Enrollment',[['invite','Manage invitation code',icons.ticket],['add','Enroll student',icons.personAdd],['import','Import roster',icons.people]]],
-    ['Danger zone',[['delete','Delete class',icons.trash]]]];
+  const groups=[['',[['edit','Edit class information',icons.edit],['leaderboard','Leaderboard settings',icons.trophy],['lifecycle','Academic lifecycle',icons.clock]]],
+    ['Enrollment',[['invite','Manage invitation code',icons.ticket],['add','Review enrollment requests',icons.personAdd],['import','Import masterlist',icons.people]]],
+  ];
+  if (permanentDeletionEnabled) groups.push(['Danger zone',[['delete','Delete class',icons.trash]]]);
   return `<details class="faculty-settings class-management-menu" id="class-settings-${view.section.id}" ontoggle="syncClassSettings(this)" onkeydown="classSettingsKeydown(event)"><summary aria-label="Class settings">${icons.settings}<span>Settings</span><span class="class-settings-caret">${icons.chevron}</span></summary><div>
     ${groups.map(([label,actions])=>`<div class="class-management-group">${label?`<strong>${label}</strong>`:''}${actions.map(([action,name,icon])=>`<button type="button" class="text-button ${action==='delete'?'danger-link':''}" onclick="runClassAction('${action}',this)">${icon}${name}</button>`).join('')}</div>`).join('')}
     </div></details>`;
+}
+
+async function openAcademicLifecycle(section){
+  const layer=openModal(`${dialogHeader('Classes','Academic lifecycle')}<p role="status">Loading section status…</p>`);
+  const dialog=layer.querySelector('.dialog');
+  dialog.classList.add('class-editor-dialog');
+  const paint=async()=>{
+    try{
+      const info=await api(`/teacher/lifecycle?section=${section.id}`);
+      if(!layer.isConnected)return;
+      const label={active:'Active',grace:'Academic grace period',completed:'Completed',archived:'Archived',inactive:'Inactive'}[info.state]||'Unavailable';
+      dialog.innerHTML=`${dialogHeader('Classes',section.name+' lifecycle')}
+        <p><strong>${label}</strong>${info.term?` · ${escapeHtml(info.term)}`:''}</p>
+        ${info.graceEndsAt?`<p>Academic grace ends ${escapeHtml(formatDate(info.graceEndsAt))}.</p>`:'<p>Ask a lifecycle administrator to assign an academic term.</p>'}
+        ${info.state==='archived'?`<p>${info.retentionReady?'The retention window has elapsed. Individual files still need reference and hold checks.':'Evidence is still in retention or awaiting an approved policy.'}${info.hasHolds?' This section has an open hold.':''}</p>`:''}
+        ${info.state==='completed'?'<p>Archive when reviews and enrollment requests are resolved. Academic history stays available.</p><p class="form-error" role="alert"></p><button type="button" class="button primary" data-archive>Archive section</button>':''}`;
+      const button=dialog.querySelector('[data-archive]');
+      focusDialog(layer);
+      if(button)button.onclick=async()=>{
+        button.disabled=true;dialog.setAttribute('aria-busy','true');
+        try{await api('/teacher/lifecycle',{method:'POST',body:JSON.stringify({action:'archive',section:section.id})});await paint();}
+        catch(error){dialog.querySelector('[role=alert]').textContent=error.message;button.disabled=false;}
+        finally{dialog.removeAttribute('aria-busy');}
+      };
+    }catch(error){
+      if(!layer.isConnected)return;
+      dialog.innerHTML=`${dialogHeader('Classes','Academic lifecycle')}<p role="alert">${escapeHtml(error.message)}</p>`;
+      focusDialog(layer);
+    }
+  };
+  await paint();
 }
 
 function syncClassSettings(menu){
@@ -390,8 +424,10 @@ async function runClassAction(action,button){
     menu.open=false;
     menu.querySelector('summary').focus({preventScroll:true});
   }
+  if(['add','import'].includes(action)){appRoute.hash=classFlowUrl({...view,section:section.id,panel:action==='import'?'masterlist':'requests'});return;}
   if(action==='invite')return openJoinCodeManager(section.id);
   if(action==='leaderboard')return openLeaderboardSettings(section);
+  if(action==='lifecycle')return openAcademicLifecycle(section);
   const entry=classRosterEntry(view);
   const studentId=button.dataset.student,name=button.dataset.name;
   let management=entry.data?.management;
@@ -404,7 +440,7 @@ async function runClassAction(action,button){
     finally{button.disabled=false;}
   }
   Object.assign(state,{teacher:management,facultyScope:'owned',academicTerm:'all',assignedFacultyId:'all',sectionId:section.id,tasks:null});
-  const actions={import:openStudentImport,add:()=>openStudentForm(section),invite:openJoinCodeManager,edit:()=>openSectionForm(section.id),delete:()=>deleteClass(section.id),remove:()=>removeStudent(studentId,name)};
+  const actions={invite:openJoinCodeManager,edit:()=>openSectionForm(section.id),delete:()=>deleteClass(section.id),remove:()=>removeStudent(studentId,name)};
   actions[action]?.();
 }
 
@@ -431,6 +467,7 @@ function retryClassInvitationStatus(){
 }
 
 function renderClassRoster(view){
+  if(view.section.owned&&view.panel!=='students')return renderEnrollmentWorkspace(view);
   const entry=classRosterEntry(view),settings=classFlowSettings(view.section.id);
   const students=entry.data?.students;
   const counts=students?Object.fromEntries(classListFilters.map(({value,matches})=>[value,students.filter(matches).length])):null;
@@ -439,7 +476,7 @@ function renderClassRoster(view){
   const managementOpen=document.getElementById(settingsId)?.open;
   const searchFocused=document.activeElement?.id==='class-roster-search';
   const invitation=view.section.owned?`<section class="class-enrollment" data-section-id="${view.section.id}" aria-labelledby="class-invitation-title">${classInvitationContents(classFlowEntry(`invitation:${view.section.id}`,signal=>api(`/teacher/sections/${view.section.id}/join-code`,{signal}).then(({active,revoked})=>({active,revoked}))))}</section>`:'';
-  classFlowShell(view,view.section.name,`${invitation}<section class="scholar-panel class-list-panel class-flow-panel" aria-labelledby="class-list-heading">
+  classFlowShell(view,view.section.name,`${view.section.owned?enrollmentTabs(view):''}${invitation}<section class="scholar-panel class-list-panel class-flow-panel" aria-labelledby="class-list-heading">
     <div class="list-toolbar"><h2 id="class-list-heading">Class List</h2>${enrolled==null?'':`<span>${formatCount(enrolled)} ${enrolled===1?'student':'students'}</span>`}</div>
     <div class="class-roster-filters" ${students?.length===0?'hidden':''}>
       ${portalSearch({id:'class-roster-search',label:'Search students',placeholder:'Search name or student ID',value:settings.search,maxlength:200,oninput:'scheduleClassFlowSearch(this,event)'})}

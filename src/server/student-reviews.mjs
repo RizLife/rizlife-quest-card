@@ -29,8 +29,11 @@ export async function studentReviewWorkspace(admin,actor,studentId,params) {
   const enrollments=await rowsByIds(ids=>admin.from('section_students').select('section_id,student_id').in('section_id',ids).eq('student_id',studentId).order('section_id'),scope.map(s=>s.id));
   const sections=scope.filter(s=>enrollments.some(e=>Number(e.section_id)===Number(s.id)));
   if(!sections.length)throw new HttpError(404,'Student is not available in this review workspace.');
-  const {data:student,error}=await admin.from('profiles').select('id,name,student_number').eq('id',studentId).eq('role','student').eq('active',true).maybeSingle();
-  if(error)throw error;if(!student)throw new HttpError(404,'Student is not available.');
+  const {data:profile,error}=await admin.from('profiles').select('*').eq('id',studentId).eq('role','student').maybeSingle();
+  if(error)throw error;
+  if(!profile || (!profile.active && !profile.retired_at))throw new HttpError(404,'Student is not available.');
+  const {id,name,student_number}=profile;
+  const student={id,name,student_number};
   // Draft metadata is optional on older schemas; '*' avoids requiring that column.
   const quests=await rowsByIds(ids=>admin.from('quests').select('*').in('section_id',ids).order('section_id').order('quest_slot'),sections.map(s=>s.id));
   const attempts=await rowsByIds(ids=>admin.from('submissions').select('id,quest_id,student_id,status,submitted_at,reviewed_at,reviewed_by').in('quest_id',ids).eq('student_id',studentId).order('id',{ascending:false}),quests.map(q=>q.id));
