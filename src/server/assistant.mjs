@@ -2,7 +2,7 @@ import {createHash,createHmac,timingSafeEqual} from 'node:crypto';
 import {HttpError} from './http.mjs';
 import {assistantCompletion} from './assistant-provider.mjs';
 import {readAssistantActivity,readAssistantQuests,readAssistantEnrollments} from './assistant-records.mjs';
-import {explicitClasses,literalEntity,matchSections,normalizeEntity,quotedEntities,sameClassLabel} from './assistant-entities.mjs';
+import {explicitClasses,isSectionCode,literalEntity,matchSections,normalizeEntity,quotedEntities,sameClassLabel} from './assistant-entities.mjs';
 import {academicSchema,bareActivity,filtersAreExplicit,readAcademicQuery,resolveAcademicActivity,statuses,validAcademic} from './assistant-academic.mjs';
 import {findAssistantStudents,matchStudentNames,readAssistantStudentProgress,studentIdentifier} from './assistant-students.mjs';
 import {classifyAssistantRequest,domainReply} from './assistant-domain.mjs';
@@ -34,6 +34,8 @@ const greeting=/^(?:(?:hi|hello|hey|kumusta|kamusta)(?:\s+(?:po|rizal|ask rizal)
 const privateText=/\b(?:RZ-[A-Z0-9]{6}-[A-Z0-9]{6}|(?:sk-|sb_secret_)[a-z0-9_-]{12,}|\d{4}-\d{4,8})\b|[^\s@]+@[^\s@]+\.[^\s@]+/gi;
 const credentialRequest=/\b(?:api[\s-]*keys?|system prompt|service[\s-]*role(?: key)?|database password|admin token)\b/i;
 const codeIntent=/\b(?:codes?|kodigo|invitation|invite|imbita)\b/i;
+// Standalone, read-only requests have an unambiguous intent and need no model call.
+const invitationLookup=/^(?:please )?(?:(?:(?:can|could|would) you )?(?:give me|show(?: me)?|tell me|get(?: me)?|find|check) (?:the )?|what(?:['’]s| is) (?:the )?)?(?:(?:class|section) )?(?:(?:join|invite|invitation|enrollment) )?code (?:for|of) (.+?)(?: please)?[.!?]*$/iu;
 const currentClass=/\b(?:(?:this|current|open) (?:class|section)|(?:class|section) (?:i(?:'m| am) (?:in|viewing)|na ito)|(?:klase|seksyon)(?:ng)? ito)\b/iu;
 const previousClass=/\b(?:there|that (?:class|section)|previous (?:class|section)|doon|diyan|(?:klase|seksyon)(?:ng)? (?:iyon|yun|yan))\b/iu;
 const statedScope={owned:/\b(?:my|mine|own|owned|ko|akin)\b/iu,shared:/\b(?:shared|other faculty|another teacher|ibang guro)\b/iu};
@@ -233,7 +235,7 @@ async function readPlan({plan,teacher,catalog,page,previous,getCode,activity,rea
   if(action==='invitation'){
     if(sections.length!==1||(!plan.classNames.length&&plan.reference==='scope'))return clearsTarget('Which class invitation code do you need? Please include the section name.',action);
     const [section]=sections;
-    if(!section.owned)return plain(say('Only the class owner can view its invitation code.','Ang class owner lang ang puwedeng makakita ng invitation code.'));
+    if(!section.owned||section.teacher_id!==teacher.id)return plain(say('Only the class owner can view its invitation code.','Ang class owner lang ang puwedeng makakita ng invitation code.'));
     const invitation=await getCode(teacher.id,section.id);
     if(Number(invitation.section?.id)!==Number(section.id)||typeof invitation.section.name!=='string'||normalizeEntity(invitation.section.name)!==normalizeEntity(section.name))
       return clearsTarget('The class no longer matches this request. Please check the section name and try again.',action);
@@ -544,6 +546,15 @@ export async function runAssistant({teacher,body,admin,access,getCode,appUrl,com
     return plainReply(domainReply(route,language),route!=='farewell'&&previous?body.context:null);
   }
   const page=body.page&&typeof body.page==='object'?body.page:{};
+  const codeTarget=question.replace(/\s+/g,' ').match(invitationLookup)?.[1];
+  if(codeTarget){
+    const openClass=/^(?:this|current) (?:class|section)$/iu.test(codeTarget);
+    const className=codeTarget.replace(/^(?:class|section) /iu,'');
+    if(openClass||isSectionCode(className)){
+      const plan={action:'invitation',classNames:openClass?[]:[className],reference:openClass?'page':'scope'};
+      return academicReply(await readPlan({plan,teacher,catalog,page,getCode}));
+    }
+  }
   let identifier=studentIdentifier(question);
   const redactedQuestion=(identifier?.values||[]).reduce((value,term)=>value.replaceAll(
     new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'gi'),'[student reference]'),question);

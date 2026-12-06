@@ -65,6 +65,38 @@ test('owner code stays local and follow-ups use fresh, user-bound class context'
   assert.match(tampered.answer,/Which class/);
 });
 
+test('direct invitation lookups bypass the model and respect the named section and its owner',async()=>{
+  const available=[...sections,{...sections[0],id:3,name:'IT252'}];
+  const {ask,owners}=fixture({available});
+  const noModel={classify:()=>assert.fail('A direct lookup should skip classification'),complete:()=>assert.fail('A direct lookup should skip planning')};
+  const page={sectionId:1,scope:'owned'};
+  for(const question of ['give me the code for it252','Could you show me the invitation code for class IT-252?']){
+    const reply=await ask(null,{question,page},noModel);
+    assert.equal(reply.cards[0].section.id,3);
+    assert.equal(reply.cards[0].code,code);
+    assert.ok(reply.context);
+  }
+  const shared=await ask(null,{question:'give me the code for it243',page},noModel);
+  assert.match(shared.answer,/Only the class owner/);
+  assert.deepEqual(shared.cards,[]);
+  const missing=await ask(null,{question:'give me the code for it999',page},noModel);
+  assert.match(missing.answer,/find it999/);
+  assert.deepEqual(missing.cards,[]);
+  assert.deepEqual(owners,[['owner',3],['owner',3]]);
+});
+
+test('mixed requests do not authorize a direct invitation lookup',async()=>{
+  const {ask,owners}=fixture();
+  let classifications=0;
+  const reply=await ask(null,{question:'give me the code for IT242 and write a JavaScript function'}, {
+    classify:async()=>{classifications++;return {route:'outside',language:'en'};},
+    complete:()=>assert.fail('Unclassified requests should not reach the planner'),
+  });
+  assert.equal(classifications,1);
+  assert.deepEqual(owners,[]);
+  assert.deepEqual(reply.cards,[]);
+});
+
 test('revoked, missing and ambiguous records remain distinct and never reveal a code',async()=>{
   const {ask,owners}=fixture({available:[...sections,{...sections[0],id:3}],codeData:{active:false,revoked:true,code}});
   assert.match((await ask(plan('invitation',{classNames:['IT242']}))).answer,/More than one/);

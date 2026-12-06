@@ -12,6 +12,8 @@ function codeKey(value){
   return match?match[1]+match[2]:null;
 }
 
+export const isSectionCode=value=>codeKey(value)!==null;
+
 function sectionLabel(section){return section.name.split(/\s+·\s+/,1)[0];}
 
 export function literalEntity(question,name){
