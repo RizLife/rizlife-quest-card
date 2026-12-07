@@ -3,7 +3,7 @@
 let reviewRevisionInFlight=false;
 async function refreshReviewRevision(){
   if(typeof state==='undefined')return;
-  if(reviewRevisionInFlight||!state.user||document.hidden||document.querySelector('#modal, #profile-crop-layer'))return;
+  if(reviewRevisionInFlight||!state.user||globalThis.isAdministrationRoute?.()||document.hidden||document.querySelector('#modal, #profile-crop-layer'))return;
   if(state.user.role==='teacher'&&state.page==='leaderboard'&&['certificates','rewards'].includes(new URLSearchParams(location.search).get('workspace')))return;
   reviewRevisionInFlight=true;
   const userId=state.user.id;
@@ -27,7 +27,7 @@ function liveRefreshDelays(now=Date.now()){
   return {revision:idle?60000:10000,metadata:idle?180000:60000};
 }
 function tickLiveUpdates(){
-  if(typeof state==='undefined'||!state.user||document.hidden||!navigator.onLine)return;
+  if(typeof state==='undefined'||!state.user||globalThis.isAdministrationRoute?.()||document.hidden||!navigator.onLine)return;
   const now=Date.now(),delays=liveRefreshDelays(now);
   if(now-liveLastMetadata>=delays.metadata){
     liveLastMetadata=now;liveLastRevision=now;

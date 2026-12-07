@@ -1,4 +1,5 @@
 import { academicLifecycleRequest, lifecycleRpc, permanentDeletionEnabled } from './academic-lifecycle.mjs';
+import { staffAdministrationAvailable, staffAdministrationEnabled, staffAdministrationRequest } from './staff-administration.mjs';
 import {createEvidenceSigner,validateEvidenceImage,storeEvidenceImage,reusableEvidence,sameEvidenceAttempt} from './evidence-storage.mjs';
 import {enrollmentRequest,enrollmentRpc,requestAdditionalClass,legacyEnrollmentDecision} from './enrollment.mjs';
 import {evidencePolicy,validateEvidence} from './evidence-policy.mjs';
@@ -297,6 +298,9 @@ async function handleApi(req, res, url) {
   const path = url.pathname;
   enforceSameOrigin(req);
   requirePortalRoute(config.portal, path);
+  if (/^\/api\/admin(?:\/|$)/.test(path)) {
+    return staffAdministrationRequest({req,res,url,admin,requireUser,portal:config.portal});
+  }
   if(path==='/api/certificates/public-verify'&&config.portal!=='student')return verifyPublicCertificate({req,res,admin});
   if(['/api/student/rewards','/api/student/rewards/help','/api/teacher/certificates','/api/teacher/rewards-catalog'].includes(path)||/^\/api\/certificates\/[0-9a-f-]{36}(?:\/verify)?$/i.test(path))
     return scholarRewardsRequest({req,res,url,path,admin,requireUser,config});
@@ -387,8 +391,10 @@ async function handleApi(req, res, url) {
       if (request?.status==='rejected') throw new HttpError(403,'Your registration was not approved. Ask your teacher to verify your details.');
       throw new HttpError(403, 'This account is not active.');
     }
+    const staffAdministration = await staffAdministrationAvailable({admin,portal:config.portal,user:profile});
     return send(res, 200, {
-      user:{ id:profile.id, name:facultyDisplayName(profile), email:data.user.email, role:profile.role, avatarUrl:await signedAvatarUrl(profile.avatar_path) }
+      user:{ id:profile.id, name:facultyDisplayName(profile), email:data.user.email, role:profile.role, avatarUrl:await signedAvatarUrl(profile.avatar_path),
+        ...(staffAdministration && {staffAdministration}) }
     }, { 'set-cookie': sessionCookies(data.session) });
   }
 
@@ -482,7 +488,8 @@ async function handleApi(req, res, url) {
         sessionRefreshAvailable:Boolean(getCookies(req).rizlife_refresh),
       });
     }
-    return send(res, 200, { ...authOptions, permanentDeletionEnabled:user.role==='teacher' && permanentDeletionEnabled(), user:{ id:user.id, name:user.name, email:user.email, role:user.role, avatarUrl:await signedAvatarUrl(user.avatar_path) } });
+    const staffAdministration = await staffAdministrationAvailable({admin,portal:config.portal,user});
+    return send(res, 200, { ...authOptions, permanentDeletionEnabled:user.role==='teacher' && permanentDeletionEnabled(), user:{ id:user.id, name:user.name, email:user.email, role:user.role, avatarUrl:await signedAvatarUrl(user.avatar_path), ...(staffAdministration && {staffAdministration}) } });
   }
 
   if (req.method === 'GET' && path === '/api/profile') {
@@ -1029,6 +1036,21 @@ export async function handleRequest(req,res) {
     setSecurityHeaders(res);
     const url = new URL(req.url, 'http://localhost');
     if (url.pathname.startsWith('/api/')) return await handleApi(req,res,url);
+    if (/^\/admin(?:\/|$)/.test(url.pathname)) {
+      if (!staffAdministrationEnabled(config.portal)) throw new HttpError(404, 'This workspace is unavailable.');
+      let status = 200;
+      try {
+        const user = await requireUser(req, 'teacher');
+        if (!await staffAdministrationAvailable({admin,portal:config.portal,user})) status = 403;
+      } catch (error) {
+        if (![401,403].includes(error.status)) throw error;
+        status = error.status;
+      }
+      // Public shell only. It can refresh a staff session or show a sign-in/denied
+      // screen. All institutional data is fetched through the guarded API.
+      res.writeHead(status, {'content-type':mime['.html'],'cache-control':'private, no-store','vary':'Cookie, Authorization'});
+      return res.end(await readFile(join(root,'index.html')));
+    }
     const isPublicVerification=url.pathname==='/verify-certificate';
     const filePath = normalize(join(root, isPublicVerification?'verify-certificate.html':
       (/^\/(?:overview|tasks|reviews|classes|quests|submissions|leaderboard)(?:\/|$)/.test(url.pathname)||['/', '/accept-invite', '/student-setup', '/create-account'].includes(url.pathname)) ? 'index.html' : url.pathname.slice(1)));

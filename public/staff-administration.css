@@ -1,0 +1,22 @@
+.app-shell .sidebar .staff-workspace-switcher{display:grid;flex:none;gap:4px;padding:8px 0 10px}
+.staff-workspace-switcher>span{padding-inline:8px;color:var(--sidebar-accent,#e6b949);font-size:.6875rem;letter-spacing:.06em;text-transform:uppercase}
+.staff-workspace-link{min-height:44px;display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;color:#e5ebf7;text-decoration:none;font-size:.875rem;font-weight:600}
+.staff-workspace-link svg{width:18px;height:18px;flex:none}
+.staff-workspace-link:hover,.staff-workspace-link[aria-current]{background:#263959;color:#fff}
+.staff-workspace-link:focus-visible,.staff-admin-table-scroll:focus-visible{outline:2px solid #e6b949;outline-offset:2px}
+.staff-workspace-check{margin-inline-start:auto;color:var(--sidebar-accent,#e6b949)}
+.app-shell.has-staff-switcher .sidebar-user-copy b{display:block;overflow:visible;overflow-wrap:anywhere;white-space:normal}
+.staff-admin-label{display:inline-block;padding:4px 9px;border-radius:8px;margin-bottom:6px;background:#f6ecd3;color:#674810;font-weight:700;font-size:.75rem}
+.staff-admin-page h2{font-size:1.125rem}
+.staff-admin-page .teacher-metric strong{overflow-wrap:anywhere}
+.staff-admin-facts{display:grid;gap:0;margin:8px 0 0}
+.staff-admin-facts div{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--border)}
+.staff-admin-facts dd{margin:0;text-align:right;font-weight:600}
+.staff-admin-note{color:var(--muted);font-size:.875rem}
+.staff-admin-panels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.staff-admin-table-scroll{max-width:100%;overflow-x:auto}
+.staff-admin-table{width:100%;border-collapse:collapse}
+.staff-admin-table :is(th,td){text-align:left;padding:10px 12px;border-bottom:1px solid var(--border);overflow-wrap:anywhere}
+.staff-admin-table th{font-weight:600;color:var(--muted)}
+@media(max-width:640px){.staff-admin-panels{grid-template-columns:1fr}.staff-admin-table :is(th,td){padding:8px 6px}.staff-admin-table th{overflow-wrap:normal}}
+@media(min-width:901px){.sidebar-collapsed .staff-workspace-link{justify-content:center}.sidebar-collapsed .staff-workspace-switcher>span,.sidebar-collapsed .staff-workspace-link span{display:none}.sidebar-collapsed .staff-workspace-link[aria-current]{box-shadow:inset 2px 0 var(--sidebar-accent,#e6b949)}}

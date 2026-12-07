@@ -1,7 +1,8 @@
 {
   "git": {
     "deploymentEnabled": {
-      "main": true
+      "main": true,
+      "feature/unified-staff-workspaces": false
     }
   },
   "headers": [
@@ -62,6 +63,10 @@
     },
     {
       "source": "/api/:path*",
+      "destination": "/api"
+    },
+    {
+      "source": "/admin/:path*",
       "destination": "/api"
     },
     {

@@ -20,7 +20,7 @@ export function requirePortalAccount(portal, profile) {
 }
 
 export function requirePortalRoute(portal, path) {
-  const facultyRoute = /^\/api\/(?:teacher(?:\/|$)|assistant$)/.test(path);
+  const facultyRoute = /^\/api\/(?:teacher(?:\/|$)|admin(?:\/|$)|assistant$)/.test(path);
   const studentRoute = /^\/api\/(?:student|join-codes|auth\/microsoft|invitations)(?:\/|$)/.test(path)
     || /^\/api\/quests\/\d+\/submit$/.test(path);
   if ((portal === 'student' && (facultyRoute || path === '/api/login'))

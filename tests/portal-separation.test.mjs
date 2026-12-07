@@ -24,6 +24,9 @@ const teacherOAuthToken = signInToken(teacherId,'oauth');
 
 test('separate HTTP deployments enforce role and sign-in method at every entry point', async t => {
   let studentNumber = '2026-12345';
+  let administrationGranted = false;
+  let facultyActive = true;
+  let adminReads = 0;
   const supabase = createServer(async (req,res) => {
     const url = new URL(req.url,'http://fixture');
     const reply = (status,data) => res.writeHead(status,{'content-type':'application/json'}).end(JSON.stringify(data));
@@ -42,7 +45,7 @@ test('separate HTTP deployments enforce role and sign-in method at every entry p
     }
     if(url.pathname==='/rest/v1/profiles'){
       const role=url.searchParams.get('id')===`eq.${studentId}`?'student':'teacher';
-      const profile = {id:role==='student'?studentId:teacherId,role,name:'Test account',active:true,student_number:role==='student'?studentNumber:null};
+      const profile = {id:role==='student'?studentId:teacherId,role,name:'Test account',active:role==='student'||facultyActive,student_number:role==='student'?studentNumber:null};
       return reply(200,req.headers.accept?.includes('pgrst.object')?profile:[profile]);
     }
     if(url.pathname==='/rest/v1/student_microsoft_sessions'){
@@ -50,6 +53,12 @@ test('separate HTTP deployments enforce role and sign-in method at every entry p
       return reply(200,url.searchParams.get('id')===`eq.${sessionId}`?[{id:sessionId}]:[]);
     }
     if(url.pathname==='/rest/v1/rpc/complete_student_microsoft_setup')return reply(200,{status:'setup',needsCode:false});
+    if(url.pathname==='/rest/v1/rpc/staff_administration_allowed')return reply(200,administrationGranted&&facultyActive);
+    if(url.pathname==='/rest/v1/rpc/staff_administration_read'){
+      adminReads++;
+      return administrationGranted&&facultyActive
+        ? reply(200,{students:1}) : reply(403,{code:'42501',message:'Administration access is required.'});
+    }
     if(url.pathname==='/auth/v1/logout')return res.writeHead(204).end();
     return reply(404,{message:'Fixture route unavailable'});
   });
@@ -62,7 +71,7 @@ test('separate HTTP deployments enforce role and sign-in method at every entry p
     await new Promise(resolve=>reserve.close(resolve));
     const origin = `http://localhost:${port}`;
     const child = spawn(process.execPath,['serve.mjs'],{env:{...process.env,PORT:String(port),APP_URL:origin,
-      RIZLIFE_PORTAL:mode,MICROSOFT_STUDENT_SIGN_IN:'false',APC_MICROSOFT_TENANT_ID:'',
+      RIZLIFE_PORTAL:mode,RIZLIFE_STAFF_ADMIN_ENABLED:'true',MICROSOFT_STUDENT_SIGN_IN:'false',APC_MICROSOFT_TENANT_ID:'',
       SUPABASE_URL:`http://127.0.0.1:${supabase.address().port}`,SUPABASE_PUBLISHABLE_KEY:'fixture',SUPABASE_SECRET_KEY:'fixture',
     },stdio:'ignore',windowsHide:true});
     t.after(()=>child.kill());
@@ -102,6 +111,38 @@ test('separate HTTP deployments enforce role and sign-in method at every entry p
   const teacherLogin=await post(facultyOrigin,'/api/login',{email:teacher.email,password:'fixture'});
   assert.equal(teacherLogin.status,200);
   assert.ok(teacherLogin.headers.getSetCookie().every(cookie=>/HttpOnly/i.test(cookie)&&! /\bdomain=/i.test(cookie)));
+  assert.equal((await teacherLogin.json()).user.staffAdministration,undefined);
+  assert.equal((await get(facultyOrigin,'/admin/classes',teacherToken)).status,403);
+  assert.equal((await get(facultyOrigin,'/api/admin/classes',teacherToken)).status,403);
+  assert.equal((await get(facultyOrigin,'/admin/classes')).status,401);
+  assert.equal((await get(studentOrigin,'/admin/classes',studentToken)).status,404);
+  assert.equal((await get(studentOrigin,'/api/admin/classes',studentToken)).status,404);
+  assert.equal((await get(combinedOrigin,'/api/admin/overview',teacherToken)).status,404);
+  administrationGranted=true;
+  const session=await (await get(facultyOrigin,'/api/me',teacherToken)).json();
+  assert.equal(session.user.staffAdministration,true);
+  const administrationPage=await get(facultyOrigin,'/admin/classes',teacherToken);
+  assert.equal(administrationPage.status,200);
+  assert.match(administrationPage.headers.get('cache-control'),/no-store/);
+  assert.deepEqual(await (await get(facultyOrigin,'/api/admin/overview',teacherToken)).json(),{students:1});
+  const beforeHeartbeat=adminReads;
+  const heartbeat=await get(facultyOrigin,'/api/admin/session',teacherToken);
+  assert.deepEqual(await heartbeat.json(),{authorized:true});
+  assert.match(heartbeat.headers.get('cache-control'),/no-store/);
+  assert.equal(adminReads,beforeHeartbeat);
+  assert.equal((await get(facultyOrigin,'/api/admin/session')).status,401);
+  assert.equal((await get(studentOrigin,'/api/admin/session',studentToken)).status,404);
+  assert.equal((await post(facultyOrigin,'/api/admin/session',{},{authorization:`Bearer ${teacherToken}`})).status,405);
+  assert.equal((await post(facultyOrigin,'/api/admin/classes',{},{authorization:`Bearer ${teacherToken}`})).status,405);
+  facultyActive=false;
+  assert.equal((await get(facultyOrigin,'/api/admin/overview',teacherToken)).status,403);
+  assert.equal((await get(facultyOrigin,'/api/admin/session',teacherToken)).status,403);
+  facultyActive=true;
+  administrationGranted=false;
+  assert.equal((await get(facultyOrigin,'/api/admin/overview',teacherToken)).status,403);
+  const revoked=await get(facultyOrigin,'/api/admin/session?actor='+teacherId,teacherToken);
+  assert.equal(revoked.status,403);
+  assert.match(revoked.headers.get('cache-control'),/no-store/);
   assert.equal((await post(studentOrigin,'/api/refresh',{refreshToken:'teacher-refresh'})).status,401);
   assert.equal((await post(facultyOrigin,'/api/refresh',{refreshToken:'student-refresh'})).status,401);
   assert.equal((await post(studentOrigin,'/api/refresh',{refreshToken:'student-refresh'})).status,200);

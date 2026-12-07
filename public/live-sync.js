@@ -46,7 +46,7 @@ function refreshLiveData(options){
 }
 async function refreshLiveDataNow({metadataOnly=false}={}) {
   if (typeof state === 'undefined') return;
-  if (liveInFlight || !state.user || document.hidden || document.querySelector('#modal, #profile-crop-layer')) return;
+  if (liveInFlight || !state.user || globalThis.isAdministrationRoute?.() || document.hidden || document.querySelector('#modal, #profile-crop-layer')) return;
   if(state.user.role==='teacher'&&state.page==='leaderboard'){
     const workspace=new URLSearchParams(location.search).get('workspace');
     if(workspace==='rewards')return;

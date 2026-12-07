@@ -40,6 +40,7 @@
     await Promise.all([...loadStyles('shared',role), ...loadScripts(scripts)]);
   };
   window.loadRizLifeTasks = () => Promise.all([...loadStyles('tasks'), ...loadScripts(['task-workspace.js'])]);
+  window.loadRizLifeAdministration = () => Promise.all([...loadStyles('administration'), ...loadScripts(['staff-administration.js'])]);
 
   // A verified session can start fetching role assets before app.js finishes parsing.
   window.rizlifeSessionProbe?.then(({response,result}) => {

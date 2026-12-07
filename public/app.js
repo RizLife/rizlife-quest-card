@@ -528,7 +528,7 @@ async function signIn(event) {
   try {
     const result = await api('/login',{method:'POST',signal:AbortSignal.timeout(25000),body:JSON.stringify({email:email.value,password:password.value})});
     state.user = result.user;
-    appRoute.hash = 'overview';
+    if (!isAdministrationRoute() && !result.user.staffAdministration) appRoute.hash = 'overview';
     await loadData();
   } catch (failure) {
     error.textContent = microsoftStudentSignIn && [401, 403].includes(failure.status)
@@ -542,12 +542,14 @@ async function signIn(event) {
   }
 }
 async function signOut(callServer=true,{confirmed=false}={}){
+  const returnPath=state.inAdministration?'/':location.pathname;
   if(callServer){
     const request=api('/logout',{method:'POST'});
     await (confirmed?request:request.catch(()=>{}));
     window.publishLiveChange?.('logout');
   }
   if(typeof invalidateFacultyPages==='function')invalidateFacultyPages();
+  globalThis.leaveStaffAdministration?.();
   globalThis.clearScholarAchievement?.();
   state.facultyScope='owned';state.assignedFacultyId='all';state.reviewGlobal=false;state.academicTerm='all';state.user=null;state.student=null;state.studentClasses=null;state.teacher=null;state.sections=[];state.tasks=null;state.pendingReviewDecision=null;state.studentReview=null;state.assistantMessages=[];state.assistantSending=false;state.assistantOpen=false;
   state.assistantContext=null;state.assistantFailure=null;
@@ -557,7 +559,7 @@ async function signOut(callServer=true,{confirmed=false}={}){
   state.questCardIdentity=null;
   closeProfileMenu();
   closeModal({force:true});
-  history.replaceState(confirmed?{loggedOut:true}:null,'',location.pathname);
+  history.replaceState(confirmed?{loggedOut:true}:null,'',returnPath);
   loginPage();
 }
 function confirmLogout(){
@@ -604,6 +606,12 @@ async function performLogout(button){
 }
 
 function navigation(){const teacher=state.user.role==='teacher';return [...(teacher?[['overview','Overview','home'],['tasks','Tasks','tasks'],['reviews','Reviews','review'],['class','Classes','people']]:[['overview','My Journey','home'],['quests','Quests','tasks'],['submissions','Submissions','submit'],['class','My Classes','people']]),['leaderboard','Leaderboard','trophy']];}
+function isAdministrationRoute(){return /^\/admin(?:\/|$)/.test(location.pathname);}
+function showAdministrationDenied(){
+  app.innerHTML=`<main class="system-state"><h1>Administration access unavailable</h1><p>This account does not currently have access to this workspace.</p><a class="button primary" href="/overview">Return to workspace</a></main>`;
+  app.querySelector('h1').setAttribute('tabindex','-1');
+  app.querySelector('h1').focus();
+}
 function avatarContent(user=state.user){
   const frame=user?.frameId;
   const portrait=user?.avatarUrl?`<img src="${escapeHtml(user.avatarUrl)}" alt="">`:`<span aria-hidden="true">${escapeHtml(initials(user?.name||'R'))}</span>`;
@@ -633,7 +641,8 @@ function reconcileView(current,next){
 }
 function patchShell(content){
   const existing=app.querySelector(':scope > .app-shell');
-  if(!existing||existing.classList.contains('student-shell')!==(state.user.role==='student'))return false;
+  if(!existing||state.inAdministration||existing.classList.contains('student-shell')!==(state.user.role==='student')
+    ||existing.classList.contains('has-staff-switcher')!==Boolean(state.user.staffAdministration&&globalThis.staffWorkspaceSwitcher))return false;
   const main=existing.querySelector('main.content');
   const next=document.createElement('main');
   next.className='content';
@@ -671,10 +680,13 @@ function studentMobileNavigation(nav){
 function shell(content){
   if(typeof clearEvidencePreviews==='function')clearEvidencePreviews();
   if(patchShell(content))return;
-  const nav=navigation(),student=state.user.role==='student',collapsed=state.sidebarCollapsed?'sidebar-collapsed':'',roleLabel=student?'Student account':'Faculty account';
+  const nav=navigation(),student=state.user.role==='student',collapsed=state.sidebarCollapsed?'sidebar-collapsed':'';
+  const administration=Boolean(state.inAdministration);
+  const workspaceSwitcher=state.user.staffAdministration?globalThis.staffWorkspaceSwitcher?.(administration):'';
+  const roleLabel=student?'Student account':workspaceSwitcher?'Faculty & Administration':'Faculty account';
   const mobileNav=student?studentMobileNavigation(nav):'';
   const profileTrigger=`<button type="button" class="sidebar-user sidebar-profile-trigger" onclick="toggleProfileMenu(this,event)" onkeydown="profileTriggerKeydown(event,this)" title="${escapeHtml(state.user.name)}" aria-label="Open profile menu for ${escapeHtml(state.user.name)}" aria-haspopup="menu" aria-expanded="false"><span class="sr-only">Open profile menu for </span>${avatarMarkup(state.user,'sidebar')}<span class="sidebar-user-copy"><b>${escapeHtml(state.user.name)}</b><span>${roleLabel}</span></span><span class="sidebar-profile-more" aria-hidden="true">⋯</span></button>`;
-  app.innerHTML=`<div class="app-shell ${student?'student-shell':'teacher-shell'} ${collapsed}"><a class="skip-link" href="#workspace-content" onclick="event.preventDefault();document.getElementById('workspace-content').focus()">Skip to content</a><button type="button" class="sidebar-scrim" tabindex="-1" onclick="closeMobileNav()" aria-label="Close navigation"></button><aside class="sidebar" id="workspace-sidebar" onkeydown="workspaceNavKeydown(event,this)"><div class="sidebar-brand"><img class="apc-logo" src="assets/apc-seal.webp" alt="Asia Pacific College seal"><div class="sidebar-brand-copy"><b>RizLife</b><span>Asia Pacific College</span></div><button class="sidebar-collapse-button" onclick="toggleSidebar()" aria-label="${state.sidebarCollapsed?'Expand':'Collapse'} sidebar" aria-expanded="${!state.sidebarCollapsed}" aria-controls="workspace-sidebar" title="${state.sidebarCollapsed?'Expand':'Collapse'} sidebar"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16m7-11-3 3 3 3"/></svg></button><button type="button" class="sidebar-drawer-close" aria-label="Close navigation" onclick="closeMobileNav({restoreFocus:true})">×</button></div><div class="nav-context"><span>Workspace</span><b>${student?'Student Portal':'Faculty Portal'}</b></div><nav aria-label="${student?'Student':'Teacher'} workspace">${nav.map(([id,label,icon])=>`<a href="#${id}" class="nav-link ${state.page===id?'active':''}" title="${escapeHtml(label)}" ${state.page===id?'aria-current="page"':''} onclick="prepareNavigation('${id}')">${icons[icon]}<span>${label}</span>${id==='reviews'&&(state.teacher?.summary?.pending??state.teacher?.queue?.length)?reviewNavigationBadge(state.teacher?.summary?.pending??state.teacher.queue.length):''}</a>`).join('')}</nav><div class="sidebar-course"><span>Current Course</span><b>Life and Works of Rizal</b></div>${profileTrigger}</aside><div class="main-column"><header class="workspace-header"><button class="icon-btn workspace-menu" onclick="toggleSidebar()" aria-label="Open navigation" aria-expanded="false" aria-controls="workspace-sidebar">${icons.menu}</button><div class="mobile-logo"><img class="apc-logo" src="assets/apc-seal.webp" alt="Asia Pacific College seal"><div><b>RizLife</b><span>Asia Pacific College</span></div></div><button class="profile-avatar-button" onclick="toggleProfileMenu(this,event)" onkeydown="profileTriggerKeydown(event,this)" aria-label="Open profile menu · ${escapeHtml(initials(state.user.name))}" aria-haspopup="menu" aria-expanded="false">${avatarMarkup(state.user,'header')}</button></header><main class="content" id="workspace-content" tabindex="-1">${content}</main>${assistantWidget(student)}${mobileNav}</div></div>`;
+    app.innerHTML=`<div class="app-shell ${student?'student-shell':'teacher-shell'} ${collapsed}${workspaceSwitcher?' has-staff-switcher':''}${administration?' administration-shell':''}"><a class="skip-link" href="#workspace-content" onclick="event.preventDefault();document.getElementById('workspace-content').focus()">Skip to content</a><button type="button" class="sidebar-scrim" tabindex="-1" onclick="closeMobileNav()" aria-label="Close navigation"></button><aside class="sidebar" id="workspace-sidebar" onkeydown="workspaceNavKeydown(event,this)"><div class="sidebar-brand"><img class="apc-logo" src="assets/apc-seal.webp" alt="Asia Pacific College seal"><div class="sidebar-brand-copy"><b>RizLife</b><span>Asia Pacific College</span></div><button class="sidebar-collapse-button" onclick="toggleSidebar()" aria-label="${state.sidebarCollapsed?'Expand':'Collapse'} sidebar" aria-expanded="${!state.sidebarCollapsed}" aria-controls="workspace-sidebar" title="${state.sidebarCollapsed?'Expand':'Collapse'} sidebar"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16m7-11-3 3 3 3"/></svg></button><button type="button" class="sidebar-drawer-close" aria-label="Close navigation" onclick="closeMobileNav({restoreFocus:true})">×</button></div>${workspaceSwitcher||`<div class="nav-context"><span>Workspace</span><b>${student?'Student Portal':'Faculty Portal'}</b></div>`}${administration?globalThis.staffAdministrationNavigation():`<nav aria-label="${student?'Student':'Teacher'} workspace">${nav.map(([id,label,icon])=>`<a href="#${id}" class="nav-link ${state.page===id?'active':''}" title="${escapeHtml(label)}" ${state.page===id?'aria-current="page"':''} onclick="prepareNavigation('${id}')">${icons[icon]}<span>${label}</span>${id==='reviews'&&(state.teacher?.summary?.pending??state.teacher?.queue?.length)?reviewNavigationBadge(state.teacher?.summary?.pending??state.teacher.queue.length):''}</a>`).join('')}</nav><div class="sidebar-course"><span>Current Course</span><b>Life and Works of Rizal</b></div>`}${profileTrigger}</aside><div class="main-column"><header class="workspace-header"><button class="icon-btn workspace-menu" onclick="toggleSidebar()" aria-label="Open navigation" aria-expanded="false" aria-controls="workspace-sidebar">${icons.menu}</button><div class="mobile-logo"><img class="apc-logo" src="assets/apc-seal.webp" alt="Asia Pacific College seal"><div><b>RizLife</b><span>Asia Pacific College</span></div></div><button class="profile-avatar-button" onclick="toggleProfileMenu(this,event)" onkeydown="profileTriggerKeydown(event,this)" aria-label="Open profile menu · ${escapeHtml(initials(state.user.name))}" aria-haspopup="menu" aria-expanded="false">${avatarMarkup(state.user,'header')}</button></header><main class="content" id="workspace-content" tabindex="-1">${content}</main>${administration?'':assistantWidget(student)}${mobileNav}</div></div>`;
 }
 function closeProfileMenu({restoreFocus=false}={}){const trigger=document.querySelector('[aria-haspopup="menu"][aria-expanded="true"]');document.querySelector('#profile-dropdown')?.remove();trigger?.setAttribute('aria-expanded','false');document.removeEventListener('click',closeProfileMenu);document.removeEventListener('keydown',profileMenuKeydown);if(restoreFocus)trigger?.focus()}
 function profileTriggerKeydown(event,button){if(['ArrowDown','Enter',' '].includes(event.key)){event.preventDefault();if(!document.querySelector('#profile-dropdown'))toggleProfileMenu(button,event);queueMicrotask(()=>document.querySelector('#profile-dropdown [role="menuitem"]')?.focus())}}
@@ -755,6 +767,22 @@ async function loadData(){
     if(!app.querySelector('.app-shell'))app.innerHTML=loadingScreen();
     const user=state.user;
     const portalReady=globalThis.loadRizLifePortal?.(user.role);
+    if(user.role==='teacher'&&isAdministrationRoute()&&!user.staffAdministration){showAdministrationDenied();return;}
+    if(user.staffAdministration){
+      await globalThis.loadRizLifeAdministration?.().catch(()=>{
+        if(isAdministrationRoute())throw new Error('Administration resources could not load.');
+      });
+      if(state.user?.id!==user.id)return;
+      if(location.pathname==='/'&&globalThis.preferredStaffWorkspace?.()==='administration'){
+        history.replaceState(null,'','/admin');
+      }
+      if(isAdministrationRoute()){
+        await portalReady;
+        if(state.user?.id===user.id)globalThis.renderStaffAdministration?.();
+        return;
+      }
+      globalThis.rememberStaffWorkspace?.('faculty');
+    }
     if(user.role==='student'){
       const [student,classes]=await Promise.all([api('/student/card'),api('/student/classes'),portalReady]);
       if(state.user?.id!==user.id)return;
@@ -779,6 +807,10 @@ async function loadData(){
   }
 }
 function route(){
+  if(state.user?.role==='teacher'&&isAdministrationRoute()){
+    if(state.user.staffAdministration)globalThis.renderStaffAdministration?.();else showAdministrationDenied();
+    return;
+  }
   if(!state.user||(state.user.role==='student'?!state.student||!state.studentClasses:!state.teacher))return;
   const allowed=navigation().map(x=>x[0]),requested=appRoute.hash.slice(1).split('?')[0];
   if(authPortal!=='combined'&&!allowed.includes(requested))return appRoute.replace('overview');

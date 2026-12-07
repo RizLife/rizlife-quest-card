@@ -125,7 +125,8 @@ test('student workspace skeleton stays visible until both parallel requests fini
 
 test('route changes while startup is pending never render incomplete role data',()=>{
   let renders=0;
-  const context=vm.createContext({state:{user:{role:'teacher'},teacher:null},renderTeacher:()=>renders++});
+  const context=vm.createContext({state:{user:{role:'teacher'},teacher:null},location:{pathname:'/overview'},renderTeacher:()=>renders++});
+  runClient(app.match(/function isAdministrationRoute\(\)\{[^\n]+/)[0],context);
   runClient(extract('function route(){',"window.addEventListener('hashchange'"),context);
   runClient('route()',context);
   assert.equal(renders,0);
