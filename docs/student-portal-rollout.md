@@ -1,0 +1,14 @@
+# Student Portal refinement
+
+The Student Portal uses the shared navy-and-gold tokens. My Journey shows the student's next action, the existing scholar title, course completion out of 24, and the completion rate for published quests. The hero now loads one 900 × 838 WebP at roughly 107 KB. The previous template referenced two additional WebP animation frames and combined multiple portrait treatments in CSS. The static illustration keeps its aspect ratio and renders without animation or opacity changes.
+
+## Enrollment safety review
+
+- The production audit found three students enrolled in current classes and no duplicate current memberships. Only counts were reported. Current includes active classes and the seven-day grace period. Completed, archived, and inactive classes do not block a new enrollment.
+- The Student Portal hides invitation entry when a current enrollment exists. Students without a current class can request one, and the account-creation code flow stays in place. The interface keeps the existing class history and member access. Faculty approval still uses the existing owner checks, request keys, and audit trail.
+- The server returns a conflict for a second-class invitation request or a faculty approval when the student already has another current class. The application can deploy against the installed lifecycle schema. Simultaneous approvals and direct database writes require the database triggers to guarantee the invariant.
+- Apply [single-current-class-migration.sql](../supabase/single-current-class-migration.sql) after the academic lifecycle migration. It uses one transaction and adds two trigger functions and four triggers. It changes no academic or enrollment rows, grants no new API privileges, and schedules no cleanup. The membership guard locks the student profile to serialize approvals. Reactivating a section or extending an expired term is rejected if it would introduce an overlap.
+- The migration preserves pre-existing conflicts for review. It does not remove memberships or change existing terms. If conflicts appear before rollout, reconcile them through the approved academic process.
+- Disposable PostgreSQL tests covered installing the migration twice, preserving existing rows, blocking second-class requests and memberships, reopening conflicts, and admitting an enrollment after prior classes close. The live database was audited read-only. Apply the migration through the authorized Supabase SQL Editor, then verify the four triggers in `pg_trigger` and use synthetic accounts for enrollment smoke tests.
+
+To roll back the database guard, drop the four triggers introduced by this migration. This preserves every enrollment and restores the previous database behavior. The application-level checks continue to protect ordinary requests and approvals until the app itself is rolled back.

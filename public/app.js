@@ -605,7 +605,7 @@ async function performLogout(button){
   }
 }
 
-function navigation(){const teacher=state.user.role==='teacher';return [...(teacher?[['overview','Overview','home'],['tasks','Tasks','tasks'],['reviews','Reviews','review'],['class','Classes','people']]:[['overview','My Journey','home'],['quests','Quests','tasks'],['submissions','Submissions','submit'],['class','My Classes','people']]),['leaderboard','Leaderboard','trophy']];}
+function navigation(){const teacher=state.user.role==='teacher';return [...(teacher?[['overview','Overview','home'],['tasks','Tasks','tasks'],['reviews','Reviews','review'],['class','Classes','people']]:[['overview','My Journey','home'],['quests','Quests','tasks'],['submissions','Submissions','submit'],['class','My Class','people']]),['leaderboard','Leaderboard','trophy']];}
 function isAdministrationRoute(){return /^\/admin(?:\/|$)/.test(location.pathname);}
 function showAdministrationDenied(){
   app.innerHTML=`<main class="system-state"><h1>Administration access unavailable</h1><p>This account does not currently have access to this workspace.</p><a class="button primary" href="/overview">Return to workspace</a></main>`;
@@ -838,24 +838,78 @@ const compactNavigationQuery=matchMedia('(max-width: 900px)');
 compactNavigationQuery.addEventListener?.('change',closeMobileNav);
 
 function renderStudent(){const q=state.student.quests;if(state.page==='overview')return studentOverview(q);if(state.page==='quests')return state.selectedQuestId?studentQuestDetail(state.selectedQuestId):studentQuests(q);if(state.page==='class')return myClassesPage();studentSubmissions(q)}
-function joinClassForm(){return `<section class="scholar-panel join-code-panel"><div class="class-panel-heading"><div><span class="journey-eyebrow">Class invitation</span><h2>Join another class</h2><p>Each class has one permanent join code managed by its teacher.</p></div></div><form onsubmit="redeemJoinCode(event)"><label class="form-field"><span>Class invitation code</span><span class="join-code-form-row"><input id="student-join-code" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="RZ-ABC123-DEF456" aria-describedby="join-code-help join-code-error" required><button class="button primary">Join class</button></span><small id="join-code-help">Ask your teacher for the class join code.</small></label><p class="form-error" id="join-code-error" role="alert"></p></form></section>`}
+function joinClassForm(){
+  return `<section class="scholar-panel join-code-panel"><h2>Join your class</h2>
+    <form onsubmit="redeemJoinCode(event)"><label class="form-field"><span>Class invitation code</span>
+      <span class="join-code-form-row"><input id="student-join-code" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="RZ-ABC123-DEF456" aria-describedby="join-code-help join-code-error" required><button class="button primary">Request to join</button></span>
+      <small id="join-code-help">Ask your teacher for your class invitation code.</small></label><p class="form-error" id="join-code-error" role="alert"></p></form></section>`;
+}
+
 function myClassesPage(){
   const classes=state.studentClasses?.classes||[];
-  const cards=classes.map(classroom=>{
+  const current=classes.filter(classroom=>classroom.lifecycle!=='historical');
+  const historical=classes.filter(classroom=>classroom.lifecycle==='historical');
+  const card=classroom=>{
     const progress=classroom.myProgress;
     const preview=previewClassmates(classroom);
-    return `<section class="scholar-panel my-class-card"><div class="my-class-heading"><div><h2>${escapeHtml(classroom.name)}</h2><p class="my-class-teacher"><span>Teacher</span> ${escapeHtml(classroom.teacherName)}</p><p>${classroom.classmateCount} student${classroom.classmateCount===1?'':'s'} · ${classroom.questCount} active quest${classroom.questCount===1?'':'s'}</p></div><div class="my-class-progress" aria-label="${progress.verified} of ${progress.total} quests completed"><strong>${progress.verified}/${progress.total}</strong><span>quests completed</span><div class="progress-track"><i style="width:${progress.percent}%"></i></div><small>${progress.percent}% complete</small></div></div><div class="classmate-heading"><div><h3>Classmates <span>${classroom.classmateCount}</span></h3><p>Only your own academic progress is visible to you.</p></div><button type="button" class="button secondary class-member-open" onclick="openClassMembers(${Number(classroom.id)})">View all members</button></div><div class="classmate-grid">${preview.map(classmateCard).join('')}</div></section>`;
-  }).join('');
-  const content = classes.length
-    ? `<div class="my-classes-list">${cards}</div>${joinClassForm()}`
-    : `<section class="journey-empty">${emptyState('No classes yet','Enter an invitation code below to join your first class.')}</section>${joinClassForm()}`;
-  shell(`<div class="journey-page student-list-page"><header class="journey-heading"><h1>My classes</h1><p>See your completed progress and the classmates learning alongside you.</p></header>${(state.studentClasses?.requests||[]).map(request=>`<section class="enrollment-request-status"><strong>${escapeHtml(request.sections?.name||'Class request')}</strong><span>${request.status==='pending'?'Awaiting teacher approval':'Request declined. Contact the class teacher. Your account and academic records are preserved.'}</span></section>`).join('')}${content}</div>`);
+    const term=classroom.term?`<span class="student-class-term">${escapeHtml(classroom.term)}</span>`:'';
+    return `<section class="scholar-panel my-class-card"><div class="my-class-heading">
+      <div>${term}<h2>${escapeHtml(classroom.name)}</h2><p class="my-class-teacher">Teacher · ${escapeHtml(classroom.teacherName)}</p>
+      <p>${classroom.classmateCount} students · ${classroom.questCount} published quests</p></div>
+      <div class="my-class-progress"><span>Published quest progress</span><strong>${progress.verified}/${progress.total} verified</strong>
+      ${progress.total?`<progress aria-label="Published quest progress" max="${progress.total}" value="${progress.verified}"></progress>`:''}</div>
+      </div><div class="classmate-heading"><h3>Classmates</h3>
+      <button type="button" class="button secondary class-member-open" onclick="openClassMembers(${Number(classroom.id)})">View all members</button></div>
+      ${preview.length?`<div class="classmate-grid">${preview.map(classmateCard).join('')}</div>`:'<p>No classmates to show yet.</p>'}</section>`;
+  };
+  const requests=state.studentClasses?.requests||[];
+  shell(`<div class="journey-page student-list-page student-class-page"><header class="journey-heading"><h1>My Class</h1><p>See your section, teacher, and classmates.</p></header>
+    ${requests.map(request=>`<section class="enrollment-request-status"><strong>${escapeHtml(request.sections?.name||'Class request')}</strong><span>${request.status==='pending'?'Awaiting teacher approval':'Request declined. Contact the class teacher.'}</span></section>`).join('')}
+    ${current.length?`<div class="my-classes-list">${current.map(card).join('')}</div>`:joinClassForm()}
+    ${historical.length?`<section class="student-class-history"><h2>Previous classes</h2><div class="my-classes-list">${historical.map(card).join('')}</div></section>`:''}</div>`);
 }
-async function redeemJoinCode(event){event.preventDefault();const button=event.submitter,error=document.querySelector('#join-code-error');button.disabled=true;button.textContent='Joining class';error.textContent='';try{const result=await api('/join-codes/redeem',{method:'POST',body:JSON.stringify({code:document.querySelector('#student-join-code').value})});showToast(`Your request to join ${result.section.name} is awaiting teacher approval.`);appRoute.hash='class';await loadData()}catch(e){error.textContent=e.message;button.disabled=false;button.textContent='Join class'}}
+async function redeemJoinCode(event){event.preventDefault();const button=event.submitter,error=document.querySelector('#join-code-error');button.disabled=true;button.textContent='Sending request';error.textContent='';try{const result=await api('/join-codes/redeem',{method:'POST',body:JSON.stringify({code:document.querySelector('#student-join-code').value})});showToast(`Your request to join ${result.section.name} is awaiting teacher approval.`);appRoute.hash='class';await loadData()}catch(e){error.textContent=e.message;button.disabled=false;button.textContent='Request to join'}}
 function questAction(q){const status=q.submission?.status||'pending';return status==='rejected'?'View feedback':status==='pending'?'Begin quest':status==='submitted'?'View submission':'View completed quest'}
-function journeyItem(q,index,nextId){const status=q.submission?.status||'pending',number=String(Number(q.quest_slot)||index+1).padStart(2,'0');return `<li class="journey-item ${status} ${q.id===nextId?'current':''}"><span class="journey-node" aria-hidden="true">${status==='verified'?icons.check:number}</span><article class="journey-card"><div class="journey-card-meta"><span>Quest ${number}</span>${statusPill(status)}</div><h3>${escapeHtml(q.title)}</h3><p>${escapeHtml(q.description)}</p><button class="journey-link" onclick="openQuest(${q.id})">${questAction(q)}</button></article></li>`}
-function studentOverview(quests){const c=counts(quests),total=quests.length,previewQuests=quests.slice(0,4),firstName=escapeHtml(state.user.name.split(' ')[0]),next=quests.find(q=>q.submission?.status==='rejected')||quests.find(q=>!q.submission),pct=total?Math.round(c.verified/total*100):0;const message=next?(next.submission?'Your teacher has left feedback. Revise this quest to continue.':'Your next quest is ready when you are.'):(c.submitted?'Your work is with your teacher. Check back for a decision.':total?'You?ve completed every quest.':'Your teacher has not published any quests yet.');shell(`<div class="journey-page"><header class="journey-heading"><h1>Good to see you, ${firstName}.</h1><p>${escapeHtml(message)}</p></header><section class="journey-hero"><div class="journey-hero-copy"><h2>${next?'Next quest':total&&c.verified===total?'A journey completed.':'Explore your course, one quest at a time.'}</h2><p>${next?escapeHtml(next.title):total?'Your teacher-approved progress is shown here.':'New quests will appear here when your teacher publishes them.'}</p>${next?`<button class="button journey-primary" onclick="openQuest(${next.id})">${next.submission?'View feedback':'Begin quest'}</button>`:total&&c.submitted?`<a class="button journey-primary" href="#submissions">View submissions</a>`:''}</div><div class="journey-portrait"><img class="rizal-frame rizal-frame-rest" src="assets/jose-rizal-resting-v5.webp" alt="José Rizal facing forward, greeting the student"><picture><source media="(prefers-reduced-motion: no-preference)" srcset="assets/jose-rizal-waving-v3.webp"><img class="rizal-frame rizal-frame-raised" alt="" aria-hidden="true"></picture><picture><source media="(prefers-reduced-motion: no-preference)" srcset="assets/jose-rizal-waving-v4.webp"><img class="rizal-frame rizal-frame-wave" alt="" aria-hidden="true"></picture></div></section><section class="journey-progress" aria-label="Completed course progress"><div><span class="journey-eyebrow">Course progress</span><h2>${c.verified} <small>of ${total} quests completed</small></h2><p>Only teacher-approved work counts toward completion.</p></div><div class="journey-progress-bar"><strong>${pct}%</strong><div class="progress-track"><i style="width:${pct}%"></i></div></div></section><a class="journey-rankings-link" href="#leaderboard">${icons.trophy}<span>Hall of Scholars</span><span class="journey-rankings-arrow" aria-hidden="true">›</span></a>${total?`<section class="journey-section"><div class="journey-section-head"><div><span class="journey-eyebrow">The path ahead</span><h2>Your quests</h2><p>Showing ${previewQuests.length} of ${total} quests. Open the full list whenever you need it.</p></div><a href="#quests">View all quests</a></div><ol class="journey-list">${previewQuests.map((q,i)=>journeyItem(q,i,next?.id)).join('')}</ol></section><section class="journey-milestone"><span class="milestone-icon">${icons.check}</span><div><span class="journey-eyebrow">Milestone</span><h2>${total>0&&c.verified===total?'Published quests completed':c.verified?'Your first completed quest':'Your first milestone'}</h2><p>${c.verified===total?'Every published quest is completed.':c.verified?'Your teacher approved your work. Keep going.':'Complete a quest and receive teacher approval to earn your first milestone.'}</p></div><span class="milestone-state">${c.verified?'Earned':'To earn'}</span></section>`:`<section class="journey-empty">${emptyState('No quests yet','Your teacher will publish course activities here.')}</section>`}</div>`)}
-function activityList(quests){const items=quests.filter(q=>q.submission).sort((a,b)=>b.submission.id-a.submission.id).slice(0,5);if(!items.length)return emptyState('No activity yet','Submit evidence for a quest to see updates here.');return `<div class="activity-list">${items.map(q=>`<button onclick="openQuest(${q.id})"><span class="activity-dot ${q.submission.status}">${q.submission.status==='verified'?icons.check:icons.clock}</span><span><b>${escapeHtml(q.title)}</b><small>${statusLabel(q.submission.status)} · ${formatDate(q.submission.reviewed_at||q.submission.submitted_at)}</small></span><strong>›</strong></button>`).join('')}</div>`}
+function studentOverview(quests){
+  const classes=state.studentClasses?.classes||[];
+  const classroom=classes.find(item=>item.lifecycle!=='historical')||classes[0];
+  const published=classroom?quests.filter(q=>Number(q.section_id)===Number(classroom.id)):quests;
+  const {verified,submitted,rejected}=counts(published);
+  const courseTotal=24;
+  const progress=scholarProgress({assigned:published.length,verified});
+  const next=published.find(q=>q.submission?.status==='rejected')||published.find(q=>!q.submission);
+  const heading=next?'Next quest':submitted?'Work awaiting review':published.length?'Published quests complete':'Quests coming soon';
+  const message=next?next.title:submitted?'Your teacher is reviewing your work.':published.length?'You’ve completed the quests published so far.':'Your teacher will publish activities for your class.';
+  const action=next?`<button class="button" onclick="openQuest(${next.id})">${questAction(next)}</button>`
+    :submitted?'<a class="button" href="#submissions">View submissions</a>':'';
+  const firstName=escapeHtml(state.user.name.trim().split(/\s+/)[0]);
+  const preview=published.slice(0,4);
+  shell(`<div class="journey-page student-journey">
+    <header class="journey-heading"><h1>Welcome, ${firstName}.</h1><p>My Journey${classroom?` · ${escapeHtml(classroom.name)}`:''}</p></header>
+    <section class="student-journey-hero" aria-labelledby="student-next-title">
+      <div class="student-journey-next"><p class="student-gold-label">${heading}</p><h2 id="student-next-title">${escapeHtml(message)}</h2>${action}</div>
+      <div class="student-journey-portrait"><img src="assets/jose-rizal-resting-v5.webp" width="900" height="838" alt="Illustration of José Rizal" decoding="async"></div>
+    </section>
+    <div class="student-journey-summary">
+      <section class="student-course-progress" aria-labelledby="student-course-title"><h2 id="student-course-title">Course progress</h2>
+        <p class="student-course-count"><strong>${verified}/${courseTotal}</strong> quests verified</p>
+        <progress max="${courseTotal}" value="${verified}" aria-label="Course completion"></progress>
+        <p>${published.length} of ${courseTotal} published${published.length?` · ${progress.percent}% of published quests verified`:''}</p>
+      </section>
+      <a class="student-scholar-shortcut" href="${hallLink('section',classroom?.id)}">
+        <span class="student-journey-medal" aria-hidden="true">${scholarSymbol(progress.title.icon)}</span>
+        <span><small>Hall of Scholars</small><strong>${escapeHtml(progress.title.label)}</strong></span>
+        <span class="student-card-arrow" aria-hidden="true">›</span>
+      </a>
+    </div>
+    ${preview.length?`<section class="student-journey-quests" aria-labelledby="student-preview-title">
+      <header><h2 id="student-preview-title">Your quests</h2><a class="button secondary" href="#quests">View Quest Card</a></header>
+      <div class="student-quest-preview">${preview.map(studentQuestRow).join('')}</div></section>`:''}
+    ${submitted||rejected?`<footer class="student-journey-status"><a class="button secondary" href="#submissions">${icons.submit} My submissions</a>
+      ${submitted?`<span class="status-pill submitted">${submitted} awaiting review</span>`:''}
+      ${rejected?`<span class="status-pill rejected">${rejected} need revision</span>`:''}</footer>`:''}
+  </div>`);
+}
 function questNumber(q){return Number(q.quest_slot)||state.student.quests.indexOf(q)+1}
 function questPreview(text,max=150){const clean=String(text||'').replace(/\s+/g,' ').trim();return clean.length>max?`${clean.slice(0,max).trimEnd()}…`:clean}
 function questDueDate(q){return q.due_date||q.dueDate||null}
@@ -871,7 +925,23 @@ function setQuestFilter(value){state.questFilter=value;studentQuests(state.stude
 function searchQuests(input,event){state.questSearch=input.value;if(event?.isComposing)return;const start=input.selectionStart,end=input.selectionEnd;studentQuests(state.student.quests);restoreSearchFocus('#quest-search',start,end)}
 function sortQuests(value){state.questSort=value;studentQuests(state.student.quests)}
 function studentQuestRow(q){const status=q.submission?.status||'pending',number=String(questNumber(q)).padStart(2,'0'),due=questDueDate(q);return `<button type="button" class="quest-assignment-row ${status}" onclick="openQuest(${q.id})" aria-label="Open Quest ${number}: ${escapeHtml(q.title)}"><span class="quest-row-number">Quest ${number}</span><span class="quest-row-copy"><strong>${escapeHtml(q.title)}</strong><span>${escapeHtml(questPreview(q.description))}</span></span><span class="quest-row-meta">${due?`<time datetime="${escapeHtml(due)}">Due ${formatDate(due)}</time>`:''}${statusPill(status)}</span><svg class="quest-row-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>`}
-function studentSubmissions(quests){const submissions=quests.filter(q=>q.submission).sort((a,b)=>b.submission.id-a.submission.id);shell(`<div class="journey-page student-list-page"><header class="journey-heading"><h1>My submissions</h1><p>See what your teacher has reviewed and what needs your attention.</p></header>${submissions.length?`<section class="submission-cards">${submissions.map(q=>`<article class="submission-card ${q.submission.status}"><div class="submission-card-head"><span class="quest-chapter">Quest ${String(questNumber(q)).padStart(2,'0')}</span>${statusPill(q.submission.status)}</div><h2>${escapeHtml(q.title)}</h2><p>Submitted ${formatDate(q.submission.submitted_at)} · ${escapeHtml(q.submission.evidence_type)} evidence</p>${q.submission.feedback?`<div class="submission-feedback"><strong>Teacher feedback</strong><span>${escapeHtml(q.submission.feedback)}</span></div>`:''}<button class="journey-link" onclick="openQuest(${q.id})">${q.submission.status==='rejected'?'Revise quest':'View submission'}</button></article>`).join('')}</section>`:`<section class="journey-empty">${emptyState('No submissions yet','Open a quest to submit your first piece of evidence.') }<a class="button primary" href="#quests">Explore quests</a></section>`}</div>`)}
+function studentSubmissions(quests){
+  const submissions=quests.filter(q=>q.submission).sort((a,b)=>b.submission.id-a.submission.id);
+  const cards=submissions.map(q=>{
+    const submission=q.submission;
+    const date=`<time datetime="${escapeHtml(submission.submitted_at)}">${formatDate(submission.submitted_at)}</time>`;
+    return `<article class="submission-card ${submission.status}">
+      <header class="submission-card-head"><div><span class="quest-chapter">Quest ${String(questNumber(q)).padStart(2,'0')}</span><h2>${escapeHtml(q.title)}</h2></div>${statusPill(submission.status)}</header>
+      <p class="student-submission-date">Submitted ${date}${submission.reviewed_at?` · Reviewed ${formatDate(submission.reviewed_at)}`:''}</p>
+      ${submission.feedback?`<div class="submission-feedback"><strong>Teacher feedback</strong><span>${escapeHtml(submission.feedback)}</span></div>`:''}
+      <details class="student-submission-evidence"><summary>Submitted evidence</summary><div>${evidenceDisplay(submission)}</div></details>
+      <button class="button secondary" onclick="openQuest(${q.id})">${submission.status==='rejected'?'Revise quest':'View submission'}</button>
+    </article>`;
+  }).join('');
+  const empty=`<section class="student-inline-empty"><span aria-hidden="true">${icons.submit}</span><div><h2>No submissions yet</h2><p>Open a quest to submit your first piece of evidence.</p></div><a class="button primary" href="#quests">Explore quests</a></section>`;
+  shell(`<div class="journey-page student-list-page student-submissions"><header class="journey-heading"><h1>My submissions</h1><p>Track reviews, teacher feedback, and quests to revise.</p></header>
+    ${cards?`<section class="submission-cards" aria-label="Submitted quests">${cards}</section>`:empty}</div>`);
+}
 function evidenceDisplay(submission){if(submission.evidence_removed_at){const link=submission.proof_link?evidenceDisplay({evidence_type:'link',evidence:submission.proof_link}):'';return link+'<p class="evidence-unavailable">This image was removed under the evidence retention policy.</p>';}if(submission.proof_link){const {proof_link,...image}=submission;return evidenceDisplay({evidence_type:'link',evidence:proof_link})+evidenceDisplay(image);}if(submission.evidence_type==='image')return submission.evidence_url?`<a class="proof-image-link" href="${escapeHtml(submission.evidence_url)}" target="_blank" rel="noopener"><img class="proof-image" src="${escapeHtml(submission.evidence_url)}" alt="Submitted evidence image. Open full image to inspect small text." loading="lazy" decoding="async"><span>Open full image ↗</span></a>`:'<p class="evidence-unavailable">Image preview is temporarily unavailable.</p>';if(submission.evidence_type==='link')return `<a class="evidence-link" href="${escapeHtml(submission.evidence)}" target="_blank" rel="noopener">${escapeHtml(submission.evidence)} ↗</a>`;return `<p class="preserve-lines">${escapeHtml(submission.evidence)}</p>`}
 function setEvidenceType(type){const text=document.querySelector('#evidence-text-wrap'),image=document.querySelector('#evidence-image-wrap'),field=document.querySelector('#evidence-value');text.hidden=type==='image';image.hidden=type!=='image';field.required=type!=='image';const upload=document.getElementById('evidence-image');if(upload)upload.required=type==='image'&&!document.querySelector('[data-reuse-evidence]')?.checked;const label=document.getElementById('evidence-value-label');if(label)label.textContent=type==='text'?'Text response':'Evidence link';field.placeholder=type==='text'?'Enter your response':'Paste a shareable link';}
 function previewEvidenceImage(input){void prepareEvidencePreview(input);}
@@ -2105,9 +2175,7 @@ function renderAssistantMessages(typing,forceScroll=false) {
 
 function progressCelebration(percent){if(percent>=100)return ['Outstanding work!','Every class quest is verified.','complete'];if(percent>=75)return ['Almost there!','The class is close to the finish line.','active'];if(percent>=50)return ['Strong progress!','More than half the journey is complete.','active'];if(percent>=25)return ['Good job!','The class is building real momentum.','active'];if(percent>0)return ['Great start!','Every verified quest moves the class forward.','active'];return ['Ready to begin','The first verified quest will start the celebration.','idle']}
 function enhanceTeacherProgress(){const progress=app.querySelector('.teacher-brief .brief-progress');if(!progress||progress.querySelector('.progress-cheer'))return;const percent=Math.max(0,Math.min(100,Number.parseInt(progress.querySelector('strong')?.textContent,10)||0)),[title,note,band]=progressCelebration(percent),cheer=document.createElement('div');cheer.className='progress-cheer';cheer.innerHTML='<span aria-hidden="true">✦</span><div><b></b><small></small></div>';cheer.querySelector('b').textContent=title;cheer.querySelector('small').textContent=note;progress.append(cheer);progress.closest('.teacher-brief')?.setAttribute('data-progress-band',band)}
-function studentMotivation(percent){if(percent>=100)return ['Published quests completed','Every published quest has been verified.','complete'];if(percent>0)return ['Progress recorded','Verified quests appear on your Quest Card.','active'];return ['Ready when you are','Open a published quest to read its requirements.','idle']}
-function enhanceStudentProgress(){const progress=app.querySelector('.journey-progress'),hero=app.querySelector('.journey-hero'),copy=hero?.querySelector('.journey-hero-copy'),portrait=hero?.querySelector('.journey-portrait');if(!progress||!hero||!copy||copy.querySelector('.journey-encouragement'))return;const percent=Math.max(0,Math.min(100,Number.parseInt(progress.querySelector('.journey-progress-bar strong')?.textContent,10)||0)),[title,note,band]=studentMotivation(percent),message=document.createElement('div'),quote=document.createElement('blockquote');message.className='journey-encouragement';message.innerHTML='<div><b></b><small></small></div>';message.querySelector('b').textContent=title;message.querySelector('small').textContent=note;copy.append(message);quote.className='journey-rizal-quote';quote.innerHTML='<p>Read with curiosity. Reflect with evidence. Carry your learning into everyday citizenship.</p>';portrait?.append(quote);hero.setAttribute('data-progress-band',band);progress.setAttribute('data-progress-band',band)}
-function enhanceProgressMoments(){enhanceTeacherProgress();enhanceStudentProgress()}
+function enhanceProgressMoments(){enhanceTeacherProgress()}
 const progressObserver=new MutationObserver(enhanceProgressMoments);progressObserver.observe(app,{childList:true,subtree:true});
 
 function microsoftSetupNotice(title, description, actions) {

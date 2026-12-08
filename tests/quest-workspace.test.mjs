@@ -44,10 +44,12 @@ test('quest workspace adapts to tablet and mobile widths', () => {
   assert.match(student, /@media\(max-width:620px\)\{\.quest-search-row/);
 });
 
-test('student dashboard previews four quests and uses completed language', () => {
-  assert.match(app, /previewQuests=quests\.slice\(0,4\)/);
-  assert.match(app, /previewQuests\.map\(\(q,i\)=>journeyItem\(q,i,next\?\.id\)\)/);
-  assert.match(app, /<a href="#quests">View all quests<\/a>/);
+test('student dashboard previews four published quests and distinguishes course progress', () => {
+  assert.match(app, /preview=published\.slice\(0,4\)/);
+  assert.match(app, /preview\.map\(studentQuestRow\)/);
+  assert.match(app, /href="#quests">View Quest Card<\/a>/);
+  assert.match(app, /const courseTotal=24/);
+  assert.match(app, /of published quests verified/);
   assert.match(app, /\['verified','Completed'\]/);
   assert.match(app, /verified:'Completed'/);
 });

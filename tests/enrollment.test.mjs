@@ -50,9 +50,20 @@ test('enrollment API authorizes before parsing and reparses confirmation instead
   await run('/api/teacher/sections/1/masterlist/confirm',{file,options:{},revision:0,digest:parsed.digest,requestKey:randomUUID(),records:[{email:'injected@student.apc.edu.ph'}]});
   assert.deepEqual(calls[0].args.p_rows,[{email:'good@student.apc.edu.ph',name:'',student_number:''}]);
   await assert.rejects(run('/api/teacher/sections/1/enrollment/decisions',{ids:[1,1],decision:'approved',revision:0,requestKey:randomUUID()}),{status:400});
+  await assert.rejects(run('/api/teacher/sections/1/enrollment/decisions',{ids:[1],decision:'approved',revision:0,requestKey:randomUUID()},{
+    admin:{
+      from:table=>({select:()=>({eq(){return this;},is(){return this;},in(){return table==='pending_student_requests'?{data:[{student_id:user.id}]}:this;},neq(){return {data:[{sections:{active:true}}]};}})}),
+      rpc:()=>assert.fail('Conflicting approval must not call the write RPC'),
+    },
+  }),{status:409});
   await assert.rejects(run('/api/teacher/sections/1/masterlist/confirm',{file,revision:0,digest:'forged',requestKey:randomUUID()}),{status:400});
-  let joinArgs;const joined=await requestAdditionalClass({rpc:async(name,args)=>{joinArgs={name,args};return {data:{status:'pending'}};}},{id:user.id},'rz-abc123-def456');
+  let joinArgs;
+  const memberships=(data)=>({select:()=>({is(){return this;},eq(){return Object.assign(this,{data});}})});
+  const joins={from:()=>memberships([]),rpc:async(name,args)=>{joinArgs={name,args};return {data:{status:'pending'}};}};
+  const joined=await requestAdditionalClass(joins,{id:user.id},'rz-abc123-def456');
   assert.equal(joined.status,'pending');assert.equal(joinArgs.name,'enrollment_join');assert.equal(joinArgs.args.p_student,user.id);assert.equal(joinArgs.args.p_code_hash.length,64);
+  const enrolled={...joins,from:()=>memberships([{sections:{active:true}}])};
+  await assert.rejects(requestAdditionalClass(enrolled,{id:user.id},'RZ-ABC123-DEF456'),{status:409});
   const prior=process.env.ENROLLMENT_WRITES_ENABLED;process.env.ENROLLMENT_WRITES_ENABLED='false';
   try{await assert.rejects(requestAdditionalClass(admin,{id:user.id},'RZ-ABC123-DEF456'),{status:503});}
   finally{if(prior===undefined)delete process.env.ENROLLMENT_WRITES_ENABLED;else process.env.ENROLLMENT_WRITES_ENABLED=prior;}

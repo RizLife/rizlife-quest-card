@@ -54,7 +54,7 @@ test('member dialog pages and searches a large class list', () => {
   assert.equal(app.count.textContent, '1 of 120 students');
 });
 
-test('My classes keeps the invitation form available for approval-based additional classes', () => {
+test('My Class retains invitations for students without a current class and preserves previous classes', () => {
   const { context, classroom } = membersWorkspace(3);
   classroom.myProgress = { verified:1, total:2, percent:50 };
   classroom.questCount = 2;
@@ -64,16 +64,22 @@ test('My classes keeps the invitation form available for approval-based addition
 
   vm.runInContext('myClassesPage()', context);
   assert.match(context.html, /my-class-card/);
-  assert.match(context.html, /50% complete/);
+  assert.match(context.html, /1\/2 verified/);
   assert.match(context.html, /classmate-card/);
+  assert.match(context.html, /View all members/);
+  assert.doesNotMatch(context.html, /join-code-panel/);
+
+  classroom.lifecycle = 'historical';
+  vm.runInContext('myClassesPage()', context);
+  assert.match(context.html, /Previous classes/);
   assert.match(context.html, /View all members/);
   assert.match(context.html, /join-code-panel/);
 
   context.state.studentClasses.classes = [];
   vm.runInContext('myClassesPage()', context);
-  assert.match(context.html, /No classes yet/);
+  assert.match(context.html, /Join your class/);
   assert.match(context.html, /join-code-panel/);
   assert.match(context.html, /onsubmit="redeemJoinCode\(event\)"/);
   assert.match(context.html, /id="student-join-code"/);
-  assert.match(context.html, />Join class<\/button>/);
+  assert.match(context.html, />Request to join<\/button>/);
 });

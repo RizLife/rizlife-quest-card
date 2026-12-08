@@ -60,6 +60,30 @@ async function lifecycleFixture(t) {
   return { db, owner, student, legacy, hashed, verify };
 }
 
+test('single current class preserves existing rows and guards requests, approvals and reopening', async t => {
+  const {db, owner, student}=await lifecycleFixture(t);
+  for(const name of ['student-microsoft-auth-migration','intelligent-enrollment-migration','academic-lifecycle-migration','single-current-class-migration','single-current-class-migration']) {
+    await db.exec(readFileSync(new URL(`../supabase/${name}.sql`,import.meta.url),'utf8'));
+  }
+  const memberships=async()=> (await db.query('select section_id from section_students where student_id=$1 order by section_id',[student])).rows.map(row=>Number(row.section_id));
+  assert.deepEqual(await memberships(),[1,2]);
+  await db.exec("insert into academic_terms(label,ends_at) values('Term 1',now()-interval '8 days');");
+  await db.query('insert into lifecycle_admins values($1)',[owner]);
+  await db.query("select lifecycle_manage($1,'assign_term','{\"section\":1,\"termId\":1}')",[owner]);
+  await db.query("insert into sections(id,teacher_id,name) values(3,$1,'Current section')",[owner]);
+  const request=()=>db.query("insert into pending_student_requests(section_id,student_id,name,email,student_number) values (3,$1,'Fixture student','fixture@student.apc.edu.ph','S-123')",[student]);
+  const enroll=()=>db.query('insert into section_students(section_id,student_id) values(3,$1)',[student]);
+  await assert.rejects(request(),{code:'23505'});
+  await assert.rejects(enroll(),{code:'23505'});
+  await assert.rejects(db.exec("update academic_terms set ends_at=now()+interval '1 day' where id=1"),{code:'23505'});
+  await db.exec('update sections set active=false where id=2');
+  await request();
+  await enroll();
+  assert.deepEqual(await memberships(),[1,2,3]);
+  await assert.rejects(db.exec('update sections set active=true where id=2'),{code:'23505'});
+  await assert.rejects(db.exec('update sections set term_id=null where id=1'),{code:'23505'});
+});
+
 test('pre-lifecycle class deletion leaves hash objects and returns legacy paths still referenced elsewhere', async t => {
   const { db, owner, student, legacy, hashed, verify } = await lifecycleFixture(t);
   const before = await verify();

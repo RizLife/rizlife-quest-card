@@ -88,7 +88,7 @@ try{
  await page.goto(`${base}/classes`);await page.getByText('Awaiting teacher approval',{exact:true}).waitFor();
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await page.screenshot({path:resolve(output,'student-pending-mobile.png'),fullPage:true});
  let joins=0;await page.route('**/api/join-codes/redeem',r=>{joins++;return r.fulfill({json:{status:'pending',section:{id:1,name:'IT242'}}});});
- await page.locator('#student-join-code').fill('RZ-ABC123-DEF456');await page.getByRole('button',{name:'Join class',exact:true}).click();await page.getByText('Awaiting teacher approval',{exact:true}).waitFor();assert.equal(joins,1);
+ await page.locator('#student-join-code').fill('RZ-ABC123-DEF456');await page.getByRole('button',{name:'Request to join',exact:true}).click();await page.getByText('Awaiting teacher approval',{exact:true}).waitFor();assert.equal(joins,1);
  assert.deepEqual(errors,[]);await writeFile(resolve(output,'browser-results.json'),JSON.stringify({passed:true,widths:[375,768,1366,1920],savedDecisions:saved.length,consoleErrors:errors},null,2));
  console.log('Passed import preview/confirmation, bulk selection/deselection, refresh URL, owner-only navigation, four responsive widths and student pending status.');
 }finally{await browser.close();}

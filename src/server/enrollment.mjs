@@ -3,6 +3,38 @@ import {HttpError,parseJsonBody,sendJson} from './http.mjs';
 import {parseMasterlist} from './masterlist.mjs';
 
 const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+export function isCurrentClass(section, now=Date.now()) {
+  const end=section?.academic_terms?.ends_at;
+  return Boolean(section?.active && !section.archived_at && (!end || Date.parse(end)+7*86_400_000>now));
+}
+
+export async function readStudentClassSections(admin,ids) {
+  const active=columns=>admin.from('sections').select(columns).in('id',ids).eq('active',true).order('name');
+  const result=await active('id,name,teacher_id,active,academic_term,archived_at,academic_terms(ends_at)');
+  if(['42703','42P01','PGRST200'].includes(result.error?.code))return active('id,name,teacher_id,active');
+  return result;
+}
+
+function currentMemberships(admin) {
+  return admin.from('section_students').select('sections!inner(active,archived_at,academic_terms(ends_at))')
+    .eq('sections.active',true).is('sections.archived_at',null);
+}
+
+async function decideEnrollment(admin,args) {
+  if(args.p_decision==='approved'&&process.env.ENROLLMENT_WRITES_ENABLED!=='false'){
+    const {data:requests,error}=await admin.from('pending_student_requests').select('student_id')
+      .eq('section_id',args.p_section).eq('status','pending').in('id',args.p_ids);
+    if(error)throw error;
+    const students=[...new Set(requests.map(request=>request.student_id))];
+    for(let i=0;i<students.length;i+=75){
+      const {data,error}=await currentMemberships(admin).in('student_id',students.slice(i,i+75)).neq('section_id',args.p_section);
+      if(error)throw error;
+      if(data.some(row=>isCurrentClass(row.sections)))throw new HttpError(409,'A selected student already has a current class.');
+    }
+  }
+  return enrollmentRpc(admin,'enrollment_decide',args);
+}
 export async function enrollmentRpc(admin,name,args){
   if(process.env.ENROLLMENT_WRITES_ENABLED==='false'&&['enrollment_import','enrollment_decide','enrollment_join','enrollment_remove'].includes(name))
     throw new HttpError(503,'Enrollment changes are temporarily paused. Existing classes remain available.');
@@ -45,7 +77,7 @@ export async function enrollmentRequest({req,res,url,admin,requireUser,requireOw
     const body=await parseJsonBody(req,50_000);
     if(!Array.isArray(body.ids)||!body.ids.length||body.ids.length>500||body.ids.some(id=>!Number.isSafeInteger(id)||id<1)||new Set(body.ids).size!==body.ids.length||
       !['approved','rejected'].includes(body.decision)||!Number.isSafeInteger(body.revision)||!uuid.test(body.requestKey||'')||typeof(body.reason??'')!=='string')throw new HttpError(400,'Invalid enrollment decision.');
-    const result=await enrollmentRpc(admin,'enrollment_decide',{...base,p_ids:body.ids,p_decision:body.decision,p_revision:body.revision,p_key:body.requestKey,p_reason:body.reason||''});
+    const result=await decideEnrollment(admin,{...base,p_ids:body.ids,p_decision:body.decision,p_revision:body.revision,p_key:body.requestKey,p_reason:body.reason||''});
     sendJson(res,200,result);return true;
   }
   throw new HttpError(405,'Unsupported enrollment action.');
@@ -53,10 +85,15 @@ export async function enrollmentRequest({req,res,url,admin,requireUser,requireOw
 export async function requestAdditionalClass(admin,user,code){
   const normalized=String(code||'').trim().toUpperCase().replace(/[^A-Z0-9]/g,'');
   if(!/^RZ[A-F0-9]{12}$/.test(normalized))throw new HttpError(400,'Enter a valid class invitation code.');
-  return enrollmentRpc(admin,'enrollment_join',{p_student:user.id,p_code_hash:createHash('sha256').update(normalized).digest('hex')});
+  const args={p_student:user.id,p_code_hash:createHash('sha256').update(normalized).digest('hex')};
+  if(process.env.ENROLLMENT_WRITES_ENABLED==='false')return enrollmentRpc(admin,'enrollment_join',args);
+  const {data,error}=await currentMemberships(admin).eq('student_id',user.id);
+  if(error)throw error;
+  if(data.some(row=>isCurrentClass(row.sections)))throw new HttpError(409,'You already have a current class. Contact your teacher if you need to transfer.');
+  return enrollmentRpc(admin,'enrollment_join',args);
 }
 export async function legacyEnrollmentDecision(admin,user,section,id,body){
   if(body.requestKey!==undefined&&!uuid.test(body.requestKey)||body.revision!==undefined&&(!Number.isSafeInteger(body.revision)||body.revision<0)||typeof(body.reason??'')!=='string'||(body.reason||'').length>500)throw new HttpError(400,'Invalid enrollment decision.');
   const page=await enrollmentRpc(admin,'enrollment_workspace',{p_actor:user.id,p_section:section.id,p_kind:'requests',p_offset:0,p_limit:1,p_search:''});
-  return enrollmentRpc(admin,'enrollment_decide',{p_actor:user.id,p_section:section.id,p_ids:[id],p_decision:body.decision,p_revision:body.revision??page.revision,p_key:body.requestKey||randomUUID(),p_reason:body.reason||''});
+  return decideEnrollment(admin,{p_actor:user.id,p_section:section.id,p_ids:[id],p_decision:body.decision,p_revision:body.revision??page.revision,p_key:body.requestKey||randomUUID(),p_reason:body.reason||''});
 }

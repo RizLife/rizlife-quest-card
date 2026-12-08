@@ -1,7 +1,7 @@
 import { academicLifecycleRequest, lifecycleRpc, permanentDeletionEnabled } from './academic-lifecycle.mjs';
 import { staffAdministrationAvailable, staffAdministrationEnabled, staffAdministrationRequest } from './staff-administration.mjs';
 import {createEvidenceSigner,validateEvidenceImage,storeEvidenceImage,reusableEvidence,sameEvidenceAttempt} from './evidence-storage.mjs';
-import {enrollmentRequest,enrollmentRpc,requestAdditionalClass,legacyEnrollmentDecision} from './enrollment.mjs';
+import {enrollmentRequest,enrollmentRpc,requestAdditionalClass,legacyEnrollmentDecision,isCurrentClass,readStudentClassSections} from './enrollment.mjs';
 import {evidencePolicy,validateEvidence} from './evidence-policy.mjs';
 import {runAssistant} from './assistant.mjs';
 import {readLeaderboard,leaderboardSettings,facultyLeaderboardAnswer} from './leaderboard.mjs';
@@ -567,7 +567,7 @@ async function handleApi(req, res, url) {
     if (!sectionIds.length) return send(res, 200, { classes:[],requests });
 
     const [{ data:sections, error:sectionError }, { data:enrollments, error:enrollmentError }, { data:quests, error:questError }] = await Promise.all([
-      admin.from('sections').select('id,name,teacher_id').in('id',sectionIds).eq('active',true).order('name'),
+      readStudentClassSections(admin,sectionIds),
       admin.from('section_students').select('section_id,student_id').in('section_id',sectionIds),
       admin.from('quests').select('id,section_id,updated_at').in('section_id',sectionIds).eq('active',true).order('id'),
     ]);
@@ -605,6 +605,8 @@ async function handleApi(req, res, url) {
       return {
         id:section.id,
         name:section.name,
+        term:section.academic_term,
+        lifecycle:isCurrentClass(section)?'current':'historical',
         teacherName:teacherMap.get(section.teacher_id) || 'Teacher',
         questCount:classQuestIds.length,
         questRevision:Math.max(0,...quests.filter(quest=>Number(quest.section_id)===Number(section.id)).map(quest=>Date.parse(quest.updated_at)||0)),

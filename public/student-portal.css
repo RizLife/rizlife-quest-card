@@ -1,0 +1,125 @@
+/* Use the staff workspace foundations with antique-gold accents for student progress. */
+.student-shell .content { background:var(--canvas); }
+.student-shell .journey-heading { margin-bottom:var(--space-4); }
+.student-shell .journey-heading h1 { font-size:var(--type-page); line-height:var(--leading-heading); }
+.student-shell :is(.journey-heading h1,.hall-page-header h1) { overflow-wrap:anywhere; }
+.student-shell :is(.journey-heading p,.student-journey p,.student-inline-empty p) { color:var(--muted); }
+.student-shell .content :is(a,button,input,select,summary):focus-visible { outline:2px solid var(--focus-ring); outline-offset:3px; }
+.student-shell :is(.button,.quest-view-toggle button,.hall-workspace-nav a,.student-submission-evidence summary) { min-height:var(--control-target); }
+.student-shell .status-pill.submitted { background:var(--gold-soft); color:#624411; }
+.student-shell .status-pill.rejected { background:var(--warning-soft); color:var(--warning); }
+.student-shell .status-pill.verified { background:var(--success-soft); color:var(--success); }
+.student-shell .status-pill i { background:currentColor; }
+
+.student-journey-hero {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) clamp(120px,25%,250px);
+  min-height:176px;
+  position:relative;
+  overflow:hidden;
+  isolation:isolate;
+  background:radial-gradient(ellipse at 85% 110%,var(--nav-hover),transparent 75%),var(--nav);
+  border-radius:var(--radius);
+  color:var(--on-navy);
+}
+.student-journey-next { align-self:center; padding:clamp(16px,3vw,28px); position:relative; z-index:1; }
+.student-shell .student-journey .student-gold-label { margin:0 0 6px; color:var(--gold); font-size:var(--type-meta); font-weight:700; }
+.student-journey-next h2 { color:inherit; margin:0; font-size:clamp(1.125rem,3vw,1.65rem); overflow-wrap:anywhere; }
+.student-journey-next .button { margin-top:12px; background:var(--action-gold); color:var(--on-gold); border:0; }
+.student-journey-next .button:hover { background:var(--focus-inverse); color:var(--on-gold); }
+.student-shell .student-journey-next .button:focus-visible { outline-color:var(--focus-inverse); }
+.student-journey-portrait { position:relative; }
+.student-journey-portrait img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; object-position:center bottom; }
+.student-journey-summary { display:grid; grid-template-columns:1.25fr 1fr; gap:var(--space-3); margin:var(--space-3) 0 var(--space-6); }
+.student-course-progress,.student-scholar-shortcut,.student-inline-empty {
+  min-width:0;
+  padding:var(--space-4);
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:var(--radius);
+}
+.student-course-progress h2,.student-journey-quests h2,.student-class-history>h2,.student-inline-empty h2 { margin:0; font-size:var(--type-section); }
+.student-course-progress p { margin:6px 0 0; font-size:var(--type-meta); }
+.student-course-count strong { font-size:1.4rem; color:var(--primary-dark); }
+.student-course-progress progress,.student-class-page .my-class-progress progress { appearance:none; display:block; width:100%; height:8px; border:0; border-radius:8px; overflow:hidden; background:var(--primary-soft); margin-top:8px; }
+.student-journey progress::-webkit-progress-bar,.student-class-page progress::-webkit-progress-bar { background:var(--primary-soft); }
+.student-class-page .my-class-progress progress,.student-class-page progress::-webkit-progress-bar { background:var(--surface); }
+.student-journey progress::-webkit-progress-value,.student-class-page progress::-webkit-progress-value { background:var(--primary); }
+.student-journey progress::-moz-progress-bar,.student-class-page progress::-moz-progress-bar { background:var(--primary); }
+.student-scholar-shortcut { display:flex; align-items:center; gap:12px; color:var(--primary-dark); }
+.student-scholar-shortcut:hover { background:var(--gold-soft); border-color:var(--gold); }
+.student-scholar-shortcut small,.student-scholar-shortcut strong { display:block; }
+.student-scholar-shortcut small { color:var(--muted); margin-bottom:4px; }
+.student-journey-medal { display:grid; place-items:center; flex:none; width:44px; height:44px; border:2px solid var(--gold); border-radius:50%; color:var(--gold); background:var(--nav); }
+.student-card-arrow { margin-inline-start:auto; font-size:1.5rem; }
+.student-journey-quests>header,.student-journey-status { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.student-journey-quests>header { justify-content:space-between; margin-bottom:8px; }
+.student-quest-preview { display:grid; gap:6px; }
+.student-quest-preview .quest-assignment-row { min-height:60px; padding:8px 12px; background:var(--surface); border-radius:var(--radius-control); }
+.student-quest-preview .quest-assignment-row:hover { background:var(--gold-soft); }
+.student-quest-preview .quest-row-copy>span { display:none; }
+.student-journey-status { margin-top:var(--space-4); }
+
+.student-shell .quest-board { padding:clamp(10px,2vw,18px); background:var(--gold-soft); border:1px solid var(--border); box-shadow:none; }
+.student-shell .quest-board .quest-board-head { padding:var(--space-4); }
+.student-shell .quest-board .quest-ball-tile { min-height:0; gap:5px; padding:10px 5px; box-shadow:none; }
+.student-shell .quest-board .quest-ball { width:54px; height:54px; }
+.student-shell .quest-board .quest-ball-tile:disabled { opacity:1; }
+.student-shell .quest-board .quest-ball-label { overflow-wrap:anywhere; }
+.student-shell .quest-view-toggle { background:var(--primary-soft); }
+.student-shell .quest-view-toggle button.active { color:var(--on-navy); background:var(--nav); }
+
+.student-submissions .submission-cards { max-width:none; display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr)); align-items:start; gap:var(--space-3); }
+.student-submissions .submission-card { min-width:0; padding:var(--space-4); background:var(--surface); border:1px solid var(--border); border-inline-start:4px solid var(--control-border); box-shadow:none; }
+.student-submissions .submission-card.verified { border-inline-start-color:var(--success); }
+.student-submissions .submission-card.submitted { border-inline-start-color:var(--gold); }
+.student-submissions .submission-card.rejected { border-inline-start-color:var(--warning); }
+.student-submissions .submission-card-head { gap:8px; align-items:start; flex-wrap:wrap; }
+.student-submissions .submission-card h2 { margin:3px 0 0; font-size:var(--type-title); }
+.student-submissions .student-submission-date { margin:8px 0; color:var(--muted); font-size:var(--type-meta); }
+.student-submissions .submission-feedback { margin:8px 0; background:var(--warning-soft); border-color:var(--warning); overflow-wrap:anywhere; }
+.student-submission-evidence { margin-bottom:8px; border-top:1px solid var(--border); }
+.student-submission-evidence summary { padding:11px 0; cursor:pointer; color:var(--primary-dark); font-weight:600; }
+.student-submission-evidence>div { padding:0 0 8px; overflow-wrap:anywhere; }
+.student-submission-evidence .proof-image { max-height:220px; object-fit:contain; }
+.student-inline-empty { display:flex; align-items:center; flex-wrap:wrap; gap:12px; }
+.student-inline-empty>span { color:var(--primary); }
+.student-inline-empty>div { flex:1 1 13rem; }
+.student-inline-empty p { margin:4px 0 0; }
+
+.student-class-page .my-class-card { padding:var(--space-4); background:var(--surface); border:1px solid var(--border); box-shadow:none; }
+.student-class-page .my-class-heading { margin-bottom:var(--space-3); padding-bottom:var(--space-3); }
+.student-class-page .my-class-heading h2 { margin:4px 0; font-size:var(--type-section); }
+.student-class-term { color:var(--muted); font-size:var(--type-meta); }
+.student-class-page .my-class-progress { background:var(--primary-soft); padding:12px; border-radius:var(--radius-control); }
+.student-class-page .my-class-progress strong { font-size:var(--type-title); }
+.student-class-page .classmate-heading { flex-wrap:wrap; gap:8px; }
+.student-class-page .classmate-grid { gap:8px; }
+.student-class-history { margin-top:var(--space-4); }
+.student-class-history>h2 { margin-bottom:var(--space-3); }
+.student-class-page .join-code-panel { margin-top:var(--space-3); }
+
+.student-shell .hall-student .hall-workspace-nav { gap:4px; padding:4px; background:var(--primary-soft); }
+.student-shell .hall-student .hall-workspace-nav a { padding:8px 5px; font-size:var(--type-meta); }
+.student-shell .hall-student .hall-workspace-nav a[aria-current=page] { background:var(--nav); color:var(--on-navy); }
+.student-shell .hall-student .hall-personal { padding:clamp(12px,2.4vw,20px); }
+.student-shell .hall-student .hall-levels { gap:8px; }
+.student-shell .hall-student .hall-achievements { padding:var(--space-3); }
+.student-shell .hall-student :is(.scholar-panel,.scholar-frame-choice) { box-shadow:none; }
+.student-shell .hall-student .scholar-frame-choice:hover { border-color:var(--primary); }
+.student-shell .hall-student .scholar-help { margin-block:var(--space-3); }
+.student-shell .hall-student .scholar-help summary { min-height:var(--control-target); padding:10px 0; }
+
+@media (max-width:620px) {
+  .student-journey-summary { grid-template-columns:1fr; margin-bottom:var(--space-4); }
+  .student-journey-hero { grid-template-columns:minmax(0,1fr) clamp(86px,29%,130px); min-height:152px; }
+  .student-journey-next .button { margin-top:8px; }
+  .student-shell .quest-board .quest-board-head { padding:10px; }
+  .student-shell .quest-board .quest-ball { width:44px; height:44px; }
+  .student-shell .quest-board .quest-ball-grid { gap:6px; }
+  .student-class-page .my-class-heading { grid-template-columns:minmax(0,1fr); }
+}
+@media (max-width:359px) {
+  .student-shell .hall-student .hall-workspace-nav a { font-size:.75rem; }
+  .student-shell .quest-board .quest-ball-tile { padding-inline:3px; }
+}
