@@ -61,10 +61,28 @@ async function lifecycleFixture(t) {
 }
 
 test('single current class preserves existing rows and guards requests, approvals and reopening', async t => {
-  const {db, owner, student}=await lifecycleFixture(t);
-  for(const name of ['student-microsoft-auth-migration','intelligent-enrollment-migration','academic-lifecycle-migration','single-current-class-migration','single-current-class-migration']) {
+  const {db, owner, student, verify}=await lifecycleFixture(t);
+  for(const name of ['student-microsoft-auth-migration','intelligent-enrollment-migration','academic-lifecycle-migration']) {
     await db.exec(readFileSync(new URL(`../supabase/${name}.sql`,import.meta.url),'utf8'));
   }
+  await db.query(`insert into section_join_codes(section_id,code,code_hash,created_by,expires_at)
+    values(2,'RZ-ABC123-DEF456',$1,$2,now()+interval '10 years')`,['c'.repeat(64),owner]);
+  const snapshot=async()=> (await db.query(`select
+    (select jsonb_agg(to_jsonb(p) order by p.id) from profiles p) as profiles,
+    (select jsonb_agg(to_jsonb(c) order by c.id) from section_join_codes c) as invitations,
+    (select jsonb_agg(to_jsonb(m) order by m.section_id,m.student_id) from section_students m) as enrollments,
+    (select jsonb_agg(to_jsonb(a) order by a.id) from submissions a) as submissions,
+    (select jsonb_agg(to_jsonb(c) order by c.id) from scholar_certificates c) as certificates`)).rows[0];
+  const previous=await snapshot();
+  const certificate=await verify();
+  const migration=readFileSync(new URL('../supabase/single-current-class-migration.sql',import.meta.url),'utf8');
+  const check=readFileSync(new URL('../docs/single-current-class-schema-check.sql',import.meta.url),'utf8');
+  assert.deepEqual((await db.query(check)).rows[0],{enabled_enrollment_guards:0,students_with_multiple_current_classes:1});
+  await db.exec(migration);
+  await db.exec(migration);
+  assert.deepEqual((await db.query(check)).rows[0],{enabled_enrollment_guards:4,students_with_multiple_current_classes:1});
+  assert.deepEqual(await snapshot(),previous);
+  assert.deepEqual(await verify(),certificate);
   const memberships=async()=> (await db.query('select section_id from section_students where student_id=$1 order by section_id',[student])).rows.map(row=>Number(row.section_id));
   assert.deepEqual(await memberships(),[1,2]);
   await db.exec("insert into academic_terms(label,ends_at) values('Term 1',now()-interval '8 days');");
@@ -82,6 +100,15 @@ test('single current class preserves existing rows and guards requests, approval
   assert.deepEqual(await memberships(),[1,2,3]);
   await assert.rejects(db.exec('update sections set active=true where id=2'),{code:'23505'});
   await assert.rejects(db.exec('update sections set term_id=null where id=1'),{code:'23505'});
+
+  // Two direct writes in one statement must fail atomically, even on an empty roster.
+  const second='bbbbbbbb-0000-0000-0000-000000000002';
+  await db.query('insert into auth.users(id) values($1)',[second]);
+  await db.query("insert into profiles(id,name,role) values($1,'Second fixture','student')",[second]);
+  await db.query("insert into sections(id,teacher_id,name) values(4,$1,'Another current section')",[owner]);
+  await assert.rejects(db.query('insert into section_students(section_id,student_id) values(3,$1),(4,$1)',[second]),{code:'23505'});
+  assert.equal((await db.query('select count(*)::int n from section_students where student_id=$1',[second])).rows[0].n,0);
+  assert.deepEqual((await db.query(check)).rows[0],{enabled_enrollment_guards:4,students_with_multiple_current_classes:0});
 });
 
 test('pre-lifecycle class deletion leaves hash objects and returns legacy paths still referenced elsewhere', async t => {
