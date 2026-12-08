@@ -876,38 +876,66 @@ function studentOverview(quests){
   const published=classroom?quests.filter(q=>Number(q.section_id)===Number(classroom.id)):quests;
   const {verified,submitted,rejected}=counts(published);
   const courseTotal=24;
-  const progress=scholarProgress({assigned:published.length,verified});
+  const {percent,title}=scholarProgress({assigned:published.length,verified});
   const next=published.find(q=>q.submission?.status==='rejected')||published.find(q=>!q.submission);
-  const heading=next?'Next quest':submitted?'Work awaiting review':published.length?'Published quests complete':'Quests coming soon';
-  const message=next?next.title:submitted?'Your teacher is reviewing your work.':published.length?'You’ve completed the quests published so far.':'Your teacher will publish activities for your class.';
-  const action=next?`<button class="button" onclick="openQuest(${next.id})">${questAction(next)}</button>`
-    :submitted?'<a class="button" href="#submissions">View submissions</a>':'';
+  const nextHeading=next?next.title:submitted?'Submissions in review':published.length?'You’re caught up':'No published quests yet';
+  const nextDetail=next?(next.submission?.status==='rejected'?'Review your teacher’s feedback before resubmitting.':'Open the quest to read its instructions.')
+    :submitted?'Check My submissions for feedback and review updates.':published.length?'All quests published for your class have been verified.':'New quests will appear here when your teacher publishes them.';
+  const stats=[
+    ['Verified quests',verified,icons.checkCircle,'verified'],
+    ['Published quests',published.length,icons.tasks,'published'],
+    ['Awaiting review',submitted,icons.clock,'submitted'],
+    ['Returned quests',rejected,icons.replace,'returned'],
+  ];
   const firstName=escapeHtml(state.user.name.trim().split(/\s+/)[0]);
   const preview=published.slice(0,4);
   shell(`<div class="journey-page student-journey">
-    <header class="journey-heading"><h1>Welcome, ${firstName}.</h1><p>My Journey${classroom?` · ${escapeHtml(classroom.name)}`:''}</p></header>
-    <section class="student-journey-hero" aria-labelledby="student-next-title">
-      <div class="student-journey-next"><p class="student-gold-label">${heading}</p><h2 id="student-next-title">${escapeHtml(message)}</h2>${action}</div>
-      <div class="student-journey-portrait"><img src="assets/jose-rizal-resting-v5.webp" width="900" height="838" alt="Illustration of José Rizal" decoding="async"></div>
+    <header class="journey-heading"><h1>My Journey</h1><p>Welcome, ${firstName}${classroom?` <span>· ${escapeHtml(classroom.name)}</span>`:'.'}</p></header>
+    <section class="student-journey-hero" aria-labelledby="student-hero-title">
+      <div class="student-journey-intro">
+        <p class="student-gold-label">Life and Works of Rizal</p>
+        <h2 id="student-hero-title">Discover the past.<br><em>Carry it forward.</em></h2>
+        <p class="student-journey-lede">Explore Rizal’s life, ideas, and legacy one quest at a time.</p>
+        <a class="button" href="#quests">View Quest Card</a>
+      </div>
+      <div class="student-journey-portrait"><img src="assets/rizal-journey.webp" width="768" height="816" alt="José Rizal holding a book" decoding="async"></div>
     </section>
-    <div class="student-journey-summary">
-      <section class="student-course-progress" aria-labelledby="student-course-title"><h2 id="student-course-title">Course progress</h2>
-        <p class="student-course-count"><strong>${verified}/${courseTotal}</strong> quests verified</p>
-        <progress max="${courseTotal}" value="${verified}" aria-label="Course completion"></progress>
-        <p>${published.length} of ${courseTotal} published${published.length?` · ${progress.percent}% of published quests verified`:''}</p>
+    <dl class="student-journey-stats" aria-label="Quest summary">
+      ${stats.map(([label,count,icon,status])=>`<div class="student-journey-stat ${status}"><dt><span class="student-journey-icon" aria-hidden="true">${icon}</span>${label}</dt><dd>${count}</dd></div>`).join('')}
+    </dl>
+    <div class="student-journey-details">
+      <section class="student-course-progress" aria-labelledby="student-course-title">
+        <h2 id="student-course-title">Course progress</h2>
+        <div class="student-course-track">
+          <p>All course quests <strong>${verified}<span> / ${courseTotal} verified</span></strong></p>
+          <progress max="${courseTotal}" value="${verified}" aria-label="Course completion"></progress>
+        </div>
+        <div class="student-course-track published">
+          <p>Published quests <strong>${published.length?`${verified} of ${published.length} verified`:'None yet'}</strong></p>
+          ${published.length?`<progress max="${published.length}" value="${verified}" aria-label="Published quest completion" aria-valuetext="${verified} of ${published.length} verified (${percent}%)"></progress>`:''}
+        </div>
+        <a class="student-scholar-shortcut" href="${hallLink('section',classroom?.id)}">
+          <span class="student-journey-medal" aria-hidden="true">${scholarSymbol(title.icon)}</span>
+          <span><small>Hall of Scholars</small><strong>${escapeHtml(title.label)}</strong></span>
+          <span class="student-card-arrow" aria-hidden="true">${icons.chevron}</span>
+        </a>
       </section>
-      <a class="student-scholar-shortcut" href="${hallLink('section',classroom?.id)}">
-        <span class="student-journey-medal" aria-hidden="true">${scholarSymbol(progress.title.icon)}</span>
-        <span><small>Hall of Scholars</small><strong>${escapeHtml(progress.title.label)}</strong></span>
-        <span class="student-card-arrow" aria-hidden="true">›</span>
-      </a>
+      <section class="student-journey-next" aria-labelledby="student-next-title">
+        <header>
+          <span class="student-journey-icon" aria-hidden="true">${scholarSymbol('book')}</span>
+          <h2 id="student-next-title">${next?'Next quest':'What’s next'}</h2>
+          ${next?`<span class="student-next-number">Quest ${String(questNumber(next)).padStart(2,'0')}</span>`:''}
+        </header>
+        <div class="student-journey-next-copy"><h3>${escapeHtml(nextHeading)}</h3><p>${nextDetail}</p></div>
+        ${next||submitted||rejected?`<div class="student-journey-actions">
+          ${next?`<button class="button primary" type="button" onclick="openQuest(${next.id})">${questAction(next)}</button>`:''}
+          ${submitted||rejected?'<a class="button secondary" href="#submissions">My submissions</a>':''}
+        </div>`:''}
+      </section>
     </div>
     ${preview.length?`<section class="student-journey-quests" aria-labelledby="student-preview-title">
-      <header><h2 id="student-preview-title">Your quests</h2><a class="button secondary" href="#quests">View Quest Card</a></header>
+      <header><h2 id="student-preview-title">Your quests</h2></header>
       <div class="student-quest-preview">${preview.map(studentQuestRow).join('')}</div></section>`:''}
-    ${submitted||rejected?`<footer class="student-journey-status"><a class="button secondary" href="#submissions">${icons.submit} My submissions</a>
-      ${submitted?`<span class="status-pill submitted">${submitted} awaiting review</span>`:''}
-      ${rejected?`<span class="status-pill rejected">${rejected} need revision</span>`:''}</footer>`:''}
   </div>`);
 }
 function questNumber(q){return Number(q.quest_slot)||state.student.quests.indexOf(q)+1}

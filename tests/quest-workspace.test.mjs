@@ -49,7 +49,8 @@ test('student dashboard previews four published quests and distinguishes course 
   assert.match(app, /preview\.map\(studentQuestRow\)/);
   assert.match(app, /href="#quests">View Quest Card<\/a>/);
   assert.match(app, /const courseTotal=24/);
-  assert.match(app, /of published quests verified/);
+  assert.match(app, /max="\$\{courseTotal\}" value="\$\{verified\}" aria-label="Course completion"/);
+  assert.match(app, /max="\$\{published\.length\}" value="\$\{verified\}" aria-label="Published quest completion"/);
   assert.match(app, /\['verified','Completed'\]/);
   assert.match(app, /verified:'Completed'/);
 });

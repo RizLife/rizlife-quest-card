@@ -6,7 +6,7 @@ const { chromium } = await import(pathToFileURL(process.env.RIZLIFE_PLAYWRIGHT_M
 const browser = await chromium.launch({ executablePath: process.env.RIZLIFE_BROWSER_EXECUTABLE });
 const origin = `http://127.0.0.1:${process.env.RIZLIFE_FIXTURE_PORT || 8909}`;
 const before = process.argv.includes('--before');
-const output = `.openai/student-portal/${before ? 'before' : 'after'}`;
+const output = process.env.RIZLIFE_UI_QA_DIR || `.openai/student-portal/${before ? 'before' : 'after'}`;
 const date = '2026-12-01T02:00:00Z';
 const section = { id: 1, name: 'IT242', teacherName: 'Dr. Maria Santos', classmateCount: 8,
   questCount: 5, myProgress: { verified: 1, total: 5, percent: 20 }, classmates: [
@@ -58,9 +58,30 @@ try {
       }
       if (before) continue;
       if (path === '/overview') {
-        await page.getByRole('heading', { name: /Andrea/ }).waitFor();
-        await page.getByRole('progressbar', { name: 'Course completion' }).waitFor();
-        assert.equal(await page.locator('.student-journey-portrait img').count(), 1);
+        await page.getByRole('heading', { name: 'My Journey' }).waitFor();
+        await page.getByText(/Welcome, Andrea/).waitFor();
+        await page.getByRole('heading', { name: /Discover the past.*Carry it forward/ }).waitFor();
+        const portrait = page.getByRole('img', { name: 'José Rizal holding a book' });
+        assert.match(await portrait.getAttribute('src'), /rizal-journey\.webp$/);
+        assert.equal(await portrait.evaluate(async img => { await img.decode(); return img.naturalWidth; }), 768);
+        const course = page.getByRole('progressbar', { name: 'Course completion', exact: true });
+        assert.equal(await course.getAttribute('max'), '24');
+        assert.equal(await course.getAttribute('value'), empty ? '0' : '1');
+        assert.deepEqual(await page.locator('.student-journey-stat dt').allTextContents(), ['Verified quests', 'Published quests', 'Awaiting review', 'Returned quests']);
+        assert.deepEqual(await page.locator('.student-journey-stat dd').allTextContents(), empty ? ['0', '0', '0', '0'] : ['1', '5', '1', '1']);
+        await page.getByRole('link', { name: /Hall of Scholars/ }).waitFor();
+        if (empty) {
+          await page.getByRole('heading', { name: 'No published quests yet' }).waitFor();
+          assert.equal(await page.getByRole('progressbar', { name: 'Published quest completion' }).count(), 0);
+          await page.getByRole('link', { name: 'View Quest Card', exact: true }).click();
+          await page.waitForURL(`${origin}/quests`);
+        } else {
+          const published = page.getByRole('progressbar', { name: 'Published quest completion' });
+          assert.equal(await published.getAttribute('max'), '5');
+          assert.equal(await published.getAttribute('value'), '1');
+          await page.getByRole('button', { name: 'View feedback' }).click();
+          await page.getByRole('heading', { name: 'The reform movement', exact: true }).waitFor();
+        }
       }
       if (path === '/quests') {
         assert.equal(await page.locator('.quest-ball-tile').count(), 24);
