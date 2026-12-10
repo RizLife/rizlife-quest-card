@@ -210,14 +210,18 @@ test('authorized leaderboard rankings and settings use actual disposable Postgre
 
 test('leaderboard API binds the actor and faculty help uses the same authorized reader',async()=>{
   const calls=[];
-  const admin={rpc:async(name,args)=>{calls.push([name,args]);return {data:{section:{name:'Section A'},podium:[{rank:1,name:'Ana Reyes',verified:4,assigned:5}],total:1}};}};
+  const admin={rpc:async(name,args)=>{
+    calls.push([name,args]);
+    return {data:args.p_scope==='catalog'?{sections:[{id:1,name:'Section A',owned:true}]}:
+      {section:{name:'Section A'},rows:[{rank:1,name:'Ana Reyes',points:4,verified:4,assigned:5}],total:1,pageSize:20,rankingVersion:2}};
+  }};
   await assert.rejects(readLeaderboard(admin,{id:learner,role:'student'},new URLSearchParams('scope=combined')),error=>error.status===403);
   await assert.rejects(leaderboardSettings(admin,{id:learner,role:'student'},1,{visible:true,optIn:true}),error=>error.status===403);
   await readLeaderboard(admin,{id:learner,role:'student'},new URLSearchParams(`scope=section&section=1&actor=${owner}`));
   assert.equal(calls[0][1].p_actor,learner);
   const reply=await facultyLeaderboardAnswer(admin,{id:owner,role:'teacher'},{question:'Who is leading the leaderboard in this class?',page:{sectionId:1}},{contextKey:'test-context-key'});
-  assert.equal(reply.answer,'Would you like the leaderboard for a specific section or for all sections?');
-  assert.equal(calls.length,1,'asking scope must not fetch rankings');
+  assert.match(reply.answer,/#1 — Ana Reyes — 4 points/);
+  assert.deepEqual(calls[2],['faculty_scholar_rankings',{p_actor:owner,p_scope:'owned',p_section:1,p_page:1}]);
   await readLeaderboard(admin,{id:owner,role:'teacher'},new URLSearchParams('scope=overall&section=99'),{facultyRankings:true});
-  assert.deepEqual(calls[1],['faculty_scholar_rankings',{p_actor:owner,p_scope:'overall',p_section:null,p_page:1}]);
+  assert.deepEqual(calls[3],['faculty_scholar_rankings',{p_actor:owner,p_scope:'overall',p_section:null,p_page:1}]);
 });

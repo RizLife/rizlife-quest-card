@@ -16,22 +16,36 @@ function setup(){
     if(fixture.error)return {error:fixture.error};
     if(args.p_scope==='catalog')return {data:{sections:catalog}};
     const start=(args.p_page-1)*20;
-    return {data:{section:{name:args.p_section===2?'Section B':'Section A'},rankingVersion:fixture.version,
+    return {data:{section:catalog.find(item=>item.id===args.p_section)||null,rankingVersion:fixture.version,
       reason:fixture.reason,rows:fixture.rows.slice(start,start+20),total:fixture.rows.length,pageSize:20,page:args.p_page}};
   }};
   const ask=(question,context,extra={})=>facultyLeaderboardAnswer(admin,teacher,{question,context,...extra},options);
   return {calls,ask,admin,fixture,catalog};
 }
 
-test('all initial ranking requests ask the exact scope question without fetching data',async()=>{
+test('unclear ranking requests ask the exact scope question without fetching rankings or using the open section',async()=>{
   const {calls,ask}=setup();
   for(const question of ['leaderboard','Rankings','Hall of Scholars','Who is leading?','Top students','Top 10 students',
-    'Show the leaderboard for Section A','Rankings for all sections','How does the leaderboard work?']){
+    'Show me the leaderboard','How does the leaderboard work?']){
     const result=await ask(question,null,{page:{sectionId:1,rankingScope:'overall'}});
     assert.equal(result.answer,scopeQuestion,question);
     assert.ok(result.context);
   }
-  assert.equal(calls.length,0);
+  assert.ok(calls.every(call=>call.args.p_scope==='catalog'));
+});
+
+test('explicit all-student wording shows the current Overall ranking immediately',async()=>{
+  const {calls,ask}=setup();
+  for(const question of ['Show the leaderboard for all students','Show everyone on the leaderboard',
+    'Show the overall rankings','Leaderboard for all sections','Who is leading among all students?',
+    'Show the rankings for everyone, please']){
+    const result=await ask(question,null,{page:{sectionId:1}});
+    assert.match(result.answer,/All eligible sections you can access/);
+    assert.match(result.answer,/#1 — Fixture Student 1 — 23 points/);
+    assert.doesNotMatch(result.answer,/Would you like/);
+    assert.deepEqual(calls.at(-1),{name:'faculty_scholar_rankings',args:{p_actor:'owner',p_scope:'overall',p_section:null,p_page:1}});
+  }
+  assert.equal(calls.length,6,'clear Overall requests do not need a section-directory lookup');
 });
 
 test('a section choice without a name asks which; a named shared section returns actual rows',async()=>{
@@ -55,21 +69,49 @@ test('a section choice without a name asks which; a named shared section returns
 test('all sections uses the authorized overall reader regardless of the current page',async()=>{
   const {calls,ask}=setup();
   const first=await ask('rankings',null,{page:{sectionId:1}});
+  calls.length=0;
   const result=await ask('all',first.context,{page:{sectionId:1}});
   assert.match(result.answer,/All eligible sections you can access/);
   assert.deepEqual(calls[0],{name:'faculty_scholar_rankings',args:{p_actor:'owner',p_scope:'overall',p_section:null,p_page:1}});
 });
 
-test('a section named in the initial request is retained, but a newly named section wins',async()=>{
-  const {calls,ask}=setup();
+test('named sections and an explicitly referenced current section return rankings immediately',async()=>{
+  const {calls,ask,catalog}=setup();
   const first=await ask('Show the leaderboard for Section A');
-  await ask('specific',first.context);
+  assert.match(first.answer,/#1 — Fixture Student 1 — 23 points/);
   assert.equal(calls.at(-1).args.p_section,1);
-  await ask('Section B',first.context);
+  const shared=await ask('Section B',first.context);
+  assert.match(shared.answer,/Hall of Scholars — Section B/);
   assert.equal(calls.at(-1).args.p_section,2);
   const here=await ask('Who is leading the leaderboard in this class?',null,{page:{sectionId:2}});
-  await ask('A specific section',here.context,{page:{sectionId:1}});
-  assert.equal(calls.at(-1).args.p_section,2,'retain the explicitly referenced initial class');
+  assert.match(here.answer,/Hall of Scholars — Section B/);
+  assert.equal(calls.at(-1).args.p_section,2);
+  const before=calls.filter(call=>call.name==='faculty_scholar_rankings').length;
+  assert.match((await ask('Show the leaderboard for all students in this class')).answer,/Which section/);
+  assert.equal(calls.filter(call=>call.name==='faculty_scholar_rankings').length,before,'an unresolved section must not widen to Overall');
+  catalog.push({id:3,name:'IT242',owned:true,teacher_name:'Faculty Owner'});
+  for(const question of ['Leaderboard for IT242','Show it242 rankings','Show the leaderboard for all students in IT242']){
+    const result=await ask(question,null,{page:{sectionId:2}});
+    assert.match(result.answer,/Hall of Scholars — IT242/);
+    assert.equal(calls.at(-1).args.p_section,3);
+    assert.equal(calls.at(-1).args.p_scope,'owned');
+  }
+});
+
+test('fresh requests and scope switches do not reuse a previous section or page',async()=>{
+  const {calls,ask,fixture}=setup();
+  const first=await ask('Leaderboard for Section A');
+  const next=await ask('next',first.context);
+  assert.equal(calls.at(-1).args.p_page,2);
+  fixture.rows[0]={rank:1,name:'Updated Fixture Student',points:24};
+  const overall=await ask('All students',next.context);
+  assert.match(overall.answer,/#1 — Updated Fixture Student — 24 points/);
+  assert.equal(calls.at(-1).args.p_scope,'overall');
+  assert.equal(calls.at(-1).args.p_page,1);
+  const section=await ask('Show Section B rankings',overall.context);
+  assert.equal(calls.at(-1).args.p_section,2);
+  assert.equal(calls.at(-1).args.p_page,1);
+  assert.equal((await ask('leaderboard',section.context,{page:{sectionId:2}})).answer,scopeQuestion);
 });
 
 test('unknown or ambiguous sections never silently use the open class',async()=>{
@@ -84,12 +126,13 @@ test('unknown or ambiguous sections never silently use the open class',async()=>
   await ask('Section A with Faculty Colleague',ambiguous.context);
   assert.equal(calls.at(-1).args.p_section,3);
   const unavailable=await ask('leaderboard for Section Z');
-  assert.match((await ask('A specific section',unavailable.context)).answer,/could not find.*accessible classes/);
+  assert.match(unavailable.answer,/could not find.*accessible classes/);
 });
 
 test('an ambiguous scope reply waits, and excluding all sections does not fetch Overall',async()=>{
   const {calls,ask}=setup();
   const first=await ask('leaderboard');
+  calls.length=0;
   assert.equal((await ask('yes',first.context)).answer,scopeQuestion);
   assert.equal((await ask('a section or all sections',first.context)).answer,scopeQuestion);
   assert.equal(calls.length,0);
@@ -120,6 +163,7 @@ test('missing data, access, migrations, and empty rankings give actionable repli
 test('scope context cannot be tampered with or reused by another actor; cancellation and unrelated requests work',async()=>{
   const {calls,ask,admin}=setup();
   const first=await ask('rankings');
+  calls.length=0;
   const tampered=first.context.slice(0,-8)+'AAAAAAAA';
   assert.match((await ask('All sections',tampered)).answer,/expired/);
   const other=await facultyLeaderboardAnswer(admin,{...teacher,id:'other'},{question:'All sections',context:first.context},options);
