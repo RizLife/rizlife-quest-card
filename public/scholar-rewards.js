@@ -175,11 +175,7 @@ function renderScholarRewards(layer,data,preview,view='frames'){
       ${item.revoked?'':`<a class="button secondary" href="/api/certificates/${item.id}" target="_blank" rel="noopener">Preview or print</a><a class="button primary" href="/api/certificates/${item.id}?download=1">Download PDF</a>`}</div>`).join('')}
     </section>`;
   body.innerHTML=`${embedded?`<h2>${certificates?'My Certificates':'Profile Frames'}</h2>`:dialogHeader('Scholar rewards',certificates?'My certificates':'Profile frames')}
-    ${embedded?'':navigation}${certificates?certificateSummary:scholarProfileFrames(data,preview)}
-    <details class="scholar-help"><summary>Ask Rizal about rewards</summary><form onsubmit="askRizalAboutRewards(event)">
-      <label class="form-field"><span>Your question</span><input name="question" maxlength="500" required placeholder="Am I eligible for my certificate?"></label>
-      <button class="button secondary">Ask Rizal</button><p role="status"></p>
-    </form></details>`;
+    ${embedded?'':navigation}${certificates?certificateSummary:scholarProfileFrames(data,preview)}`;
   for(const button of layer.querySelectorAll('[data-award-view]'))button.onclick=()=>{
     if(button.dataset.awardView===view)return;
     const target=button.dataset.awardView;
@@ -205,18 +201,6 @@ function renderScholarRewards(layer,data,preview,view='frames'){
       if(layer.isConnected){layer.querySelector('[data-award-error]').textContent=error.message;buttons.forEach(item=>item.disabled=false);}
     }
   };
-}
-
-async function askRizalAboutRewards(event){
-  event.preventDefault();
-  const form=event.currentTarget,button=event.submitter,result=form.querySelector('[role=status]');
-  button.disabled=true;
-  try{
-    const question=new FormData(form).get('question');
-    const reply=await api('/student/rewards/help',{method:'POST',body:JSON.stringify({question})});
-    result.textContent=reply.answer;
-  }catch(error){result.textContent=error.message;}
-  finally{button.disabled=false;}
 }
 
 function renderCertificateWorkspace(params){

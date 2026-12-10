@@ -11,7 +11,7 @@
 .hall-tabs .button[aria-current="page"] { background:#14254b;color:#fff;border-color:#14254b; }
 .hall-subtabs .button { font-size:.8125rem; }
 .hall-context,.hall-footnote { font-size:.875rem;line-height:1.55;color:#475773;margin:0; }
-.hall-personal,.hall-list,.hall-achievements,.hall-guide { background:#fffefa;border:1px solid #ded7c5;border-radius:12px;min-width:0;padding:clamp(13px,2.5vw,20px); }
+.hall-personal,.hall-list,.hall-achievements { background:#fffefa;border:1px solid #ded7c5;border-radius:12px;min-width:0;padding:clamp(13px,2.5vw,20px); }
 .hall-personal header { display:flex;align-items:center;gap:12px; }
 .hall-personal h2,.hall-list h2,.hall-achievements h2,.hall-podium h2 { color:#14254b;margin:0 0 10px;font-size:1.13rem; }
 .hall-personal h2 { margin:2px 0 0;font-size:1.32rem; }
@@ -52,7 +52,6 @@
 .hall-achievements ul { list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,120px),1fr));gap:9px;margin:0;padding:0; }
 .hall-achievements li { text-align:center;display:grid;justify-items:center;align-content:start;gap:6px;padding:10px 4px; }
 .hall-achievements small { color:#475773;font-size:.78rem; }.hall-achievements li:not(.earned) .hall-medal { background:#e7e5dc;color:#565c66;border-color:#b6b1a4;box-shadow:none; }
-.hall-guide summary { cursor:pointer;font-weight:750; }.hall-guide .hall-tabs { margin-top:12px; }.hall-guide p:empty { display:none; }
 .hall-skeleton { display:grid;grid-template-columns:32px 1fr 48px;gap:10px;padding:12px 0;border-bottom:1px solid #e9e3d5; }.hall-skeleton i { height:12px;display:block;border-radius:6px; }
 .hall-setting { display:flex;align-items:start;gap:8px;padding:8px 0;font-weight:600; }.hall-setting input { flex:none;width:18px;height:18px; }
 .quest-hall-link { display:inline-flex;align-items:center;gap:5px;color:#604716;text-decoration:underline;text-underline-offset:3px;font-weight:750;font-size:.84rem; }

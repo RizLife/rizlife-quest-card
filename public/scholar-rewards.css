@@ -97,8 +97,7 @@
 .scholar-achievement-notice p,.scholar-achievement-item p{margin:4px 0}
 .scholar-achievement-item{display:flex;align-items:center;gap:16px;margin-block:8px}
 .scholar-achievement-item .avatar{flex:none;margin-inline:4px}
-.scholar-help{margin-block:16px}
-.scholar-help form,.reward-catalog-form{display:grid;gap:12px;margin-block:14px}
+.reward-catalog-form{display:grid;gap:12px;margin-block:14px}
 .reward-catalog-form .form-field{margin:0}
 .reward-catalog-form .dialog-actions{margin-block-start:4px}
 .reward-catalog-preview{padding:16px;border:1px solid #c59d51;border-radius:8px;background:#fffaf0;color:var(--primary-dark);overflow-wrap:anywhere}

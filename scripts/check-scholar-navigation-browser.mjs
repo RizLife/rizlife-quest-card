@@ -167,10 +167,6 @@ try{
   let equipped='bronze', complete=false;
   await student.route('**/api/me',route=>route.fulfill({json:{user:{id:'student-1-1',role:'student',name:names[0],email:'andrea@student.apc.edu.ph'}}}));
   await student.route('**/api/profile',route=>route.fulfill({json:{profile:{role:'student',name:names[0],email:'andrea@student.apc.edu.ph',studentNumber:'EXAMPLE-01'}}}));
-  await student.route('**/api/student/rewards/help',route=>{
-    assert.equal(route.request().postDataJSON().question,'How do I unlock the next frame?');
-    return route.fulfill({json:{answer:'Verify 10 quests to unlock the Golden Reformist frame.'}});
-  });
   await student.route('**/api/student/rewards',route=>{
     if(route.request().method()==='PATCH')equipped=route.request().postDataJSON().frame;
     return route.fulfill({json:{equipped,frames:complete?frames:frames.map((frame,index)=>({...frame,unlocked:index<2})),hasNotices:false,progress:[
@@ -193,10 +189,7 @@ try{
   assert.equal(await rewardDialog.getByRole('button',{name:'Equip frame',exact:true}).isDisabled(),true);
   await rewardDialog.getByRole('heading',{name:'Bronze Scholar',exact:true}).waitFor();
   await capture(student,'student-frames-modal');
-  await rewardDialog.getByText('Ask Rizal about rewards',{exact:true}).click();
-  await rewardDialog.getByRole('textbox',{name:'Your question'}).fill('How do I unlock the next frame?');
-  await rewardDialog.getByRole('button',{name:'Ask Rizal',exact:true}).click();
-  await rewardDialog.getByText('Verify 10 quests to unlock the Golden Reformist frame.',{exact:true}).waitFor();
+  assert.equal(await rewardDialog.getByText('Ask Rizal about rewards',{exact:true}).count(),0);
   await rewardDialog.getByRole('button',{name:'My certificates',exact:true}).click();
   await rewardDialog.getByRole('link',{name:'Download PDF'}).waitFor();
   await student.keyboard.press('Escape');
@@ -212,6 +205,7 @@ try{
   await primary(student,'Profile Frames').click();
   await student.getByRole('button',{name:/RizLife Conqueror.*Equipped/}).waitFor();
   await capture(student,'student-frames');
+  assert.equal(await student.getByText('Ask Rizal about rewards',{exact:true}).count(),0);
   await student.getByRole('button',{name:'Unequip frame'}).click();
   await student.getByRole('heading',{name:'No frame'}).waitFor();
   await student.keyboard.press('Escape');
@@ -219,6 +213,7 @@ try{
   await selected(primary(student,'My Certificates'));
   await student.reload();
   await student.getByText(/Eligible · awaiting faculty issuance/).waitFor();
+  assert.equal(await student.getByText('Ask Rizal about rewards',{exact:true}).count(),0);
   assert.equal(await student.getByRole('link',{name:'Download PDF'}).getAttribute('href'),`/api/certificates/${ids[0]}?download=1`);
   await capture(student,'student-certificates');
   await student.goBack();
