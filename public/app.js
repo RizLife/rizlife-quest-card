@@ -612,14 +612,14 @@ function showAdministrationDenied(){
   app.querySelector('h1').setAttribute('tabindex','-1');
   app.querySelector('h1').focus();
 }
-function avatarContent(user=state.user){
+function avatarContent(user=state.user,motion=false){
   const frame=user?.frameId;
   const portrait=user?.avatarUrl?`<img src="${escapeHtml(user.avatarUrl)}" alt="">`:`<span aria-hidden="true">${escapeHtml(initials(user?.name||'R'))}</span>`;
   const file=user?.frameArtwork||frame;
-  const artwork=frame&&/^[a-z][a-z0-9-]{0,63}$/.test(file)?`<img class="scholar-frame-art" src="/assets/scholar-frames/${file}.svg" alt="" width="80" height="80">`:'';
+  const artwork=frame&&/^[a-z][a-z0-9-]{0,63}$/.test(file)?`<scholar-decoration class="scholar-frame-art" artwork="${file}" ${motion?'motion ':''}aria-hidden="true"></scholar-decoration>`:'';
   return portrait+artwork;
 }
-function avatarMarkup(user=state.user,size='default',label=''){return `<span class="avatar avatar-${size}" ${label?`role="img" aria-label="${escapeHtml(label)}"`:'aria-hidden="true"'}>${avatarContent(user)}</span>`}
+function avatarMarkup(user=state.user,size='default',label=''){return `<span class="avatar avatar-${size}" ${label?`role="img" aria-label="${escapeHtml(label)}"`:'aria-hidden="true"'}>${avatarContent(user,['profile','scholar-current','scholar-card'].includes(size))}</span>`}
 function reconcileView(current,next){
   if(current.isEqualNode(next))return;
   if(current.nodeType!==next.nodeType||(current.nodeType===1&&current.tagName!==next.tagName)){

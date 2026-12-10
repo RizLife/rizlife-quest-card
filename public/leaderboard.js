@@ -194,17 +194,6 @@ function searchHall(event){
   appRoute.hash=hallLink(view.scope,view.section||hallPage?.data?.section?.id,view.faculty,search);
 }
 
-function askScholarGuide(button){
-  const board=hallPage?.data,p=scholarProgress(board?.personal);
-  const answers={
-    standing:board?.personal?.rank?`Your standing is #${board.personal.rank} in this view. Equal points are ordered by the recorded completion time of qualifying submissions; identical times share a rank.`:'A standing is available after you verify a quest in a visible leaderboard.',
-    scoring:'Each published quest earns one point when its latest submission is verified. Equal points are ordered by the recorded completion time of those qualifying submissions.',
-    title:p.assigned?`${p.title.label}. ${p.next?`Verify ${p.remaining} more ${p.remaining===1?'quest':'quests'} to reach ${p.next.label}.`:'You have reached the highest title.'}`:'Your title progresses when published quests become available and are verified.',
-    overall:'My section shows your class. Overall compares opted-in sections in the same term with identical published assignments and institutional approval.',
-  };
-  button.closest('details').querySelector('[role="status"]').textContent=answers[button.value]||'';
-}
-
 function hallBoard(view,board){
   const explanation='Each published quest with a verified latest attempt earns one point. Earlier completion of qualifying submissions breaks equal-point ties; identical completion times share a rank. Titles follow your verified completion.';
   const reasons={hidden:['Section rankings are private','Your own scholar progress is available here.'],
@@ -216,7 +205,7 @@ function hallBoard(view,board){
     ${view.student?hallPersonal(board.personal,board.section):''}
     ${board.excluded?`<p class="hall-context">${board.excluded} ${board.excluded===1?'class is':'classes are'} outside this comparison. Their term or published assignments differ.</p>`:''}
     ${unavailable?emptyState(...unavailable,icons.trophy):`${hallPodium(board)}${hallTable(view,board)}`}
-    ${view.student?`${hallAchievements(board.personal,board.badges)}<details class="hall-guide"><summary>Leaderboard help</summary><div class="hall-tabs"><button type="button" class="button secondary" value="standing" onclick="askScholarGuide(this)">My standing</button><button type="button" class="button secondary" value="scoring" onclick="askScholarGuide(this)">How scoring works</button><button type="button" class="button secondary" value="title" onclick="askScholarGuide(this)">My next title</button><button type="button" class="button secondary" value="overall" onclick="askScholarGuide(this)">About Overall</button></div><p role="status"></p></details>`:''}
+    ${view.student?hallAchievements(board.personal,board.badges):''}
     <p class="hall-footnote">${explanation}</p>`;
 }
 

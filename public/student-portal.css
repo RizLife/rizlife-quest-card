@@ -147,8 +147,6 @@
 .student-shell .hall-student .hall-achievements { padding:var(--space-3); }
 .student-shell .hall-student :is(.scholar-panel,.scholar-frame-choice) { box-shadow:none; }
 .student-shell .hall-student .scholar-frame-choice:hover { border-color:var(--primary); }
-.student-shell .hall-student .scholar-help { margin-block:var(--space-3); }
-.student-shell .hall-student .scholar-help summary { min-height:var(--control-target); padding:10px 0; }
 
 @media (max-width:760px) {
   .student-journey-stats { grid-template-columns:repeat(2,minmax(0,1fr)); }
