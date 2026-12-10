@@ -1,6 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80">
-<circle cx="40" cy="40" r="29" fill="none" stroke="#14254b" stroke-width="7"/>
-<circle cx="40" cy="40" r="29" fill="none" stroke="#6f829c" stroke-width="5"/>
-<circle cx="40" cy="40" r="30.5" fill="none" stroke="#eef5ff" stroke-width="1.4"/>
-<path d="M40 1l6 12-6 8-6-8zm0 58 6 8-6 12-6-12zM1 40l12-6 8 6-8 6zm58 0 8-6 12 6-12 6z" fill="#e5effa" stroke="#566d8a" stroke-width="1.6"/><path d="m17 17 6 6m34 34 6 6m-46 0 6-6m34-34 6-6" stroke="#e5effa" stroke-width="2.8"/>
+  <defs>
+    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#515960"/>
+      <stop offset="0.17" stop-color="#a6afb7"/>
+      <stop offset="0.32" stop-color="#f1f4f6"/>
+      <stop offset="0.49" stop-color="#838e96"/>
+      <stop offset="0.72" stop-color="#4d565e"/>
+      <stop offset="1" stop-color="#ced5da"/>
+    </linearGradient>
+  </defs>
+  <circle cx="40" cy="40" r="34" fill="none" stroke="url(#metal)" stroke-width="9.4"/>
+  <circle cx="40" cy="40" r="38.55" fill="none" stroke="#46525b" stroke-width="0.65"/>
+  <circle cx="40" cy="40" r="37.55" fill="none" stroke="#f4f6f4" stroke-width="0.55" opacity=".86"/>
+  <circle cx="40" cy="40" r="30.55" fill="none" stroke="#46525b" stroke-width="0.8" opacity=".9"/>
+  <circle cx="40" cy="40" r="29.65" fill="none" stroke="#f4f6f4" stroke-width="0.82"/>
+  <circle cx="40" cy="40" r="36.38" fill="none" stroke="#46525b" stroke-width="0.82" stroke-dasharray=".48 1.35" opacity=".72"/>
+  <circle cx="40" cy="40" r="36.18" fill="none" stroke="#f4f6f4" stroke-width="0.25" stroke-dasharray=".42 1.41" opacity=".7"/>
 </svg>

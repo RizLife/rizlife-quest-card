@@ -164,19 +164,43 @@ try{
   await manager.getByRole('button',{name:'Create template draft'}).waitFor();
 
   const student=await makePage();
-  let equipped=null;
+  let equipped='bronze', complete=false;
   await student.route('**/api/me',route=>route.fulfill({json:{user:{id:'student-1-1',role:'student',name:names[0],email:'andrea@student.apc.edu.ph'}}}));
   await student.route('**/api/profile',route=>route.fulfill({json:{profile:{role:'student',name:names[0],email:'andrea@student.apc.edu.ph',studentNumber:'EXAMPLE-01'}}}));
+  await student.route('**/api/student/rewards/help',route=>{
+    assert.equal(route.request().postDataJSON().question,'How do I unlock the next frame?');
+    return route.fulfill({json:{answer:'Verify 10 quests to unlock the Golden Reformist frame.'}});
+  });
   await student.route('**/api/student/rewards',route=>{
     if(route.request().method()==='PATCH')equipped=route.request().postDataJSON().frame;
-    return route.fulfill({json:{equipped,frames,hasNotices:false,progress:[
-      {section:'IT242',sectionId:1,term,verified:24,framesEnabled:true,finalized:true},
-      {section:'IT245',sectionId:2,term,verified:24,framesEnabled:true,finalized:true}
+    return route.fulfill({json:{equipped,frames:complete?frames:frames.map((frame,index)=>({...frame,unlocked:index<2})),hasNotices:false,progress:[
+      {section:'IT242',sectionId:1,term,verified:complete?24:7,framesEnabled:true,finalized:true},
+      {section:'IT245',sectionId:2,term,verified:24,framesEnabled:complete,finalized:true}
     ],certificates:[{section:'IT242',sectionId:1,term,id:ids[0],issuedAt:date,issuer:'Dr. Maria Santos'}]}});
   });
   await student.goto(`${base}/leaderboard?portal=student`);
   await primary(student,'My Certificates').waitFor();
   await capture(student,'student-leaderboard');
+  await student.getByRole('button',{name:/Open profile menu/}).filter({visible:true}).click();
+  await student.getByRole('menuitem',{name:'View Profile'}).click();
+  await student.getByRole('dialog').getByRole('button',{name:'Profile frames'}).click();
+  const rewardDialog=student.getByRole('dialog');
+  const progress=rewardDialog.getByRole('progressbar',{name:'Verified quest progress toward Golden Reformist'});
+  assert.equal(await progress.getAttribute('value'),'7');
+  assert.equal(await progress.getAttribute('max'),'10');
+  assert.equal(await rewardDialog.locator('.scholar-frame-collection').evaluate(node=>getComputedStyle(node).gridTemplateColumns.split(' ').length),3);
+  await rewardDialog.getByRole('button',{name:/Golden Reformist.*Locked/}).click();
+  assert.equal(await rewardDialog.getByRole('button',{name:'Equip frame',exact:true}).isDisabled(),true);
+  await rewardDialog.getByRole('heading',{name:'Bronze Scholar',exact:true}).waitFor();
+  await capture(student,'student-frames-modal');
+  await rewardDialog.getByText('Ask Rizal about rewards',{exact:true}).click();
+  await rewardDialog.getByRole('textbox',{name:'Your question'}).fill('How do I unlock the next frame?');
+  await rewardDialog.getByRole('button',{name:'Ask Rizal',exact:true}).click();
+  await rewardDialog.getByText('Verify 10 quests to unlock the Golden Reformist frame.',{exact:true}).waitFor();
+  await rewardDialog.getByRole('button',{name:'My certificates',exact:true}).click();
+  await rewardDialog.getByRole('link',{name:'Download PDF'}).waitFor();
+  await student.keyboard.press('Escape');
+  complete=true;
   await student.getByRole('button',{name:/Open profile menu/}).filter({visible:true}).click();
   await student.getByRole('menuitem',{name:'View Profile'}).click();
   await student.getByRole('dialog').getByRole('button',{name:'Profile frames'}).click();
