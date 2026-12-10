@@ -32,12 +32,13 @@
   }
 
   function priority(element) {
-    return (element.closest('[role="dialog"]') ? 2 : 0) + (element.closest('[aria-pressed="true"]') ? 1 : 0);
+    const card = element.closest('.scholar-frame-choice');
+    return (element.closest('[role="dialog"]') ? 4 : 0) + (card ? 2 : 0) + (card?.getAttribute('aria-pressed') === 'true' ? 1 : 0);
   }
 
   function updateMotion() {
     scheduled = false;
-    const limit = document.hidden || reduced.matches ? 0 : compact.matches ? 2 : 3;
+    const limit = document.hidden || reduced.matches ? 0 : compact.matches ? 3 : 6;
     const next = new Set(limit ? [...visible].sort((a,b) => priority(b)-priority(a)).slice(0,limit) : []);
     for (const element of active) {
       if (!next.has(element)) {
@@ -110,11 +111,12 @@
         const source = await loadArtwork(this.getAttribute('artwork'));
         if (ticket !== this.#request || !this.isConnected || document.hidden || reduced.matches) return;
         const svg = document.importNode(source, true);
+        if (compact.matches) for (const detail of svg.querySelectorAll('[data-detail="full"]')) detail.remove();
         svg.setAttribute('part', 'artwork');
         svg.setAttribute('aria-hidden', 'true');
         this.shadowRoot.append(svg);
         this.#animated = svg;
-        for (const motion of svg.querySelectorAll('animate,animateTransform')) {
+        for (const motion of svg.querySelectorAll('animate,animateTransform,animateMotion')) {
           motion.beginElementAt(Number(motion.dataset.phase || 0));
         }
         this.#image.hidden = true;
@@ -135,6 +137,10 @@
 
   document.addEventListener('visibilitychange', scheduleMotion);
   reduced.addEventListener('change', scheduleMotion);
-  compact.addEventListener('change', scheduleMotion);
+  compact.addEventListener('change', () => {
+    for (const element of active) element.stopMotion();
+    active.clear();
+    scheduleMotion();
+  });
   customElements.define('scholar-decoration', ScholarDecoration);
 })();
