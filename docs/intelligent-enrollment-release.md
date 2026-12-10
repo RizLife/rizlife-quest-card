@@ -129,6 +129,24 @@ Before Phase 2, obtain institutional decisions on term ownership, authoritative 
 
 ## File map
 
+### Faculty section transfers
+
+Class owners can use **Classes → My classes → section → student → Edit section**, either from the roster or student review page. The student review dialog also exposes the action for owned sections. The editor shows the current section, compatible destinations, reasons for disabled destinations, an optional correction reason, and the ten most recent section changes visible to the owner. Shared review access alone does not grant enrollment management: the faculty member must own both sections.
+
+Transfers are limited to open sections in the same academic term with identical quest slots, titles, instructions, requirements, evidence policies, and publication states. This prevents awarding existing work toward a different assignment. The destination must not already contain membership or work for that student. Closed sections, retired/inactive students, and applicable academic holds block the move. Transferring between different faculty owners or nonmatching course assignments requires a separately defined authorization/credit-mapping workflow and is not offered by this action.
+
+`supabase/student-section-transfer-migration.sql` must be applied after `single-current-class-migration.sql` and `scholar-ranking-completion-migration.sql`, including their prerequisites. Test it in staging before applying it to the hosted app's database. It adds private audit and submission-mapping tables and server-only RPCs. Existing data is not moved when the migration runs. Deploy the matching server and client changes after the migration; an older database returns an explicit setup message. `ENROLLMENT_WRITES_ENABLED=false` also pauses transfers.
+
+Saving locks and rechecks both sections and the student, then updates the actual `section_students` row and maps all attempts to equivalent destination quests in one transaction. Submission IDs, evidence paths/content, statuses, feedback, reviewer attribution, submitted/reviewed times, and the original enrollment timestamp stay intact. The database verifies identical verified points, assignment count, and qualifying completion time before commit. Existing review events, unlocked awards, and issued certificate snapshots remain historical records of their original section; transfers do not reissue certificates. Retained image reuse is allowed only through recorded transferred submissions belonging to the same student and current quest. No Storage object is copied or deleted.
+
+Each transfer records the server-derived faculty ID/name, student ID, both section IDs/names, database time, optional reason, request key, and an old/new quest mapping for every moved submission. It also appends `section_transferred` to `enrollment_audit`. Browser roles cannot read/write these tables or invoke the mutation RPC. Repeated identical request keys return the original result; conflicting keys or stale source memberships fail. An audit or preservation failure rolls back the whole move. Incorrect transfers can be traced in **Edit section → Recent section changes** and corrected with another compatible transfer, which creates another audit record.
+
+The initiating view clears roster, student-review and leaderboard caches and reloads data after success; existing change notifications and visible-tab polling refresh other sessions. Section and Overall rankings derive from the new membership and unchanged qualifying attempts, so the student is not counted in both sections.
+
+Verification uses disposable PostgreSQL with the actual enrollment, lifecycle, evidence, and ranking migrations, plus HTTP and dialog tests. Coverage includes rerunning the migration, permissions, duplicate memberships, conflicting work, term mismatches, holds, transaction rollback on audit failure, preserved attempt history and image evidence, unchanged score and tie-break time, destination rankings, idempotent retries, subsequent transfers, and post-transfer review. Production Supabase and multi-connection concurrency still require staging verification.
+
+### Existing enrollment files
+
 | Files | Purpose |
 |---|---|
 | `supabase/intelligent-enrollment-migration.sql` | Section requests, private masterlists, transactions, owner/identity validation, idempotency and audit. |

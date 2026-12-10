@@ -2,6 +2,7 @@ import { academicLifecycleRequest, lifecycleRpc, permanentDeletionEnabled } from
 import { staffAdministrationAvailable, staffAdministrationEnabled, staffAdministrationRequest } from './staff-administration.mjs';
 import {createEvidenceSigner,validateEvidenceImage,storeEvidenceImage,reusableEvidence,sameEvidenceAttempt} from './evidence-storage.mjs';
 import {enrollmentRequest,enrollmentRpc,requestAdditionalClass,legacyEnrollmentDecision,isCurrentClass,readStudentClassSections} from './enrollment.mjs';
+import {studentTransferRequest} from './student-transfer.mjs';
 import {evidencePolicy,validateEvidence} from './evidence-policy.mjs';
 import {runAssistant} from './assistant.mjs';
 import {readLeaderboard,leaderboardSettings,facultyLeaderboardAnswer} from './leaderboard.mjs';
@@ -307,6 +308,7 @@ async function handleApi(req, res, url) {
 
   if(await academicLifecycleRequest({req,res,url,admin,requireUser,portal:config.portal}))return;
   if(await enrollmentRequest({req,res,url,admin,requireUser,requireOwnedSection}))return;
+  if(await studentTransferRequest({req,res,url,admin,requireUser}))return;
 
   if (req.method === 'GET' && path === '/api/auth/options') {
     return send(res, 200, authOptions);

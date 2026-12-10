@@ -290,7 +290,7 @@ function classRosterResults(view,students){
  if(!shown.length)return emptyState('No matching students','Try another name or student ID.',icons.search);
  return '<table class="faculty-table class-roster-table" aria-label="Class List"><thead><tr><th>Student name</th><th>Student ID</th><th>Last activity</th><th>Actions</th></tr></thead><tbody>'+shown.map(student=>{
  const href=escapeHtml(classStudentReviewUrl(view,student.id));
- return '<tr><th scope="row" data-label="Student"><a href="'+href+'">'+escapeHtml(student.name)+'</a></th><td data-label="Student ID">'+escapeHtml(student.student_number||'ID not recorded')+'</td><td data-label="Last activity">'+(student.recent_at?formatDate(student.recent_at):'No activity recorded')+'</td><td class="class-roster-row-actions"><a class="table-link" href="'+href+'">View reviews</a>'+(view.section.owned?'<details class="student-actions"><summary aria-label="More options for '+escapeHtml(student.name)+'">&hellip;</summary><button type="button" class="text-button danger-link" data-student="'+escapeHtml(student.id)+'" data-name="'+escapeHtml(student.name)+'" onclick="runClassAction(&quot;remove&quot;,this)">Remove student</button></details>':'')+'</td></tr>';
+ return '<tr><th scope="row" data-label="Student"><a href="'+href+'">'+escapeHtml(student.name)+'</a></th><td data-label="Student ID">'+escapeHtml(student.student_number||'ID not recorded')+'</td><td data-label="Last activity">'+(student.recent_at?formatDate(student.recent_at):'No activity recorded')+'</td><td class="class-roster-row-actions"><a class="table-link" href="'+href+'">View reviews</a>'+(globalThis.studentSectionAction?.(student,view.section)||'')+(view.section.owned?'<details class="student-actions"><summary aria-label="More options for '+escapeHtml(student.name)+'">&hellip;</summary><button type="button" class="text-button danger-link" data-student="'+escapeHtml(student.id)+'" data-name="'+escapeHtml(student.name)+'" onclick="runClassAction(&quot;remove&quot;,this)">Remove student</button></details>':'')+'</td></tr>';
  }).join('')+'</tbody></table>';
 }
 
@@ -500,7 +500,7 @@ function renderClassStudent(view){
     activeClassQuestCard={mode:'reviewer',source:'class',permissions:{review:true},classroom:view.section,student,quests};
     return QuestCard(activeClassQuestCard);
   },'Loading Quest Card');
-  classFlowShell(view,'Student reviews',`<a class="button secondary" href="${escapeHtml(classFlowUrl({scope:view.scope,faculty:view.faculty,section:view.section.id}))}">Back to Class</a>${body}`,entry.data?.student.name);
+  classFlowShell(view,'Student reviews',`<div class="header-actions"><a class="button secondary" href="${escapeHtml(classFlowUrl({scope:view.scope,faculty:view.faculty,section:view.section.id}))}">Back to Class</a>${entry.data?globalThis.studentSectionAction?.(entry.data.student,view.section)||'':''}</div>${body}`,entry.data?.student.name);
   if(entry.data&&nextClassPendingStudent===appRoute.hash){
     nextClassPendingStudent=null;
     queueMicrotask(()=>openFirstClassPending());

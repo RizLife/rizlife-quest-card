@@ -40,7 +40,11 @@ export async function reusableEvidence(admin,userId,questId,submissionId){
  if(!Number.isSafeInteger(submissionId)||submissionId<1)throw new HttpError(400,'Choose an existing image or upload a replacement.');
  const {data,error}=await admin.from('submissions').select('evidence,evidence_type,evidence_removed_at').eq('id',submissionId).eq('student_id',userId).eq('quest_id',questId).maybeSingle();
  if(error)throw error;
- if(!data||data.evidence_removed_at||data.evidence_type!=='image'||!data.evidence.startsWith(`${userId}/${questId}/`)||data.evidence.includes('..'))throw new HttpError(403,'That image is not available for this quest.');
+ if(!data||data.evidence_removed_at||data.evidence_type!=='image'||data.evidence.includes('..'))throw new HttpError(403,'That image is not available for this quest.');
+ if(!data.evidence.startsWith(`${userId}/${questId}/`)){
+   const result=await admin.rpc('student_transfer_evidence',{p_student:userId,p_quest:questId,p_path:data.evidence});
+   if(result.error||result.data!==true)throw new HttpError(403,'That image is not available for this quest.');
+ }
  const {error:missing}=await admin.storage.from(EVIDENCE_BUCKET).info(data.evidence);
  if(missing)throw new HttpError(409,'The previous image is unavailable. Please choose a replacement.');
  return data.evidence;

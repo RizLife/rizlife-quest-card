@@ -47,6 +47,7 @@ function showStudentReview() {
   const cards=context.sections.map(classroom=>QuestCard({mode:'reviewer',source:'desk',classroom,student:context.student,quests:context.quests.filter(quest=>Number(quest.section_id)===Number(classroom.id)),permissions:{review:true}}));
   closeModal();
   openModal(`<div class="student-review-workspace">${dialogHeader('Student review workspace',context.student.name)}
+    ${context.sections.filter(section=>section.owned).map(section=>`<div>${escapeHtml(section.name)} ${globalThis.studentSectionAction?.(context.student,section)||''}</div>`).join('')}
     ${pending.length?`<div class="student-review-actions"><button type="button" class="button primary" onclick="openReview(${Number(pending[0].id)})">Review next pending (${pending.length})</button></div>`:''}
     ${cards.join('')}</div>`,true);
 }
