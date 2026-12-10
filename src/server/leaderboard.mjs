@@ -1,4 +1,6 @@
 import {HttpError} from './http.mjs';
+import {createHmac,timingSafeEqual} from 'node:crypto';
+import {explicitClasses,matchSections,literalEntity} from './assistant-entities.mjs';
 
 function leaderboardError(error){
   if(error.code==='42501')throw new HttpError(403,'This leaderboard is unavailable for your account.');
@@ -45,15 +47,117 @@ export async function leaderboardSettings(admin,user,section,body){
   return data;
 }
 
-export async function facultyLeaderboardAnswer(admin,teacher,body){
-  const question=body?.question;
-  if(typeof question!=='string'||question.length>500||!(/\b(leaderboard|hall of scholars|scholar (?:rank|level)|medallions?|xp|achievement titles?)\b/i.test(question)))return null;
-  const intro='The Hall of Scholars counts the latest verified attempt once per published quest. Equal scores share a rank and scholar titles follow completion. Overall requires institutional approval, owner opt-in, and identical assignments in the same term.';
-  const page=body.page;
-  if(!page?.sectionId||!/\b(top|standing|leading|rankings?|how many)\b/i.test(question))return {answer:intro,cards:[],context:null};
-  const scope=['owned','shared','combined','overall'].includes(page.rankingScope)?page.rankingScope:page.scope==='shared'?'shared':'owned';
-  const board=await readLeaderboard(admin,teacher,new URLSearchParams({scope,section:String(page.sectionId)}));
-  if(board.reason)return {answer:`${intro} A ranked comparison is unavailable for the selected scope.`,cards:[],context:null};
-  const leaders=board.podium.slice(0,5).map(row=>`#${row.rank} ${row.name} (${row.verified}/${row.assigned} verified)`).join(', ');
-  return {answer:leaders?`${board.section.name} · ${board.total} ranked. Leading entries: ${leaders}.`:'No students in this scope have a verified quest yet.',cards:[],context:null};
+const scopeQuestion='Would you like the leaderboard for a specific section or for all sections?';
+const rankingRequest=/\b(?:leaderboards?|rankings?|hall of scholars|(?:top(?: \d+)?|leading|ranked) (?:students?|scholars?)|who is leading)\b/i;
+const allSections=/\b(?:(?:all|every) (?:sections?|classes?)|overall|across (?:sections|classes)|lahat)\b|^(?:all|everyone|all of them)[.! ]*$/i;
+const specificSection=/\b(?:(?:a |one |specific |single |this |current |that )?(?:section|class)|seksyon|klase)\b/i;
+const currentSection=/\b(?:this|current|open) (?:section|class)\b/i;
+const typedSection=text=>text.match(/(?:^|\b(?:for|in|of) )((?:section|class)\s+(?!please\b|rankings?\b|leaderboards?\b)[\p{L}\p{N}_-]+)[.!? ]*$/iu)?.[1];
+const nextPage=/^(?:(?:show|give me) )?(?:the )?(?:next(?: page)?|more(?: rankings| students)?)[.!? ]*$/i;
+const reply=answer=>({answer,cards:[],context:null});
+const rankingUnavailable={
+  hidden:'Section rankings are private. The class owner must enable student rankings to display this leaderboard.',
+  'not-participating':'This section is not eligible for Overall. Institutional approval, owner opt-in, and visible student rankings are required.',
+  'no-cohort':'Overall needs at least two eligible sections in the same recorded term with identical published assignments.',
+  'no-section':'No eligible sections are available. An active enrollment, class ownership, or explicit review access is needed.',
+};
+
+// Separate, actor-bound context keeps a scope reply out of the model planner.
+function rankingContext(value,actor,key,decode=false){
+  if(decode){
+    if(typeof value!=='string'||value.length>2400||!/^hall\.[\w-]+\.[\w-]+$/.test(value))return null;
+    const [,payload,signature]=value.split('.');
+    const expected=createHmac('sha256',key).update('hall:'+payload).digest();
+    const actual=Buffer.from(signature,'base64url');
+    if(actual.length!==expected.length||!timingSafeEqual(actual,expected))return null;
+    try{const data=JSON.parse(Buffer.from(payload,'base64url').toString());return data.actor===actor&&data.until>Date.now()?data:null;}
+    catch{return null;}
+  }
+  const payload=Buffer.from(JSON.stringify({...value,actor,until:Date.now()+20*60_000})).toString('base64url');
+  return `hall.${payload}.${createHmac('sha256',key).update('hall:'+payload).digest('base64url')}`;
+}
+
+export async function facultyLeaderboardAnswer(admin,teacher,body,{contextKey=process.env.SUPABASE_SECRET_KEY}={}){
+  const question=typeof body?.question==='string'?body.question.trim():'';
+  if(!question||question.length>500||body.resultPage)return null;
+  const hasContext=typeof body.context==='string'&&body.context.startsWith('hall.');
+  if(!rankingRequest.test(question)&&!hasContext)return null;
+  if(teacher?.role!=='teacher'||teacher.active===false)throw new HttpError(403,'Ask Rizal is available to active faculty only.');
+  if(!contextKey)return reply('Leaderboard conversations are unavailable. The server administrator must configure the assistant context signing key.');
+  const previous=rankingContext(body.context,teacher.id,contextKey,true);
+  const remember=(answer,data,cards=[])=>({answer,cards,context:rankingContext(data,teacher.id,contextKey)});
+  const askScope=()=>remember(scopeQuestion,{stage:'scope',question,sectionId:currentSection.test(question)?body.page?.sectionId:null},[
+    {kind:'choices',entity:'leaderboard scope',options:[{id:0,label:'A specific section'},{id:1,label:'All sections'}]},
+  ]);
+  if(!previous){
+    if(hasContext&&!rankingRequest.test(question))return reply('That leaderboard conversation expired. Ask for the leaderboard again so you can choose its scope.');
+    return askScope();
+  }
+  if(/^(?:cancel|stop|never mind|nevermind)[.! ]*$/i.test(question))return reply('Leaderboard request cancelled.');
+  try{
+    if(previous.stage==='results'){
+      if(nextPage.test(question)||body.choice===0)return await display(previous.scope,previous.section,previous.nextPage);
+      if(rankingRequest.test(question))return askScope();
+      return null;
+    }
+    const all=(allSections.test(question)&&!/\bnot (?:all|every)\b/i.test(question))||(previous.stage==='scope'&&body.choice===1);
+    const section=specificSection.test(question)||/^(?:specific|a specific one|one)[.! ]*$/i.test(question)||(previous.stage==='scope'&&body.choice===0);
+    if(all&&section&&/\bor\b/i.test(question))return remember(scopeQuestion,previous);
+    if(/^(?:yes|okay|ok|sure)[.! ]*$/i.test(question))return remember(scopeQuestion,previous);
+    if(all)return await display('overall');
+    const catalog=await readLeaderboard(admin,teacher,new URLSearchParams({scope:'catalog'}));
+    if(!Array.isArray(catalog?.sections))return reply('The section directory is unavailable. Try again when Hall of Scholars records are available.');
+    if(!catalog.sections.length)return reply(rankingUnavailable['no-section']);
+    // An explicit new name takes precedence over the name in the original request.
+    let names=explicitClasses(question,catalog.sections);
+    const exact=matchSections(question.replace(/[.!?]+$/,''),catalog.sections);
+    if(!names.length&&exact.length)names=[question.replace(/[.!?]+$/,'')];
+    const typed=typedSection(question);
+    if(!names.length&&typed)names=[typed];
+    if(!names.length&&section){
+      names=explicitClasses(previous.question,catalog.sections);
+      const original=typedSection(previous.question);
+      if(!names.length&&original)names=[original];
+    }
+    const pageId=currentSection.test(question)?body.page?.sectionId:section?previous.sectionId:null;
+    let matches=names.length===1?matchSections(names[0],catalog.sections):[];
+    if(!names.length&&pageId)matches=catalog.sections.filter(item=>Number(item.id)===Number(pageId));
+    if(matches.length>1){
+      const faculty=matches.filter(item=>item.teacher_name&&literalEntity(question,item.teacher_name));
+      if(faculty.length)matches=faculty;
+    }
+    if(names.length>1||matches.length>1)return remember('More than one section matches. Which full section name and faculty member do you mean?',{...previous,stage:'section'});
+    if(matches.length===1){
+      const selected=matches[0];
+      return await display(selected.owned?'owned':'shared',selected.id);
+    }
+    if(names.length||pageId)return remember('I could not find that section among your accessible classes. Check its full name; shared sections require explicit review access.',{...previous,stage:'section',question:'',sectionId:null});
+    if(section||previous.stage==='section')return remember('Which section would you like? Please give its full section name.',{...previous,stage:'section'});
+    // A new unrelated request can still go to the regular assistant.
+    return rankingRequest.test(question)?askScope():null;
+  }catch(error){
+    if(error.status===403)return reply('This leaderboard is unavailable for your account. You need ownership of the section or explicit review access to display it.');
+    if(error.status===503)return reply('The Hall of Scholars database update is required. Ask the administrator to apply the leaderboard migrations before displaying rankings.');
+    if(error.status===400)return reply('That section or ranking page is unavailable. Ask for the leaderboard again and choose an accessible section or all sections.');
+    return reply('Current Hall of Scholars records could not be retrieved. Please try again when the database connection is available.');
+  }
+
+  async function display(scope,section,page=1){
+    const params=new URLSearchParams({scope,page:String(page)});
+    if(section!=null)params.set('section',String(section));
+    const board=await readLeaderboard(admin,teacher,params,{facultyRankings:true});
+    if(board?.reason)return reply(rankingUnavailable[board.reason]||'This leaderboard is unavailable. Ask the class owner to check its eligibility and visibility settings.');
+    if(board?.rankingVersion!==2)return reply('The completion-time leaderboard update is required. Ask the administrator to apply scholar-ranking-completion-migration.sql to display current rankings.');
+    if(!Array.isArray(board.rows)||!Number.isSafeInteger(board.total)||board.total<0||!Number.isSafeInteger(board.pageSize)||board.pageSize<1||
+      board.rows.some(row=>typeof row.name!=='string'||!Number.isSafeInteger(row.points)||row.points<0||
+        (row.rank!==null&&(!Number.isSafeInteger(row.rank)||row.rank<1))))return reply('The leaderboard records are incomplete. The administrator needs to check the Hall of Scholars ranking data.');
+    const title=scope==='overall'?'All eligible sections you can access':board.section?.name||'Selected section';
+    if(!board.rows.length)return reply(board.total?'There are no more students on this page. Ask for the leaderboard again to refresh it.':`${title}: no eligible students are currently available to rank.`);
+    const start=(page-1)*board.pageSize+1,end=start+board.rows.length-1;
+    const lines=board.rows.map(row=>`${row.rank===null?'Unranked':`#${row.rank}`} — ${row.name} — ${row.points} ${row.points===1?'point':'points'}`);
+    const answer=`Hall of Scholars — ${title}\n\n${lines.join('\n')}\n\nShowing ${start}–${end} of ${board.total}. One point per latest verified published quest; earlier completion of qualifying submissions breaks equal-point ties. Identical completion times share a rank.${board.rows.some(row=>row.rank===null)?' Students without published quests remain unranked.':''}`;
+    const more=end<board.total;
+    return remember(answer+(more?' Say “next” for more rankings.':''),{stage:'results',scope,section,nextPage:page+1},
+      more?[{kind:'choices',entity:'ranking page',options:[{id:0,label:'Next page'}]}]:[]);
+  }
 }

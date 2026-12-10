@@ -826,9 +826,9 @@ async function handleApi(req, res, url) {
     try {
       const body=await parseBody(req,4096);
       limitAssistant(teacher.id,typeof body?.resultPage==='string'||Number.isSafeInteger(body?.choice)||typeof body?.studentFollowUp==='string');
-      const awards=await facultyAwardsAnswer(admin,teacher,body);
-      const hall=!awards&&body?.question?await facultyLeaderboardAnswer(admin,teacher,body):null;
-      const reply=awards||hall||await runAssistant({teacher,body,admin,access,getCode:readTeacherJoinCode,appUrl:config.appUrl});
+      const hall=body?.question?await facultyLeaderboardAnswer(admin,teacher,body):null;
+      const awards=hall?null:await facultyAwardsAnswer(admin,teacher,body);
+      const reply=hall||awards||await runAssistant({teacher,body,admin,access,getCode:readTeacherJoinCode,appUrl:config.appUrl});
       console.info('ask-rizal.request',{outcome:'ok',ms:Date.now()-assistantStarted,cards:reply.cards?.length||0});
       return send(res,200,reply,{'cache-control':'private, no-store'});
     }catch(error){

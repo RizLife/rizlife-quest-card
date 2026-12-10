@@ -147,6 +147,64 @@ test('authorized leaderboard rankings and settings use actual disposable Postgre
       try { await assert.rejects(facultyBoard(owner,'overall'),{code:'42501'}); }
       finally { await db.exec('reset role'); }
     });
+    await t.test('completion migration ranks points and recorded qualifying submission times without changing eligibility',async()=>{
+      const migration=readFileSync(new URL('../supabase/scholar-ranking-completion-migration.sql',import.meta.url),'utf8');
+      await db.exec(migration);
+      await db.exec(migration);
+      await db.exec(`update submissions set submitted_at='2025-01-03T00:00:00Z',reviewed_at='2025-02-01T00:00:00Z' where id=2;
+        update submissions set submitted_at='2025-01-01T00:00:00Z',reviewed_at='2025-02-03T00:00:00Z' where id=3;
+        update submissions set submitted_at='2024-01-01T00:00:00Z' where id in (1,7);`);
+      const section=await facultyBoard(owner,'owned',1);
+      assert.equal(section.rankingVersion,2);
+      assert.deepEqual(section.rows.map(row=>[row.rank,row.name,row.points]),[
+        [1,'David Cruz',1],[2,'Ana Reyes',1],[3,'Zero Student',0],
+      ]);
+      assert.equal(Date.parse(section.rows[1].completed_at),Date.parse('2025-01-03T00:00:00Z'));
+      assert.equal(section.rows[2].completed_at,null,'no completion time is invented for zero points');
+      const student=await board(learner,'section',1);
+      assert.equal(student.personal.rank,2);
+      assert.deepEqual(student.rows.map(row=>[row.rank,row.name,row.points]),[[1,'David C.',1],[2,'You',1]]);
+      assert.doesNotMatch(JSON.stringify(student),/student_id|ID-DAVID|David Cruz/);
+      assert.equal((await board(learner,'overall',1)).reason,'no-cohort');
+      await db.exec("update quests set description='Read an assigned work.' where section_id=3");
+      const studentOverall=await board(learner,'overall',1);
+      assert.equal(studentOverall.sections,2,'different terms and nonparticipating classes stay excluded');
+      assert.deepEqual(studentOverall.rows.map(row=>row.rank),[1,2,3]);
+      await settings(owner,1,false,false);
+      assert.equal((await board(learner,'section',1)).reason,'hidden');
+      assert.equal((await board(learner,'overall',1)).reason,'not-participating');
+      await settings(owner,1,true,true);
+      await assert.rejects(facultyBoard(owner,'shared',4),{code:'42501'});
+      await assert.rejects(facultyBoard(learner,'overall'),{code:'42501'});
+
+      // Higher points beat a higher percentage across different workloads.
+      const overall=await facultyBoard(owner,'overall',null,25);
+      assert.deepEqual(overall.rows.map(row=>[row.name,row.points]),[
+        ['Ana Reyes',2],['David Cruz',1],['Eli Santos',1],['Zero Student',0],['No Assignments',0],
+      ]);
+      assert.equal(overall.rows[0].section_name,'Section E');
+      assert.equal(overall.rows[0].rank,481);
+      assert.equal(overall.rows.at(-1).rank,null);
+      assert.doesNotMatch(JSON.stringify(overall),/student_id|student_number|PRIVATE-ZERO|Section D/);
+      assert.equal((await facultyBoard(owner,'overall')).total,485,'each eligible student appears once');
+
+      // Equal recorded completion times remain tied, not alphabetically assigned ranks.
+      await db.exec("update submissions set submitted_at='2025-01-01T00:00:00Z' where id=2");
+      assert.deepEqual((await facultyBoard(owner,'owned',1)).rows.map(row=>row.rank),[1,1,3]);
+      // A later pending attempt removes the older verified score; archived and draft work cannot count.
+      await db.exec(`update submissions set status='rejected' where id=2;
+        insert into submissions(quest_id,student_id,evidence_type,evidence,status,submitted_at)
+        values(101,'${learner}','text','New pending attempt','submitted','2025-03-01T00:00:00Z');`);
+      assert.equal((await facultyBoard(owner,'owned',1)).rows.find(row=>row.name==='Ana Reyes').points,0);
+      await db.exec('update quests set draft=true,active=false where id=101');
+      assert.ok((await facultyBoard(owner,'owned',1)).rows.every(row=>row.rank===null&&row.points===0));
+      await db.exec('update quests set draft=false,active=true where id=101');
+      await db.exec('set role authenticated');
+      try{
+        await assert.rejects(db.query('select * from public.scholar_scored_completion(array[1]::bigint[])'),{code:'42501'});
+        await assert.rejects(facultyBoard(owner,'owned',1),{code:'42501'});
+      }finally{await db.exec('reset role');}
+    });
   }finally{await db.close();}
 });
 
@@ -157,9 +215,9 @@ test('leaderboard API binds the actor and faculty help uses the same authorized 
   await assert.rejects(leaderboardSettings(admin,{id:learner,role:'student'},1,{visible:true,optIn:true}),error=>error.status===403);
   await readLeaderboard(admin,{id:learner,role:'student'},new URLSearchParams(`scope=section&section=1&actor=${owner}`));
   assert.equal(calls[0][1].p_actor,learner);
-  const reply=await facultyLeaderboardAnswer(admin,{id:owner,role:'teacher'},{question:'Who is leading the leaderboard in this class?',page:{sectionId:1}});
-  assert.match(reply.answer,/#1 Ana Reyes \(4\/5 verified\)/);
-  assert.equal(calls[1][1].p_actor,owner);
+  const reply=await facultyLeaderboardAnswer(admin,{id:owner,role:'teacher'},{question:'Who is leading the leaderboard in this class?',page:{sectionId:1}},{contextKey:'test-context-key'});
+  assert.equal(reply.answer,'Would you like the leaderboard for a specific section or for all sections?');
+  assert.equal(calls.length,1,'asking scope must not fetch rankings');
   await readLeaderboard(admin,{id:owner,role:'teacher'},new URLSearchParams('scope=overall&section=99'),{facultyRankings:true});
-  assert.deepEqual(calls[2],['faculty_scholar_rankings',{p_actor:owner,p_scope:'overall',p_section:null,p_page:1}]);
+  assert.deepEqual(calls[1],['faculty_scholar_rankings',{p_actor:owner,p_scope:'overall',p_section:null,p_page:1}]);
 });

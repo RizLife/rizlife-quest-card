@@ -165,7 +165,7 @@ function facultyHallBoard(view,board){
       return `<tr role="row"><td role="cell" class="hall-rank">${row.rank?`#${row.rank}`:'<span aria-label="Unranked">—</span>'}</td><th scope="row" role="rowheader" class="hall-scholar">${avatarMarkup(row)}<span>${review?`<a href="${escapeHtml(review)}">${name}</a>`:name}<small>${escapeHtml(row.section_name||board.section?.name||'')}</small></span></th><td role="cell" class="hall-verified">${row.verified}/${row.assigned}<small>Verified quests</small></td><td role="cell" class="hall-completion">${completion===null?'No published quests':`<span>${percent(completion)}</span><progress aria-label="Verified completion" max="100" value="${completion}">${percent(completion)}</progress>`}</td></tr>`;
     }).join('')}</tbody></table>`:emptyState(board.total?'No students on this page':'No eligible students',board.total?'Go back to see earlier rankings.':'Rankings appear when active students are enrolled.',icons.trophy)}
     ${hallPagination(view,board)}</section>
-    <p class="hall-footnote">${overall?'Overall ranks each student once, using their highest completion across authorized classes. ':''}A published quest counts when its latest submission is verified. Equal completion shares a rank. Students without published quests are unranked.</p>`;
+    <p class="hall-footnote">${overall?'Overall ranks each student once, using their highest points across authorized classes. ':''}Each published quest with a verified latest submission earns one point. Earlier completion of qualifying submissions breaks equal-point ties; identical completion times share a rank. Students without published quests are unranked.</p>`;
 }
 
 function hallPagination(view,board){
@@ -197,8 +197,8 @@ function searchHall(event){
 function askScholarGuide(button){
   const board=hallPage?.data,p=scholarProgress(board?.personal);
   const answers={
-    standing:board?.personal?.rank?`Your standing is #${board.personal.rank} in this view. Students with the same verified score share that rank.`:'A standing is available after you verify a quest in a visible leaderboard.',
-    scoring:'A quest counts after the latest submission is verified. Your course uses verified quest counts rather than XP.',
+    standing:board?.personal?.rank?`Your standing is #${board.personal.rank} in this view. Equal points are ordered by the recorded completion time of qualifying submissions; identical times share a rank.`:'A standing is available after you verify a quest in a visible leaderboard.',
+    scoring:'Each published quest earns one point when its latest submission is verified. Equal points are ordered by the recorded completion time of those qualifying submissions.',
     title:p.assigned?`${p.title.label}. ${p.next?`Verify ${p.remaining} more ${p.remaining===1?'quest':'quests'} to reach ${p.next.label}.`:'You have reached the highest title.'}`:'Your title progresses when published quests become available and are verified.',
     overall:'My section shows your class. Overall compares opted-in sections in the same term with identical published assignments and institutional approval.',
   };
@@ -206,7 +206,7 @@ function askScholarGuide(button){
 }
 
 function hallBoard(view,board){
-  const explanation='Only the latest verified attempt counts for each published quest. Ties share the same rank. Titles follow your verified completion.';
+  const explanation='Each published quest with a verified latest attempt earns one point. Earlier completion of qualifying submissions breaks equal-point ties; identical completion times share a rank. Titles follow your verified completion.';
   const reasons={hidden:['Section rankings are private','Your own scholar progress is available here.'],
     'not-participating':['This class is outside Overall RizLife','Overall is available to approved, participating sections.'],
     'no-cohort':['No comparable ranking is available','Choose a section with a recorded term and published assignments. Overall also requires another approved section with the same assignments.'],
