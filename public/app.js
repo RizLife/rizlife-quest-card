@@ -985,6 +985,15 @@ function removeEvidenceImage(form=document.querySelector('.quest-submit-form')){
 }
 function readImage(file){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error('The image could not be read.'));reader.readAsDataURL(file)})}
 async function compressQuestEvidence(file){return preparedImagePayload(null,file);}
+function beginButtonAction(button,label='Saving...') {
+  const html=button.innerHTML, width=button.style?.minWidth, height=button.style?.minHeight, position=button.style?.position;
+  const box=button.getBoundingClientRect?.();
+  if(box&&button.style){button.style.minWidth=`${box.width}px`;button.style.minHeight=`${box.height}px`;button.style.position='relative';}
+  button.disabled=true;button.setAttribute?.('aria-busy','true');
+  button.innerHTML=`<span class="action-label-space" aria-hidden="true">${html}</span><span class="action-pending-label"><span class="button-spinner" aria-hidden="true"></span>${escapeHtml(label)}</span>`;
+  return ()=>{button.disabled=false;button.innerHTML=html;button.removeAttribute?.('aria-busy');if(button.style){button.style.minWidth=width;button.style.minHeight=height;button.style.position=position;}};
+}
+
 async function openProfile(mode='view') {
   closeProfileMenu({restoreFocus:true});
   if (!closeModal()) return;
@@ -1001,38 +1010,92 @@ async function openProfile(mode='view') {
     showToast(error.message,'error');
   }
 }
-function renderProfileModal(profile,mode){const editing=mode==='edit',student=profile.role==='student',roleLabel=student?'Student profile':'Teacher profile',identityFields=`<label class="form-field"><span>Full name</span><input id="profile-name" value="${escapeHtml(profile.name)}" ${student||!editing?'readonly aria-readonly="true"':'maxlength="100" required'}>${student?'<small>Your name is verified during registration and can only be corrected by a teacher.</small>':''}</label><label class="form-field"><span>Account email</span><input value="${escapeHtml(profile.email)}" readonly aria-readonly="true"><small>Email changes are restricted to protect account access.</small></label>${student&&profile.studentNumber?`<label class="form-field"><span>Student ID</span><input value="${escapeHtml(profile.studentNumber)}" readonly aria-readonly="true"></label>`:''}`;document.querySelector('#modal .dialog').innerHTML=`${dialogHeader(roleLabel,editing?'Edit profile':'View profile')}<div class="profile-summary">${avatarMarkup({...profile,frameId:student?state.user?.frameId:null,frameArtwork:student?state.user?.frameArtwork:null},'profile',`${profile.name}'s profile picture`)}<div><b>${escapeHtml(profile.displayName||profile.name)}</b><span>${escapeHtml(profile.email)}</span></div></div>${editing?`<form data-confirm-discard onsubmit="saveProfile(event,'${profile.role}')">${identityFields}<label class="form-field"><span>Profile picture</span><input id="profile-avatar-file" type="file" accept="image/jpeg,image/png,image/webp" onchange="openProfileCrop(this)"><small>Choose a JPG, PNG, or WebP image. Position and crop it before saving.</small><span id="profile-crop-status" class="profile-crop-status" aria-live="polite"></span></label>${profile.avatarUrl?'<button type="button" class="text-button danger-link remove-profile-photo" onclick="removeProfilePicture(this)">Remove profile picture</button>':''}<p id="profile-save-error" class="form-error" role="alert" tabindex="-1"></p><div class="dialog-actions"><button type="button" class="button secondary" onclick="closeModal()">Cancel</button><button class="button primary">Save changes</button></div></form>`:`${identityFields}<div class="dialog-actions"><button type="button" class="button secondary" onclick="openProfile('edit')">Edit profile</button><button type="button" class="button primary" onclick="closeModal()">Done</button></div>`}${student?'<button type="button" class="button secondary" onclick="openScholarRewards()">Profile frames</button>':''}<button type="button" class="profile-logout-link" onclick="confirmLogout()">${icons.logout}Log out</button>`}
+function renderProfileModal(profile,mode){
+  if(mode==='edit'&&profile.role==='student')return renderStudentPhotoEditor(document.querySelector('#modal .dialog'),profile);
+  const editing=mode==='edit',student=profile.role==='student',roleLabel=student?'Student profile':'Teacher profile',identityFields=`<label class="form-field"><span>Full name</span><input id="profile-name" value="${escapeHtml(profile.name)}" ${student||!editing?'readonly aria-readonly="true"':'maxlength="100" required'}>${student?'<small>Your name is verified during registration and can only be corrected by a teacher.</small>':''}</label><label class="form-field"><span>Account email</span><input value="${escapeHtml(profile.email)}" readonly aria-readonly="true"><small>Email changes are restricted to protect account access.</small></label>${student&&profile.studentNumber?`<label class="form-field"><span>Student ID</span><input value="${escapeHtml(profile.studentNumber)}" readonly aria-readonly="true"></label>`:''}`;document.querySelector('#modal .dialog').innerHTML=`${dialogHeader(roleLabel,editing?'Edit profile':'View profile')}<div class="profile-summary">${avatarMarkup({...profile,frameId:student?state.user?.frameId:null,frameArtwork:student?state.user?.frameArtwork:null},'profile',`${profile.name}'s profile picture`)}<div><b>${escapeHtml(profile.displayName||profile.name)}</b><span>${escapeHtml(profile.email)}</span></div></div>${editing?`<form data-confirm-discard onsubmit="saveProfile(event,'${profile.role}')">${identityFields}<label class="form-field"><span>Profile picture</span><input id="profile-avatar-file" type="file" accept="image/jpeg,image/png,image/webp" onchange="openProfileCrop(this)"><small>Choose a JPG, PNG, or WebP image. Position and crop it before saving.</small><span id="profile-crop-status" class="profile-crop-status" aria-live="polite"></span></label>${profile.avatarUrl?'<button type="button" class="text-button danger-link remove-profile-photo" onclick="removeProfilePicture(this)">Remove profile picture</button>':''}<p id="profile-save-error" class="form-error" role="alert" tabindex="-1"></p><div class="dialog-actions"><button type="button" class="button secondary" onclick="closeModal()">Cancel</button><button class="button primary">Save changes</button></div></form>`:`${identityFields}<div class="dialog-actions"><button type="button" class="button secondary" onclick="openProfile('edit')">Edit profile</button><button type="button" class="button primary" onclick="closeModal()">Done</button></div>`}${student?'<button type="button" class="button secondary" onclick="openScholarRewards()">Profile frames</button>':''}<button type="button" class="profile-logout-link" onclick="confirmLogout()">${icons.logout}Log out</button>`}
 function updateOwnClassmateProfile(){for(const classroom of state.studentClasses?.classes||[])for(const classmate of classroom.classmates||[])if(classmate.isCurrentUser){classmate.name=state.user.name;classmate.avatarUrl=state.user.avatarUrl}}
+function renderStudentPhotoEditor(dialog,profile) {
+  const avatar={...profile,frameId:state.user?.frameId,frameArtwork:state.user?.frameArtwork};
+  dialog.classList.add('student-photo-dialog');
+  dialog.innerHTML=`${dialogHeader('Student profile','Edit profile picture')}
+    <form class="student-photo-form" data-confirm-discard onsubmit="saveProfile(event,'student')">
+      <div class="student-photo-preview profile-summary">
+        ${avatarMarkup(avatar,'profile','Profile picture preview')}
+        <p>Choose a photo and adjust the crop before saving.</p>
+      </div>
+      <div class="student-photo-controls">
+        <input id="profile-avatar-file" type="file" accept="image/jpeg,image/png,image/webp" onchange="openProfileCrop(this)" hidden>
+        <button id="profile-choose-photo" type="button" class="button secondary" onclick="document.getElementById('profile-avatar-file').click()" aria-describedby="profile-photo-help" data-initial-focus>${profile.avatarUrl?'Change photo':'Choose photo'}</button>
+        ${profile.avatarUrl?'<button type="button" class="text-button danger-link" onclick="removeProfilePicture(this)">Remove photo</button>':''}
+      </div>
+      <small id="profile-photo-help">JPG, PNG, or WebP. Up to 10 MB.</small>
+      <p id="profile-crop-status" class="profile-crop-status" role="status"></p>
+      <p id="profile-save-error" class="form-error" role="alert" tabindex="-1"></p>
+      <div class="dialog-actions"><button type="button" class="button secondary" onclick="closeModal()">Cancel</button><button id="student-photo-save" class="button primary" type="submit" disabled>Save photo</button></div>
+    </form>`;
+}
+
 async function saveProfile(event,role) {
   event.preventDefault();
-  const button=event.submitter, file=document.querySelector('#profile-avatar-file')?.files[0];
-  if (button.disabled) return;
+  const form=event.currentTarget;
+  const button=event.submitter||form.querySelector('button[type="submit"]');
+  const file=form.querySelector('#profile-avatar-file')?.files[0];
+  if (!button||button.disabled||form.getAttribute('aria-busy')==='true') return;
   if (file && !['image/jpeg','image/png','image/webp'].includes(file.type)) return showToast('Choose a JPG, PNG, or WebP image.','error');
   if (file && !profileCropData) return showToast('Crop your selected picture before saving.','error');
+  if (role==='student'&&!profileCropData) return;
+  const controls=[...form.querySelectorAll('button:not(:disabled),input:not(:disabled)')].filter(control=>control!==button);
+  form.setAttribute('aria-busy','true');
+  controls.forEach(control=>{control.disabled=true;});
   const restore=beginButtonAction(button,'Saving…');
   const field=document.getElementById('profile-name'), error=document.getElementById('profile-save-error');
   error.textContent='';
   try {
-    if (role==='teacher' && field.value!==field.defaultValue) {
+    if (role==='teacher' && field && field.value!==field.defaultValue) {
       const {profile}=await api('/profile',{method:'PATCH',body:JSON.stringify({name:field.value})});
       state.user.name=profile.displayName||profile.name;
       field.defaultValue=field.value;
     }
-    if (file) {
+    if (profileCropData) {
       const {avatarUrl}=await api('/profile/avatar',{method:'POST',body:JSON.stringify({image:{type:'image/jpeg',data:profileCropData}})});
       state.user.avatarUrl=avatarUrl;
     }
     updateOwnClassmateProfile();
     closeModal({force:true});
     route();
-    showToast('Profile changes saved.');
+    showToast(role==='student'?'Profile picture saved.':'Profile changes saved.');
   } catch(failure) {
     restore();
+    controls.forEach(control=>{control.disabled=false;});
+    form.removeAttribute('aria-busy');
     error.textContent=failure.message;
     error.focus();
   }
 }
-async function removeProfilePicture(button){button.disabled=true;button.textContent='Removing…';try{await api('/profile/avatar',{method:'DELETE'});state.user.avatarUrl=null;updateOwnClassmateProfile();closeModal();route();showToast('Profile picture removed.')}catch(e){showToast(e.message,'error');button.disabled=false;button.textContent='Remove profile picture'}}
+async function removeProfilePicture(button){
+  const form=button.form;
+  if(button.disabled||form.getAttribute('aria-busy')==='true')return;
+  const controls=[...form.querySelectorAll('button:not(:disabled),input:not(:disabled)')].filter(control=>control!==button);
+  const error=form.querySelector('#profile-save-error');
+  error.textContent='';
+  form.setAttribute('aria-busy','true');
+  controls.forEach(control=>{control.disabled=true;});
+  const restore=beginButtonAction(button,'Removing…');
+  try {
+    await api('/profile/avatar',{method:'DELETE'});
+    state.user.avatarUrl=null;
+    updateOwnClassmateProfile();
+    closeModal({force:true});
+    route();
+    showToast('Profile picture removed.');
+  } catch(failure) {
+    restore();
+    controls.forEach(control=>{control.disabled=false;});
+    form.removeAttribute('aria-busy');
+    error.textContent=failure.message;
+    error.focus();
+  }
+}
 function questInstructions(text){
   const inline=line=>line.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`|\*[^*\n]+\*)/g).map((part,index)=>{
     if(index%2===0)return escapeHtml(part);
