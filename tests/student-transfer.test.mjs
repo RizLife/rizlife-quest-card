@@ -36,8 +36,8 @@ test('section transfers preserve real work and rankings, audit changes, and enfo
     ($3,'Transferred Student','student'),($4,'Peer Student','student')`,[owner,other,student,peer]);
   await db.exec("insert into academic_terms(label,ends_at) values('Current term','2099-01-01'),('Different term','2099-02-01')");
   await db.query(`insert into sections(id,teacher_id,name,academic_term,term_id) values
-    (1,$1,'Section A','Term 1',1),(2,$1,'Section B','Term 1',1),(3,$2,'Shared section','Term 1',1),
-    (4,$1,'Different term','Term 2',2),(5,$1,'Different work','Term 1',1),(6,$1,'Return destination','Term 1',1)`,[owner,other]);
+    (1,$1,'Section A','Term 1',1),(2,$1,'IT252','Term 1',1),(3,$2,'Shared section','Term 1',1),
+    (4,$1,'Different term','Term 2',2),(5,$1,'IT245','Term 1',1),(6,$1,'IT242','Term 1',1)`,[owner,other]);
   await db.query('insert into section_reviewers(section_id,teacher_id,granted_by) values(1,$1,$2),(3,$2,$1)',[other,owner]);
   await db.query('insert into section_students(section_id,student_id) values(1,$1),(2,$2)',[student,peer]);
   await db.exec(`insert into quests(id,section_id,quest_slot,title,description,requirement)
@@ -146,7 +146,7 @@ test('section transfers preserve real work and rankings, audit changes, and enfo
     assert.equal(audit.actor,owner);assert.equal(audit.student_id,student);assert.equal(audit.detail.fromSection,1);
     assert.equal(audit.detail.toSection,2);assert.ok(audit.created_at);
     const history=(await options(owner,2)).history[0];
-    assert.equal(history.actor_name,'Faculty Owner');assert.equal(history.from_name,'Section A');assert.equal(history.to_name,'Section B');
+    assert.equal(history.actor_name,'Faculty Owner');assert.equal(history.from_name,'Section A');assert.equal(history.to_name,'IT252');
     assert.ok(history.created_at);assert.equal(history.reason,'Correct roster');
     assert.equal(await value('select status value from pending_student_requests where section_id=3 and student_id=$1',[student]),'pending');
   });
@@ -177,6 +177,44 @@ test('section transfers preserve real work and rankings, audit changes, and enfo
     await transfer(6,randomUUID(),owner,2);
     assert.equal(await value('select student_transfer_evidence($1,63,$2) value',[student,image]),true);
     await assert.rejects(transfer(2,key),{code:'40001'});
+  });
+
+  await t.test('IT242 to IT245 with different quests preserves history and ranked credit, then enforces destination evidence rules',async()=>{
+    await db.exec(sql('student-section-transfer-flexible-migration'));
+    await db.exec(sql('student-section-transfer-flexible-migration'));
+    await db.exec("update quests set evidence_policy='{\"mode\":\"either\",\"types\":[\"link\"]}' where id=51");
+    const choices=await options(owner,6),destination=choices.targets.find(x=>x.id===5);
+    assert.equal(destination.reason,null);assert.match(destination.warning,/different quests/);
+    assert.match(choices.targets.find(x=>x.id===3).reason,/own both/);
+    assert.match(choices.targets.find(x=>x.id===4).reason,/same academic term/);
+    const original=await work(),originalScore=await score(6),originalMembership=await memberships();
+    await assert.rejects(transfer(5,randomUUID(),owner,6),/acknowledged/);
+    await assert.rejects(value('select student_section_transfer($1,6,5,$2,$3,$4,$5) value',[owner,student,randomUUID(),'Correction','stale']),/Assignments changed/);
+    const moveKey=randomUUID();
+    const result=await value('select student_section_transfer($1,6,5,$2,$3,$4,$5) value',[owner,student,moveKey,'Wrong section',destination.cardVersion]);
+    assert.equal(result.sectionName,'IT245');
+    assert.deepEqual(await work(),original);
+    assert.deepEqual(await memberships(),[{...originalMembership[0],section_id:5}]);
+    const movedScore=await score(5);
+    assert.equal(movedScore.verified,originalScore.verified);assert.equal(movedScore.completed_at,originalScore.completed_at);
+    assert.ok(!(await board(6)).rows.some(x=>x.student_id===student));
+    assert.equal((await board(5)).rows.find(x=>x.student_id===student).points,originalScore.verified);
+    const replay=await value('select student_section_transfer($1,6,5,$2,$3,$4,$5) value',[owner,student,moveKey,'Wrong section',destination.cardVersion]);
+    assert.equal(replay.replayed,true);
+    await assert.rejects(insert(51,'text','Old evidence style','submitted','2025-04-01'),/requirements|configured evidence/);
+    await insert(51,'link','https://example.test/new-work','verified','2025-04-01');
+    assert.equal((await score(5)).verified,originalScore.verified+1);
+    assert.equal(new Date((await score(5)).completed_at).toISOString(),new Date('2025-04-01').toISOString());
+    const audit=await value("select to_jsonb(a) value from enrollment_audit a where detail->>'reason'='Wrong section'");
+    assert.equal(audit.actor,owner);assert.equal(audit.detail.matchingQuests,false);assert.ok(audit.created_at);
+    assert.equal(audit.detail.preservedPoints,originalScore.verified);
+    // Historic source work is listed explicitly; IT252 remains available.
+    const nextOptions=await options(owner,5);
+    assert.match(nextOptions.targets.find(x=>x.id===6).reason,/already has work/);
+    assert.equal(nextOptions.targets.find(x=>x.id===2).reason,null);
+    await value('select student_section_transfer($1,5,2,$2,$3,$4,$5) value',[owner,student,randomUUID(),'Second correction',nextOptions.targets.find(x=>x.id===2).cardVersion]);
+    assert.equal((await score(2)).verified,originalScore.verified+1);
+    assert.ok(!(await board(5)).rows.some(x=>x.student_id===student));
   });
 });
 

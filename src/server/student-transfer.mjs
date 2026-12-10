@@ -30,7 +30,8 @@ export async function studentTransferRequest({req,res,url,admin,requireUser}){
   const body=await parseJsonBody(req,2048);
   if(!Number.isSafeInteger(body?.sectionId)||body.sectionId<1||body.sectionId===section||!uuid.test(body.requestKey||'')||
     typeof(body.reason??'')!=='string'||(body.reason||'').length>500)throw new HttpError(400,'Choose a different section and a valid transfer request.');
-  const result=await transferRpc(admin,'student_section_transfer',{...args,p_target:body.sectionId,p_key:body.requestKey,p_reason:body.reason||''});
+  if(body.cardVersion!==undefined&&!/^[a-f0-9]{32}$/.test(body.cardVersion))throw new HttpError(400,'Reload the destination section before saving.');
+  const result=await transferRpc(admin,'student_section_transfer',{...args,p_target:body.sectionId,p_key:body.requestKey,p_reason:body.reason||'',p_expected_card:body.cardVersion||null});
   sendJson(res,200,result,{'cache-control':'private, no-store'});
   return true;
 }
