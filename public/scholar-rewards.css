@@ -1,12 +1,70 @@
 .avatar:has(.scholar-frame-art){position:relative;overflow:visible}
 .avatar:has(.scholar-frame-art)>img:not(.scholar-frame-art){border-radius:50%;width:100%;height:100%;object-fit:cover}
 .avatar>.scholar-frame-art{position:absolute;inset:-18%;width:136%!important;height:136%!important;max-width:none!important;object-fit:contain;pointer-events:none;border-radius:0}
-.scholar-preview{display:flex;align-items:center;gap:var(--space-6);padding:var(--space-4);border:1px solid var(--border);border-radius:var(--radius);background:#fbf6ea}
-.scholar-preview h3,.scholar-preview p{margin:0}
-.scholar-frame-collection{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:var(--space-2);margin:var(--space-4) 0}
-.scholar-frame-choice{display:grid;justify-items:center;gap:var(--space-2);padding:var(--space-3);min-width:0;border:1px solid var(--border);border-radius:var(--radius-control);background:var(--surface);color:var(--primary-dark);text-align:center}
-.scholar-frame-choice .avatar{margin:var(--space-2)}
-.scholar-frame-choice[aria-pressed=true]{border-color:#936c23;background:var(--gold-soft)}
+.scholar-rewards-panel{
+  --frame-cream:#faf6ec;
+  --frame-line:#dcd3be;
+  --frame-metal:#896b35;
+  --frame-heading:Georgia,"Times New Roman",serif;
+  container-type:inline-size;
+}
+.dialog.scholar-rewards-panel{width:min(100%,1024px);padding:clamp(18px,3vw,32px)}
+.scholar-rewards-panel :is(.dialog-head h2,.scholar-current-copy h3,.scholar-collection-heading){font-family:var(--frame-heading);color:var(--primary-dark);line-height:1.2}
+.scholar-rewards-panel .dialog-head h2{font-size:clamp(1.55rem,3vw,2rem)}
+.scholar-current-frame{
+  display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px 22px;align-items:center;
+  border:1px solid var(--frame-line);border-inline-start:3px solid var(--frame-metal);
+  border-radius:var(--radius);background:var(--frame-cream);padding:clamp(16px,3cqi,24px);
+}
+.scholar-rewards-panel :is(.avatar-scholar-current,.avatar-scholar-card){
+  flex:none;width:var(--portrait-size);height:var(--portrait-size);margin:calc(var(--portrait-size) * .15);
+  background:#e9dcc1;color:var(--primary-dark);font:700 calc(var(--portrait-size) * .32)/1 var(--frame-heading);
+}
+.scholar-rewards-panel .avatar-scholar-current{--portrait-size:68px}
+.scholar-rewards-panel .avatar-scholar-card{--portrait-size:clamp(52px,8cqi,70px)}
+.scholar-current-copy{min-width:0;overflow-wrap:anywhere}
+.scholar-current-copy .kicker{margin:0;color:#705626}
+.scholar-current-copy h3{margin:4px 0;font-size:clamp(1.25rem,3cqi,1.65rem)}
+.scholar-current-copy p{margin:0;color:var(--muted);font-size:.875rem}
+.scholar-frame-progress{grid-column:1/-1;display:grid;gap:6px;min-width:0;padding-block-start:12px;border-block-start:1px solid var(--frame-line)}
+.scholar-progress-label{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 12px;color:var(--primary-dark);font-size:.875rem}
+.scholar-progress-label span,.scholar-frame-progress small{color:var(--muted)}
+.scholar-frame-progress progress{display:block;width:100%;height:9px;overflow:hidden;border:0;border-radius:99px;background:#e7ddc7;accent-color:var(--frame-metal)}
+.scholar-frame-progress progress::-webkit-progress-bar{background:#e7ddc7}
+.scholar-frame-progress progress::-webkit-progress-value{background:var(--frame-metal);border-radius:99px}
+.scholar-frame-progress progress::-moz-progress-bar{background:var(--frame-metal);border-radius:99px}
+@container (min-width:690px){
+  .scholar-current-frame{grid-template-columns:auto minmax(0,1fr) minmax(230px,1.05fr)}
+  .scholar-frame-progress{grid-column:auto;border-block-start:0;border-inline-start:1px solid var(--frame-line);padding:6px 0 6px 20px}
+}
+.scholar-collection-heading{margin:24px 0 12px;font-size:1.25rem}
+.scholar-frame-collection{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+@container (min-width:510px){.scholar-frame-collection{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container (min-width:770px){.scholar-frame-collection{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.scholar-frame-choice{
+  display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px;min-width:0;min-height:108px;padding:12px;
+  border:1px solid var(--frame-line);border-radius:var(--radius);background:var(--surface);color:var(--primary-dark);text-align:start;
+}
+.scholar-frame-choice:hover{border-color:var(--frame-metal)}
+.scholar-frame-choice.is-equipped{background:var(--frame-cream);border-color:var(--frame-metal)}
+.scholar-frame-choice[aria-pressed=true]{outline:1px solid var(--frame-metal);outline-offset:1px}
+.scholar-frame-choice:focus-visible{outline:3px solid var(--focus-ring);outline-offset:2px}
+.scholar-frame-copy{display:grid;justify-items:start;gap:4px;min-width:0;overflow-wrap:anywhere}
+.scholar-frame-copy strong{font:700 1rem/1.25 var(--frame-heading)}
+.scholar-frame-copy small{font-size:.775rem;line-height:1.35}
+.scholar-frame-status{display:inline-flex;align-items:center;gap:4px;font-weight:700;font-size:.775rem;color:var(--muted)}
+.scholar-frame-status[data-status=equipped]{color:#72551f}
+.scholar-frame-status[data-status=unlocked]{color:var(--success)}
+.scholar-frame-status svg{width:14px;height:14px;flex:none;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}
+.scholar-frame-footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin-top:16px;padding-top:12px;border-top:1px solid var(--frame-line)}
+.scholar-frame-footer p{margin:0;color:var(--muted);font-size:.875rem;overflow-wrap:anywhere}
+.scholar-frame-footer .scholar-award-actions{margin:0}
+@container (max-width:400px){
+  .scholar-frame-footer .scholar-award-actions{width:100%}
+  .scholar-frame-footer .button{flex:1 1 108px}
+}
+.scholar-rewards-panel .scholar-help{margin:16px 0 0;border-top:1px solid var(--frame-line)}
+.scholar-rewards-panel .scholar-help summary{min-height:44px;padding-block:12px;color:var(--primary-dark);font-weight:700;cursor:pointer}
 .scholar-frame-choice small,.scholar-award-page small,.scholar-certificate-summary small{color:var(--muted)}
 .scholar-award-actions{display:flex;flex-wrap:wrap;gap:var(--space-2);margin-block:var(--space-3)}
 .scholar-certificate-summary{padding-top:var(--space-3);border-top:1px solid var(--border)}

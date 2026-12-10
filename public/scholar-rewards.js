@@ -50,9 +50,6 @@ async function claimScholarNotices(userId){
     const messages=[frames.length?'Unlocked '+frames.join(', ')+'.':'',badges.length?'Earned '+badges.join(', ')+'.':'',...updates].filter(Boolean);
     if(messages.length){
       showScholarAchievement(unlockedFrames,[...new Set(messages)]);
-      if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
-        document.querySelector('.sidebar-profile-trigger .avatar, .profile-avatar-button .avatar')?.animate?.(
-          [{scale:1},{scale:1.08},{scale:1}],{duration:420});
     }
   }catch{}finally{if(claimingRewardsFor===userId)claimingRewardsFor=null;}
 }
@@ -109,27 +106,62 @@ function renderStudentAwardWorkspace(view){
   });
 }
 
+const scholarFrameMarks={
+  equipped:'<svg aria-hidden="true" viewBox="0 0 16 16"><path d="m3.5 8 3 3 6-6"/></svg>',
+  locked:'<svg aria-hidden="true" viewBox="0 0 16 16"><rect x="3.5" y="7" width="9" height="6" rx="1.4"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>',
+};
+
+function scholarFramePreview(frame,size){
+  return avatarMarkup({...state.user,frameId:frame?.id,frameArtwork:frame?.artwork},size);
+}
+
+function scholarProfileFrames(data,preview){
+  const selected=data.frames.find(item=>item.id===preview);
+  const equipped=data.frames.find(item=>item.id===data.equipped);
+  const strongest=data.progress.filter(item=>item.framesEnabled).reduce((best,item)=>!best||item.verified>best.verified?item:best,null);
+  const verified=strongest?.verified??0;
+  const next=data.frames.filter(item=>item.available!==false&&!item.unlocked).sort((a,b)=>a.milestone-b.milestone)[0];
+  return `<section class="scholar-current-frame" aria-labelledby="scholar-current-heading">
+    ${scholarFramePreview(equipped,'scholar-current')}
+    <div class="scholar-current-copy"><span class="kicker">Current frame</span><h3 id="scholar-current-heading">${escapeHtml(equipped?.name||'No frame')}</h3>
+      <p>${equipped?'Equipped on your profile.':'Choose an unlocked frame to display on your profile.'}</p></div>
+    <div class="scholar-frame-progress">
+      ${next?.milestone?`<div class="scholar-progress-label"><span>Next rank</span><strong>${escapeHtml(next.name)}</strong></div>
+        <progress max="${next.milestone}" value="${Math.min(verified,next.milestone)}" aria-label="Verified quest progress toward ${escapeHtml(next.name)}"></progress>
+        <small>${verified} of ${next.milestone} verified quests${strongest?.section?` · ${escapeHtml(strongest.section)}`:''}</small>`:
+        `<div class="scholar-progress-label"><span>${next?'Next rank':'Quest progress'}</span><strong>${next?escapeHtml(next.name):`${verified} verified ${verified===1?'quest':'quests'}`}</strong></div>
+        <small>${next?'Requires approved enrollment.':strongest?.section?`Strongest eligible class · ${escapeHtml(strongest.section)}`:'Progress appears once you enroll in an eligible class.'}</small>`}
+    </div>
+  </section>
+  <h3 class="scholar-collection-heading">Frame collection</h3>
+  <div class="scholar-frame-collection">${data.frames.map(item=>{
+    const equipped=item.id===data.equipped;
+    const status=equipped?'Equipped':item.unlocked?'Unlocked':item.available===false?'Paused':'Locked';
+    const mark=equipped?scholarFrameMarks.equipped:!item.unlocked?scholarFrameMarks.locked:'';
+    return `<button type="button" class="scholar-frame-choice${equipped?' is-equipped':''}" data-preview-frame="${escapeHtml(item.id)}" aria-pressed="${item.id===preview}">
+      ${scholarFramePreview(item,'scholar-card')}
+      <span class="scholar-frame-copy"><strong>${escapeHtml(item.name)}</strong>
+        <span class="scholar-frame-status" data-status="${status.toLowerCase()}">${mark}${status}</span>
+        <small>${item.milestone?`${item.milestone} verified quests`:'Approved enrollment'}</small></span>
+    </button>`;
+  }).join('')}</div>
+  <div class="scholar-frame-footer">
+    <p>${selected?`Selected: <strong>${escapeHtml(selected.name)}</strong>`:'Select a frame to see if it can be equipped.'}</p>
+    <div class="scholar-award-actions"><button type="button" class="button secondary" data-frame-save="" ${data.equipped?'':'disabled'}>Unequip frame</button>
+      <button type="button" class="button primary" data-frame-save="${escapeHtml(selected?.id||'')}" ${selected?.unlocked&&selected.id!==data.equipped?'':'disabled'}>Equip frame</button></div>
+  </div>
+  <p data-award-error class="form-error" role="alert"></p>`;
+}
+
 function renderScholarRewards(layer,data,preview,view='frames'){
   const certificates=view==='certificates';
   const embedded=layer.classList.contains('hall-awards');
   const body=layer.querySelector(embedded?'[data-scholar-body]':'.dialog');
-  const frame=data.frames.find(frame=>frame.id===preview);
-  const progress=data.progress.reduce((best,item)=>item.framesEnabled?Math.max(best,item.verified):best,0);
-  const next=data.frames.filter(frame=>frame.available!==false&&!frame.unlocked&&frame.milestone>progress).sort((a,b)=>a.milestone-b.milestone)[0];
+  body.classList.add('scholar-rewards-panel');
   const navigation=`<div class="hall-tabs scholar-student-views" role="group" aria-label="Scholar rewards views">
     <button class="button secondary" type="button" data-award-view="frames" aria-pressed="${!certificates}">Profile frames</button>
     <button class="button secondary" type="button" data-award-view="certificates" aria-pressed="${certificates}">My certificates</button>
   </div>`;
-  const profileFrames=`<div class="scholar-preview">${avatarMarkup({...state.user,frameId:preview,frameArtwork:frame?.artwork},'profile')}
-      <div><h3>${escapeHtml(frame?.name||'No frame')}</h3><p>${next?`${next.milestone-progress} more verified quests for ${escapeHtml(next.name)}.`:`${progress} verified quests in your strongest eligible class.`}</p></div>
-    </div>
-    <div class="scholar-frame-collection">${data.frames.map(item=>`<button type="button" class="scholar-frame-choice" data-preview-frame="${escapeHtml(item.id)}" aria-pressed="${item.id===preview}">
-      ${avatarMarkup({...state.user,frameId:item.id,frameArtwork:item.artwork},'default')}<strong>${escapeHtml(item.name)}</strong>
-      <small>${item.id===data.equipped?'Equipped':item.unlocked?'Unlocked':item.available===false?'Paused':'Locked'} · ${item.milestone?item.milestone+' verified':'Approved enrollment'}</small>
-    </button>`).join('')}</div>
-    <div class="scholar-award-actions"><button type="button" class="button secondary" data-frame-save="" ${data.equipped?'':'disabled'}>Unequip frame</button>
-      ${frame?`<button type="button" class="button primary" data-frame-save="${escapeHtml(frame.id)}" ${frame.unlocked&&frame.id!==data.equipped?'':'disabled'}>Equip frame</button>`:''}</div>
-    <p data-award-error class="form-error" role="alert"></p>`;
   const certificateSummary=`<section class="scholar-certificate-summary" aria-label="Certificate eligibility and downloads">
       ${data.certificates.some(item=>!item.revoked)?'':`<div class="scholar-certificate-sample"><img src="/assets/scholar-frames/conqueror.svg" width="46" height="46" alt=""><div><strong>Certificate of Completion</strong><br><small>The RizLife Conqueror · Preview</small></div></div>`}
       <p>Complete all 24 required quests in a finalized class. Your professor then approves and issues your certificate.</p>
@@ -143,7 +175,7 @@ function renderScholarRewards(layer,data,preview,view='frames'){
       ${item.revoked?'':`<a class="button secondary" href="/api/certificates/${item.id}" target="_blank" rel="noopener">Preview or print</a><a class="button primary" href="/api/certificates/${item.id}?download=1">Download PDF</a>`}</div>`).join('')}
     </section>`;
   body.innerHTML=`${embedded?`<h2>${certificates?'My Certificates':'Profile Frames'}</h2>`:dialogHeader('Scholar rewards',certificates?'My certificates':'Profile frames')}
-    ${embedded?'':navigation}${certificates?certificateSummary:profileFrames}
+    ${embedded?'':navigation}${certificates?certificateSummary:scholarProfileFrames(data,preview)}
     <details class="scholar-help"><summary>Ask Rizal about rewards</summary><form onsubmit="askRizalAboutRewards(event)">
       <label class="form-field"><span>Your question</span><input name="question" maxlength="500" required placeholder="Am I eligible for my certificate?"></label>
       <button class="button secondary">Ask Rizal</button><p role="status"></p>

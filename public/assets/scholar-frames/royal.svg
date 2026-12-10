@@ -1,6 +1,29 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80">
-<circle cx="40" cy="40" r="29" fill="none" stroke="#14254b" stroke-width="7"/>
-<circle cx="40" cy="40" r="29" fill="none" stroke="#613a81" stroke-width="5"/>
-<circle cx="40" cy="40" r="30.5" fill="none" stroke="#ebcaff" stroke-width="1.4"/>
-<path d="M18 19c-5-10 2-16 9-11l5 5c1-6 4-10 8-12 4 2 7 6 8 12l5-5c7-5 14 1 9 11l-8 6-7-5-7 3-7-3-7 5zM14 49c-8 0-11 9-1 12-1 9 9 13 14 7m39-19c8 0 11 9 1 12 1 9-9 13-14 7" fill="#78509c" stroke="#ebcaff" stroke-width="1.5"/><path d="M35 68l5-5 5 5-5 9z" fill="#ebcaff"/>
+  <defs>
+    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2a1c3b"/>
+      <stop offset="0.17" stop-color="#604b76"/>
+      <stop offset="0.32" stop-color="#8d7a9e"/>
+      <stop offset="0.49" stop-color="#473456"/>
+      <stop offset="0.72" stop-color="#241b35"/>
+      <stop offset="1" stop-color="#756380"/>
+    </linearGradient>
+  </defs>
+  <circle cx="40" cy="40" r="34" fill="none" stroke="url(#metal)" stroke-width="9.4"/>
+  <circle cx="40" cy="40" r="38.55" fill="none" stroke="#32263d" stroke-width="0.65"/>
+  <circle cx="40" cy="40" r="37.55" fill="none" stroke="#d6d6e1" stroke-width="0.55" opacity=".86"/>
+  <circle cx="40" cy="40" r="30.55" fill="none" stroke="#32263d" stroke-width="0.8" opacity=".9"/>
+  <circle cx="40" cy="40" r="29.65" fill="none" stroke="#d6d6e1" stroke-width="0.82"/>
+  <circle cx="40" cy="40" r="36.64" fill="none" stroke="#d6d6e1" stroke-width="1.15"/>
+  <circle cx="40" cy="40" r="32.04" fill="none" stroke="#d6d6e1" stroke-width="0.43" opacity=".7"/>
+  <g fill="#d6d6e1" stroke="#32263d" stroke-width=".36">
+    <path transform="rotate(0 40 40)" d="m40 3.9 1.23 1.62L40 7.1l-1.23-1.58z"/>
+    <path transform="rotate(45 40 40)" d="m40 3.9 1.23 1.62L40 7.1l-1.23-1.58z"/>
+    <path transform="rotate(90 40 40)" d="m40 3.9 1.23 1.62L40 7.1l-1.23-1.58z"/>
+    <path transform="rotate(135 40 40)" d="m40 3.9 1.23 1.62L40 7.1l-1.23-1.58z"/>
+    <path transform="rotate(180 40 40)" d="m40 3.9 1.23 1.62L40 7.1l-1.23-1.58z"/>
+    <path transform="rotate(225 40 40)" d="m40 3.9 1.23 1.62L40 7.1l-1.23-1.58z"/>
+    <path transform="rotate(270 40 40)" d="m40 3.9 1.23 1.62L40 7.1l-1.23-1.58z"/>
+    <path transform="rotate(315 40 40)" d="m40 3.9 1.23 1.62L40 7.1l-1.23-1.58z"/>
+  </g>
 </svg>
