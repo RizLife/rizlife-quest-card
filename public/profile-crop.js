@@ -9,6 +9,8 @@ function resetProfileCropSelection() {
   if (summary && typeof avatarContent === 'function') summary.innerHTML = avatarContent(state.user);
   const status = document.querySelector('#profile-crop-status');
   if (status) status.textContent = '';
+  const save = document.querySelector('#student-photo-save');
+  if (save) save.disabled = true;
 }
 
 function closeProfileCrop(accepted = false) {
@@ -18,7 +20,7 @@ function closeProfileCrop(accepted = false) {
   if (profileCropSession?.url) URL.revokeObjectURL(profileCropSession.url);
   profileCropSession = null;
   if (!accepted) resetProfileCropSelection();
-  if(layer)document.querySelector('#profile-avatar-file')?.focus({preventScroll:true});
+  if(layer)(document.getElementById('profile-choose-photo')||document.getElementById('profile-avatar-file'))?.focus({preventScroll:true});
 }
 
 function profileCropEscape(event) {
@@ -48,6 +50,10 @@ async function openProfileCrop(input) {
   }
   closeProfileCrop(true);
   profileCropData = null;
+  const save = document.querySelector('#student-photo-save');
+  if (save) save.disabled = true;
+  const status = document.querySelector('#profile-crop-status');
+  if (status) status.textContent = 'Opening photo…';
   const url = URL.createObjectURL(file);
   const image = new Image();
   try {
@@ -58,8 +64,13 @@ async function openProfileCrop(input) {
     });
   } catch {
     URL.revokeObjectURL(url);
+    if (!input.isConnected || input.files?.[0] !== file) return;
     resetProfileCropSelection();
     showToast('The image could not be opened.', 'error');
+    return;
+  }
+  if (!input.isConnected || input.files?.[0] !== file) {
+    URL.revokeObjectURL(url);
     return;
   }
   if (image.width < 64 || image.height < 64) {
@@ -68,10 +79,7 @@ async function openProfileCrop(input) {
     showToast('Choose an image at least 64 × 64 pixels.', 'error');
     return;
   }
-  if (!input.isConnected) {
-    URL.revokeObjectURL(url);
-    return;
-  }
+  if (status) status.textContent = '';
   const layer = document.createElement('div');
   layer.id = 'profile-crop-layer';
   layer.className = 'profile-crop-layer';
@@ -131,8 +139,15 @@ function applyProfileCrop() {
     return;
   }
   const summary = document.querySelector('.profile-summary .avatar');
-  if (summary) summary.innerHTML = `<img src="${profileCropData}" alt="">`;
+  if (summary) {
+    const preview = document.createElement('img');
+    preview.src = profileCropData;
+    preview.alt = '';
+    summary.firstElementChild?.replaceWith(preview);
+  }
   const status = document.querySelector('#profile-crop-status');
-  if (status) status.textContent = 'Photo cropped and ready to save.';
+  if (status) status.textContent = 'Photo ready to save.';
+  const save = document.querySelector('#student-photo-save');
+  if (save) save.disabled = false;
   closeProfileCrop(true);
 }

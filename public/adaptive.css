@@ -32,6 +32,20 @@
 .profile-crop-layer{inset-block:var(--visible-top,0px) auto;height:var(--visible-height,100dvh);overflow-y:auto}
 .profile-crop-layer .profile-crop-dialog{max-height:calc(var(--visible-height,100dvh) - 32px)}
 .profile-crop-layer .profile-crop-stage{width:min(100%,340px,52dvh)}
+.dialog.student-photo-dialog{width:min(100%,440px);padding:clamp(16px,4vw,26px)}
+.student-photo-dialog .dialog-head{margin-bottom:16px}
+.student-photo-dialog .student-photo-preview{
+  display:grid;justify-items:center;gap:14px;margin:0 0 14px;padding:24px 16px 16px;
+  border:1px solid var(--border);border-radius:var(--radius);background:var(--canvas);text-align:center;
+}
+.student-photo-preview p{margin:0;color:var(--muted);font-size:.875rem}
+.student-photo-controls{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:8px 16px}
+.student-photo-form>small,.student-photo-form .profile-crop-status{text-align:center;display:block}
+.student-photo-form>small{margin-top:8px;color:var(--muted);font-size:.8125rem}
+.student-photo-form .profile-crop-status{margin:8px 0 0;min-height:0;color:var(--success)}
+.student-photo-form .profile-crop-status:empty{display:none}
+.student-photo-form .form-error:not(:empty){margin:12px 0 0}
+.student-photo-dialog .student-photo-form>.dialog-actions{margin-top:16px}
 .profile-dropdown{max-height:calc(100dvh - 24px);overflow:auto;overscroll-behavior:contain}
 .teacher-shell .sidebar{height:100dvh;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
 .teacher-shell .sidebar > *{flex-shrink:0}

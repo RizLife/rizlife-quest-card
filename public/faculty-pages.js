@@ -2,14 +2,6 @@
 const facultyRequests=new Map();
 const dashboardQueries=new WeakMap();
 let facultySearchTimer;
-function beginButtonAction(button,label='Saving...') {
-  const html=button.innerHTML, width=button.style?.minWidth, height=button.style?.minHeight, position=button.style?.position;
-  const box=button.getBoundingClientRect?.();
-  if(box&&button.style){button.style.minWidth=`${box.width}px`;button.style.minHeight=`${box.height}px`;button.style.position='relative';}
-  button.disabled=true;button.setAttribute?.('aria-busy','true');
-  button.innerHTML=`<span class="action-label-space" aria-hidden="true">${html}</span><span class="action-pending-label"><span class="button-spinner" aria-hidden="true"></span>${escapeHtml(label)}</span>`;
-  return ()=>{button.disabled=false;button.innerHTML=html;button.removeAttribute?.('aria-busy');if(button.style){button.style.minWidth=width;button.style.minHeight=height;button.style.position=position;}};
-}
 function invalidateFacultyPages(){for(const controller of facultyRequests.values())controller.abort();facultyRequests.clear();if(typeof cancelClassFlowRequests==='function')cancelClassFlowRequests();state.facultyPages={};}
 function facultyPagePath(mode) {
   const review=mode==='reviews';
