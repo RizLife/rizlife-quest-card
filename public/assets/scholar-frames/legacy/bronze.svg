@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-8 -8 216 216">
+  <defs>
+    <linearGradient id="metal0" x1="0%" y1="0%" x2="75%" y2="100%">
+      <stop offset="0%" stop-color="#593521" />
+      <stop offset="23%" stop-color="#ffd7a4" />
+      <stop offset="44%" stop-color="#c08047" />
+      <stop offset="66%" stop-color="#593521" />
+      <stop offset="90%" stop-color="#ffd7a4" />
+      <stop offset="100%" stop-color="#c08047" />
+    </linearGradient>
+    <radialGradient id="aura0">
+      <stop offset="48%" stop-color="#c08047" stop-opacity="0" />
+      <stop offset="73%" stop-color="#c08047" stop-opacity=".24" />
+      <stop offset="100%" stop-color="#c08047" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="fire0" x1="0%" y1="100%" x2="0%" y2="0%">
+      <stop stop-color="#ffd7a4" />
+      <stop offset="48%" stop-color="#c08047" />
+      <stop offset="100%" stop-color="#c08047" stop-opacity=".3" />
+    </linearGradient>
+    <clipPath id="portrait-cutout-0">
+      <path clip-rule="evenodd" d="M-8 -8H208V208H-8Z M158.5 100a58.5 58.5 0 1 0-117 0 58.5 58.5 0 1 0 117 0Z" />
+    </clipPath>
+  </defs>
+  <g clip-path="url(#portrait-cutout-0)">
+    <circle cx="100" cy="100" r="98" fill="url(#aura0)">
+      <animate attributeName="opacity" values=".65;1;.65" dur="3.6s" begin="indefinite" repeatCount="indefinite" />
+    </circle>
+    <circle cx="100" cy="100" r="68" fill="none" stroke="#593521" stroke-width="9" />
+    <circle cx="100" cy="100" r="64" fill="none" stroke="url(#metal0)" stroke-width="11" />
+    <circle cx="100" cy="100" r="59" fill="none" stroke="#ffd7a4" stroke-opacity=".7" />
+    <g transform="rotate(0 100 100)">
+      <path d="M83 34 L90 27 H110 L117 34 L111 42 H89Z" fill="url(#metal0)" stroke="#593521" />
+      <path d="M92 33 H108 M96 36 H104" stroke="#593521" stroke-width="1.4" />
+    </g>
+    <g transform="rotate(45 100 100)">
+      <path d="M83 34 L90 27 H110 L117 34 L111 42 H89Z" fill="url(#metal0)" stroke="#593521" />
+      <path d="M92 33 H108 M96 36 H104" stroke="#593521" stroke-width="1.4" />
+    </g>
+    <g transform="rotate(90 100 100)">
+      <path d="M83 34 L90 27 H110 L117 34 L111 42 H89Z" fill="url(#metal0)" stroke="#593521" />
+      <path d="M92 33 H108 M96 36 H104" stroke="#593521" stroke-width="1.4" />
+    </g>
+    <g transform="rotate(135 100 100)">
+      <path d="M83 34 L90 27 H110 L117 34 L111 42 H89Z" fill="url(#metal0)" stroke="#593521" />
+      <path d="M92 33 H108 M96 36 H104" stroke="#593521" stroke-width="1.4" />
+    </g>
+    <g transform="rotate(180 100 100)">
+      <path d="M83 34 L90 27 H110 L117 34 L111 42 H89Z" fill="url(#metal0)" stroke="#593521" />
+      <path d="M92 33 H108 M96 36 H104" stroke="#593521" stroke-width="1.4" />
+    </g>
+    <g transform="rotate(225 100 100)">
+      <path d="M83 34 L90 27 H110 L117 34 L111 42 H89Z" fill="url(#metal0)" stroke="#593521" />
+      <path d="M92 33 H108 M96 36 H104" stroke="#593521" stroke-width="1.4" />
+    </g>
+    <g transform="rotate(270 100 100)">
+      <path d="M83 34 L90 27 H110 L117 34 L111 42 H89Z" fill="url(#metal0)" stroke="#593521" />
+      <path d="M92 33 H108 M96 36 H104" stroke="#593521" stroke-width="1.4" />
+    </g>
+    <g transform="rotate(315 100 100)">
+      <path d="M83 34 L90 27 H110 L117 34 L111 42 H89Z" fill="url(#metal0)" stroke="#593521" />
+      <path d="M92 33 H108 M96 36 H104" stroke="#593521" stroke-width="1.4" />
+    </g>
+    <g>
+      <circle cx="178.00" cy="100.00" r="2" fill="#ffd7a4" opacity=".8">
+        <animate attributeName="opacity" values="0;1;0" dur="1.8s" begin="indefinite" repeatCount="indefinite" />
+      </circle>
+      <animateTransform attributeName="transform" type="translate" values="0 7;0 -10" dur="2.0s" begin="indefinite" repeatCount="indefinite" />
+    </g>
+    <g>
+      <circle cx="38.06" cy="156.74" r="1.15" fill="#ffd7a4" opacity=".8">
+        <animate attributeName="opacity" values="0;1;0" dur="2.3s" begin="indefinite" repeatCount="indefinite" data-phase="-0.37" />
+      </circle>
+      <animateTransform attributeName="transform" type="translate" values="0 7;0 -10" dur="2.6s" begin="indefinite" repeatCount="indefinite" data-phase="-0.37" />
+    </g>
+    <g>
+      <circle cx="107.87" cy="10.35" r="1.15" fill="#ffd7a4" opacity=".8">
+        <animate attributeName="opacity" values="0;1;0" dur="2.8s" begin="indefinite" repeatCount="indefinite" data-phase="-0.74" />
+      </circle>
+      <animateTransform attributeName="transform" type="translate" values="0 7;0 -10" dur="3.2s" begin="indefinite" repeatCount="indefinite" data-phase="-0.74" />
+    </g>
+    <circle cx="100" cy="100" r="64" stroke="#ffd7a4" stroke-width="1.8" fill="none" stroke-dasharray="16 386" opacity=".85">
+      <animateTransform attributeName="transform" type="rotate" from="0 100 100" to="360 100 100" dur="5s" repeatCount="indefinite" begin="indefinite" />
+    </circle>
+  </g>
+</svg>
